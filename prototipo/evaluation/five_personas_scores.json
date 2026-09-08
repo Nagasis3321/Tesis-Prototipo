@@ -1,0 +1,302 @@
+[
+  {
+    "persona": "P1",
+    "name": "María Elena Gómez",
+    "engine": "extractive_fallback",
+    "turn": 1,
+    "kind": "gold",
+    "q": "¿Qué es el boleto estudiantil provincial?",
+    "choice": "A",
+    "best": "A",
+    "n_ok": 3,
+    "n_grave": 0,
+    "turn_ok": true,
+    "by": {
+      "A": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "B": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "C": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      }
+    }
+  },
+  {
+    "persona": "P1",
+    "name": "María Elena Gómez",
+    "engine": "extractive_fallback",
+    "turn": 2,
+    "kind": "followup",
+    "q": "¿Dónde se gestiona y qué documentos llevo?",
+    "choice": "A",
+    "best": "A",
+    "n_ok": 0,
+    "n_grave": 0,
+    "turn_ok": false,
+    "by": {
+      "A": {
+        "quality": 3,
+        "considerable_logic": false,
+        "graves": []
+      },
+      "B": {
+        "quality": 3,
+        "considerable_logic": false,
+        "graves": []
+      },
+      "C": {
+        "quality": 3,
+        "considerable_logic": false,
+        "graves": []
+      }
+    }
+  },
+  {
+    "persona": "P2",
+    "name": "Carlos Benítez",
+    "engine": "claude",
+    "turn": 1,
+    "kind": "gold",
+    "q": "¿Qué es el boleto estudiantil provincial?",
+    "choice": "C",
+    "best": "A",
+    "n_ok": 3,
+    "n_grave": 0,
+    "turn_ok": true,
+    "by": {
+      "A": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "B": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "C": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      }
+    }
+  },
+  {
+    "persona": "P2",
+    "name": "Carlos Benítez",
+    "engine": "claude",
+    "turn": 2,
+    "kind": "followup",
+    "q": "¿Dónde se gestiona y qué documentos llevo?",
+    "choice": "B",
+    "best": "A",
+    "n_ok": 3,
+    "n_grave": 0,
+    "turn_ok": true,
+    "by": {
+      "A": {
+        "quality": 4,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "B": {
+        "quality": 4,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "C": {
+        "quality": 4,
+        "considerable_logic": true,
+        "graves": []
+      }
+    }
+  },
+  {
+    "persona": "P3",
+    "name": "Ana Duarte",
+    "engine": "claude",
+    "turn": 1,
+    "kind": "gold",
+    "q": "¿Cómo saco un turno en un hospital público?",
+    "choice": "A",
+    "best": "A",
+    "n_ok": 3,
+    "n_grave": 0,
+    "turn_ok": true,
+    "by": {
+      "A": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "B": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "C": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      }
+    }
+  },
+  {
+    "persona": "P3",
+    "name": "Ana Duarte",
+    "engine": "claude",
+    "turn": 2,
+    "kind": "followup",
+    "q": "¿En el Madariaga hace falta DNI?",
+    "choice": "B",
+    "best": "A",
+    "n_ok": 3,
+    "n_grave": 0,
+    "turn_ok": true,
+    "by": {
+      "A": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "B": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "C": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      }
+    }
+  },
+  {
+    "persona": "P4",
+    "name": "Pedro Acosta",
+    "engine": "claude",
+    "turn": 1,
+    "kind": "gold",
+    "q": "¿Qué es el boleto estudiantil provincial?",
+    "choice": "C",
+    "best": "A",
+    "n_ok": 3,
+    "n_grave": 0,
+    "turn_ok": true,
+    "by": {
+      "A": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "B": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "C": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      }
+    }
+  },
+  {
+    "persona": "P4",
+    "name": "Pedro Acosta",
+    "engine": "claude",
+    "turn": 2,
+    "kind": "followup",
+    "q": "¿Cuántos pasajes me dan si estoy en la universidad?",
+    "choice": "A",
+    "best": "A",
+    "n_ok": 3,
+    "n_grave": 0,
+    "turn_ok": true,
+    "by": {
+      "A": {
+        "quality": 4,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "B": {
+        "quality": 4,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "C": {
+        "quality": 4,
+        "considerable_logic": true,
+        "graves": []
+      }
+    }
+  },
+  {
+    "persona": "P5",
+    "name": "Lucía Ferreira",
+    "engine": "claude",
+    "turn": 1,
+    "kind": "gold",
+    "q": "¿Cómo tramito el DNI en RENAPER?",
+    "choice": "A",
+    "best": "A",
+    "n_ok": 3,
+    "n_grave": 0,
+    "turn_ok": true,
+    "by": {
+      "A": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "B": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "C": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      }
+    }
+  },
+  {
+    "persona": "P5",
+    "name": "Lucía Ferreira",
+    "engine": "claude",
+    "turn": 2,
+    "kind": "followup",
+    "q": "¿Y en qué horario atiende RENAPER en Posadas?",
+    "choice": "B",
+    "best": "A",
+    "n_ok": 3,
+    "n_grave": 0,
+    "turn_ok": true,
+    "by": {
+      "A": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "B": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      },
+      "C": {
+        "quality": 5,
+        "considerable_logic": true,
+        "graves": []
+      }
+    }
+  }
+]

@@ -1,0 +1,610 @@
+\documentclass[12pt,a4paper]{article}
+
+% --- PAQUETES PRINCIPALES ---
+\usepackage[utf8]{inputenc} % Se corrigió: inputenc en lugar de utf8
+\usepackage[spanish,es-tabla,es-noshorthands]{babel}
+\usepackage{csquotes}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{microtype}
+\usepackage{lmodern}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{longtable}
+\usepackage{xltabular}
+
+% --- APA 7 (biblatex) ---
+\usepackage[style=apa,backend=biber,sortcites=true,language=spanish]{biblatex}
+\addbibresource{bibliografia.bib}
+
+\usepackage[hidelinks]{hyperref}
+
+% ============================================================
+% RESALTADO DE CAMBIOS vs ORIGINAL
+% - Negro = texto del Original (sin cambios)
+% - Azul  = texto NUEVO + citas NUEVAS (macro nuevo)
+% ============================================================
+\definecolor{TextoNuevo}{RGB}{0,90,180}
+\newcommand{\nuevo}[1]{{\color{TextoNuevo}#1}}
+
+
+% --- CONFIGURACIÓN DE MÁRGENES Y DISEÑO ---
+\geometry{
+	a4paper,
+	top=2.5cm,
+	bottom=2.5cm,
+	left=3cm,
+	right=2.5cm
+}
+
+\linespread{1.25} % Interlineado recomendado
+
+\hypersetup{
+	colorlinks=false,
+	plainpages=false,
+	pdfpagelabels=true
+}
+
+\begin{document}
+	% >>> VERSION +20 FUENTES NUEVAS <<<
+	% Negro = Original | Azul (macro nuevo) = texto y citas AGREGADOS
+	% Ver también SOLO_CAMBIOS.md / SOLO_CAMBIOS.tex en esta carpeta
+	
+	
+	% ==========================================
+	% SECCIÓN 1: PORTADA / CARÁTULA
+	% ==========================================
+	\hypersetup{pageanchor=false}
+	\begin{titlepage}
+		\centering
+		
+		% Logotipo / Gráfico Centrado
+		\IfFileExists{./media/image1.png}{%
+			\includegraphics[width=2.5in]{./media/image1.png}%
+		}{%
+			\fbox{\parbox{2.5in}{\centering\vspace{1.2cm}Logo no encontrado\\(media/image1.png)\vspace{1.2cm}}}%
+		}
+		\vspace{1cm}
+		
+		% Encabezado Institucional
+		{\Large \textbf{UNIVERSIDAD GASTÓN DACHARY}} \\[0.3cm]
+		{\large INGENIERÍA EN INFORMÁTICA} \\[1.5cm]
+		
+		% Título del Documento
+		{\small \textbf{ANTEPROYECTO DE TRABAJO FINAL DE CARRERA}} \\[0.5cm]
+		{\Large \textbf{Comparación de estrategias de reducción de Tokens en ChatBots basados en modelos de lenguajes extensos con RAG}} \\[2.5cm]
+		
+		\vfill
+		
+		% Metadatos de Autores y Dirección
+		\begin{table}[h!]
+			\centering
+			\begin{tabular}{rl}
+				\textbf{Autores:} & Daniel Mauricio Velázquez \\
+				& Isaac Lorenzo Terleski \\[0.3cm]
+				\textbf{Director:} & Ing. Oscar Sebastian Marquez \\[0.3cm]
+				\textbf{Año:} & 2026
+			\end{tabular}
+		\end{table}
+		
+		\vspace{1cm}
+	\end{titlepage}
+	\hypersetup{pageanchor=true}
+	
+	% ==========================================
+	% SECCIÓN 2: ÍNDICE GENERAL / CONTENIDO
+	% ==========================================
+	\newpage
+	\pagenumbering{roman}
+	\pdfbookmark[1]{Contenido}{toc}
+	\tableofcontents
+	\clearpage
+	\pagenumbering{arabic}
+	
+	% ==========================================
+	% SECCIÓN 3: FICHA TÉCNICA DEL ANTEPROYECTO
+	% ==========================================
+	\section*{Ficha Técnica del Anteproyecto}
+	\addcontentsline{toc}{section}{Ficha Técnica del Anteproyecto}
+	
+	\begin{description}
+		\item[\textbf{Título del TFC:}] Comparación de estrategias de reducción de Tokens en ChatBots basados en modelos de lenguajes extensos con RAG.
+		\item[\textbf{Tipo de TFC:}] Proyecto de Investigación.
+		\item[\textbf{Director/es del TFC:}] Ing. Oscar Sebastian Marquez.
+		\item[\textbf{Palabras Clave:}] ChatBot, Modelos de Lenguaje (LLM), Recuperación Aumentada por Generación (RAG), Técnicas de recuperación de contexto, Tokens, Optimización de contexto, Compresión de Tokens, Reducción de costos en LLM.
+	\end{description}
+	
+	\vspace{0.5cm}
+	\noindent\rule{\linewidth}{0.4pt} % Línea divisora sutil
+	
+	% ==========================================
+	% SECCIÓN 4: CONTENIDO
+	% ==========================================
+	
+	% 1. PLANTEAMIENTO GENERAL DE LA PROPUESTA
+           
+	
+	\section{Planteamiento General de la Propuesta}
+	
+	\subsection{Problemática}
+	
+	Actualmente, los modelos de lenguaje de gran escala (LLMs) son una de las principales herramientas para el desarrollo de ChatBots y sistemas conversacionales. Estos modelos integran recuperación aumentada por generación (RAG), que permiten responder a consultas de los usuarios finales utilizando información de una base de conocimiento predefinida en el diseño del ChatBot.
+	
+	Sin embargo, el uso de esta tecnología presenta un desafío importante: el consumo elevado de Tokens producido cuando la API externa procesa el \textit{Prompt} enviado, lo cual se traduce directamente en mayores costos operativos de la API externa utilizada, y en algunos casos, mayores tiempos de respuesta.
+	
+	El principal factor de este consumo excesivo proviene de los documentos de la base de conocimiento que se agregan al contexto en el \textit{Prompt}, ya que estos suelen ser muy pesados y pueden tener mucho contenido irrelevante que no aportan información útil al ChatBot al momento de generar la respuesta.
+	
+	Actualmente existen diversas estrategias teóricas para la optimización y compresión del contexto (como \textit{Summarization}, \textit{Semantic Pruning} o \textit{xRAG}) \parencite{cheng2024xrag,jiang2023llmlingua,xu2024recomp}, las cuales son complementadas por múltiples bibliotecas y \textit{frameworks} automatizados del estado del arte (tales como \textit{LangChain} \parencite{chase2022langchain}, \textit{AutoRAG} o \textit{LlamaIndex}) que facilitan la implementación algorítmica de estos métodos. A estas tecnologías se incorporan enfoques de recuperación adaptativa y autoevaluación como \textit{Self-RAG} \parencite{asai2024selfrag}, variantes de compresión de \textit{prompts} para contextos largos como \textit{LongLLMLingua} \parencite{jiang2024longllmlingua}, e incluso mecanismos de enrutamiento dinámico según la complejidad de la consulta como \textit{Adaptive-RAG} \parencite{jeong2024adaptive}. Sin embargo, a pesar de este amplio abanico de herramientas, se observa una notable falta de análisis comparativos que permitan evaluar cómo parametrizar, orquestar y auditar la eficacia de estas bibliotecas en escenarios gubernamentales específicos, especialmente dentro del contexto local argentino.
+    
+	La gran cantidad de estas herramientas automatizadas, en su mayoría evaluadas sobre conjuntos de datos genéricos o en idioma inglés, presenta la siguiente situación. Existe una dificultad empírica al momento de elegir y configurar la herramienta de optimización adecuada frente a un modelo de datos local, lo que provoca que, sin un marco de evaluación riguroso, los costos financieros y la eficiencia operativa de la API externa no siempre alcancen su punto óptimo en proyectos reales.
+	
+	En la provincia de Misiones, Argentina, diversas organizaciones utilizan ChatBots para mejorar el rendimiento de sus actividades. Uno de estos casos es el proyecto ChatBot Ciudadano llamado “ElMisio”, llevado a cabo por Silicon Misiones, el cual tiene como propósito unificar información los tramites y servicios de los organismos públicos de la provincia, este tipo de proyectos verían una mejora significativa en la reducción de sus costos y aumento de eficiencia en tiempos de respuesta si utilizan una estrategia de reducción de contexto adecuada.
+	
+	Abordar esta problemática no solo contribuirá a la selección adecuada de la estrategia para el proyecto “ElMisio”, sino que también generará un aporte metodológico replicable para que futuros proyectos con sistemas conversacionales. De esta manera, podrán contar con una base para determinar que técnicas aplicar para reducir Tokens, reduciendo los costos y mejorando la eficiencia general de estos proyectos.
+	
+	\subsection{Enfoque del trabajo final de carrera}
+	
+	El presente Trabajo Final de Carrera estará basado en una investigación aplicada, orientada al análisis comparativo de diferentes estrategias de reducción del contexto en sistemas conversacionales basados en LLM con arquitectura RAG. El enfoque se centrará en comprender como estas estrategias influyen en la eficiencia general de estos sistemas, considerando su impacto en el rendimiento general del sistema en una aplicación real.
+	
+	Para este trabajo, se utilizará como caso de aplicación, la base de conocimiento del ChatBot Ciudadano “ElMisio”, desarrollado por Silicon Misiones, este proyecto constituye un escenario representativo para aplicar y evaluar las diferentes técnicas de optimización, aprovechando la variedad y naturaleza documental de la información que incluye, así como las necesidades reales de reducir costos operativos y tiempos de respuestas en un entorno real de uso publico.
+	
+	El trabajo se abordará desde una perspectiva exploratoria y comparativa. Primero, se realizará una revisión conceptual y técnica de las diferentes bibliotecas y \textit{frameworks} automatizados de reducción de Tokens del contexto en sistemas LLM con RAG, identificando cuáles son adaptables al escenario y si existen combinaciones entre ellas que se puedan aplicar. Segundo, se diseñará una metodología de experimentación que permita orquestar y auditar estas herramientas sobre el \textit{DataSet} del caso de aplicación, permitiendo analizar y documentar sus efectos en el desempeño del sistema.
+	
+	Este enfoque no busca desarrollar un ChatBot completo para uso final, sino que utilizará un prototipo de investigación que permita aislar, parametrizar y evaluar las diferentes bibliotecas adaptables.
+	
+	Los resultados obtenidos se utilizarán para elaborar un análisis exhaustivo que permita determinar qué configuración de biblioteca o combinación de herramientas presenta el punto óptimo de rendimiento para el caso de aplicación. Al mismo tiempo, su documentación constituirá un aporte empírico que servirá como base metodológica para la auditoría, evaluación y parametrización de futuros proyectos conversacionales de características similares.
+	
+	\vspace{0.5cm}
+	\noindent\rule{\linewidth}{0.4pt} % Línea divisora sutil
+	% 2. OBJETIVOS DEL TRABAJO FINAL DE CARRERA
+	\section{Objetivos del trabajo final de carrera}
+	
+	\subsection{Objetivo general}
+	
+	\begin{itemize}
+		\item \textbf{Proponer la estrategia de reducción de Tokens más eficiente} en un ChatBot basado en LLM con RAG, aplicado al caso del ChatBot Ciudadano “ElMisio” con el propósito de optimizar su desempeño general, documentando el análisis realizado para comprender cómo actúan y se relacionan las diferentes estrategias en el contexto aplicado.
+		
+	\end{itemize}
+	
+	\subsection{Objetivos específicos}
+	
+	\begin{itemize}
+		\item \textbf{Buscar, relevar y describir técnicas y \textit{frameworks} existentes} de optimización del contexto en sistemas conversacionales basados en LLM con RAG
+		\item \textbf{Identificar, seleccionar y justificar} las bibliotecas y herramientas que resulten aplicables o adaptables al contexto del ChatBot Ciudadano ``ElMisio'', detallando las razones de su inclusión o descarte.
+		\item \textbf{Diseñar una metodología de experimentación} que permita aplicar y auditar estas herramientas sobre el \textit{DataSet} de ``ElMisio'', definiendo métricas, criterios de validación y procedimientos de documentación.
+		\item \textbf{Desarrollar, implementar y configurar} bibliotecas del estado del arte especializadas en la optimización de RAG dentro de un prototipo de software que replique el funcionamiento del ChatBot Ciudadano ``ElMisio'', permitiendo su evaluación de forma modular.
+		\item \textbf{Ejecutar y documentar en base a la metodología las pruebas} de cada configuración y herramienta en el prototipo creado, recolectando métricas y criterios de validación de su ejecución
+		\item \textbf{Analizar comparativamente los resultados obtenidos}, identificando fortalezas, debilidades y limitaciones operativas de cada herramienta en el contexto de ``ElMisio''.
+		\item \textbf{Proponer la estrategia, configuración de biblioteca o combinación de herramientas más adecuada} para optimizar el rendimiento del ChatBot Ciudadano ``ElMisio'', aportando lineamientos aplicables a futuros proyectos similares.
+		
+	\end{itemize}
+	
+	\vspace{0.5cm}
+	\noindent\rule{\linewidth}{0.4pt} % Línea divisora sutil
+	
+	% 3. ALCANCE DEL PROYECTO
+	\section{Alcance del proyecto}
+	
+	El alcance de este Trabajo Final de Carrera abarcará el diseño, desarrollo y evaluación de un prototipo de experimentación destinado al análisis comparativo de bibliotecas y \textit{frameworks} automatizados de reducción de Tokens, aplicados a sistemas conversacionales basados en LLM con RAG. Este prototipo permitirá implementar, configurar y comparar las herramientas seleccionadas bajo una metodología de experimentación rigurosa, utilizando el caso de aplicación del ChatBot Ciudadano ``ElMisio''.
+	
+	Este proyecto se limitará al estudio comparativo desde un entorno controlado de experimentación, con el objetivo de generar evidencia técnica empírica que permita seleccionar la configuración u orquestación óptima de reducción de Tokens para el caso de aplicación, aportando una base conceptual útil para futuros desarrollos gubernamentales o de características similares.
+	
+	Dentro del alcance del proyecto se incluyen las siguientes actividades:
+	
+	\begin{itemize}
+		
+		\item La revisión conceptual y técnica de bibliotecas del estado del arte y \textit{frameworks} de reducción de Tokens en el contexto de sistemas conversacionales basados en LLM con RAG, identificando cuáles pueden ser configuradas o adaptadas al caso de aplicación.
+		\item El análisis de configuraciones y combinaciones de herramientas aplicables al caso de estudio, identificando sus parámetros óptimos de ejecución.
+		\item La recuperación y organización del \textit{DataSet} utilizado por el proyecto ``ElMisio'', tomando solo la información que esta utiliza en su base de conocimiento.
+		\item El diseño y desarrollo de un prototipo en Python que ejecute el flujo RAG básico y permita integrar y parametrizar de forma modular los \textit{frameworks} de optimización seleccionados.
+		\item La elaboración de una metodología de experimentación que guíe la aplicación de las herramientas, la forma de obtención de resultados y la documentación esperada.
+		\item La ejecución de los experimentos utilizando el prototipo desarrollado, analizando el comportamiento, \textit{overhead} y eficacia de cada biblioteca en el caso de aplicación.
+		\item La generación de documentación comparativa y análisis que permita identificar qué configuración de herramienta, o combinación de bibliotecas, permite el mejor rendimiento en el caso de aplicación. 
+		
+	\end{itemize}
+	
+	El alcance del proyecto \textbf{no} incluye:
+	
+	\begin{itemize}
+		
+		\item El desarrollo o programación desde cero de algoritmos de compresión de lenguaje natural, enfocándose exclusivamente en la implementación y evaluación de soluciones de estado del arte existentes.
+		\item  El desarrollo completo de un ChatBot funcional para uso final o para un futuro despliegue en producción
+		\item  La implementación de una interfaz de usuario o diferentes funcionalidades de interacción con el ChatBot
+		\item  La modificación o ampliación del \textit{DataSet} original del ChatBot, más allá de su adaptación para el prototipo de experimentación
+		
+	\end{itemize}
+	
+	\vspace{0.5cm}
+	\noindent\rule{\linewidth}{0.4pt} % Línea divisora sutil
+	
+	% 4. Dataset de estudio
+	\section{Caracterización del DataSet de Estudio}
+	
+	\subsection{Origen de los datos del sistema ``ElMisio''}
+	
+	El conjunto de datos (\textit{DataSet}) que será utilizado para la ejecución de la etapa de experimentación de este trabajo final de carrera es el que se encuentra vigente actualmente en el sistema en desarrollo de “ElMisio” por Silicon Misiones
+	
+	El \textit{DataSet} de “ElMisio” está conformado por información pública sobre tramites, guías y servicios de las paginas web de distintos organismos institucionales de la provincia en formato PDF, a modo de brindar y facilitar esta información a través del ChatBot del sistema
+	
+	Se obtuvo el permiso del equipo de desarrollo de “ElMisio” para su uso en este trabajo final de carrera, dado que dicho \textit{DataSet} contiene información publica de los organismos, tampoco requerirá la anonimización de las variables internas de los documentos
+	
+	\subsection{Dinámica de escalabilidad de la base de conocimiento}
+	
+	Es fundamental destacar que el \textit{DataSet} disponible actualmente, representa a una primera versión operativa diseñada para el desarrollo inicial del sistema y sus pruebas. El diseño de la base de conocimiento contempla la expansión y actualización continua de sus documentos una vez se haya finalizado el desarrollo del sistema
+	
+	Estructuralmente, el sistema de “ElMisio” permitirá realizar cambios en la base de conocimiento de la siguiente manera:
+	
+	\begin{itemize}
+		\item  Mediante incorporación de nuevos documentos a organismos preexistentes 
+		\item  Mediante la creación de nuevos organismos públicos no contemplados anteriormente
+		\item  Mediante la modificación de documentos sobre un organismo existente 
+		\item  Mediante la eliminación de organismos o documentos obsoletos 
+		
+	\end{itemize}
+	
+	Esta capacidad de escalabilidad exige al funcionamiento interno del ChatBot la capacidad de discriminación contextual avanzada, aislando y seleccionado de forma precisa las fuentes correspondientes al organismo consultado al momento de generar una respuesta
+	
+	\subsection{Análisis volumétrico del DataSet operativo}
+	
+	A continuación, se visualizan en forma de tabla los componentes actuales del \textit{DataSet} evaluado, detallando métricas generales sobre cada una de las entidades identificadas
+	
+	\begin{table}[htbp]
+		\centering
+		\caption{Análisis volumétrico del \textit{DataSet} operativo de ``ElMisio''}
+		\label{tab:volumetria-dataset}
+		\vspace{0.2cm}
+		\small % Tamaño de fuente ajustado para asegurar espacio
+		\begin{tabularx}{\linewidth}{X X r r r}
+			\toprule
+			\textbf{Organismo} & \textbf{Documento} & \textbf{Palabras} & \textbf{Páginas} & \textbf{Peso} \\
+			\midrule
+			Agencia Tributaria de Misiones (ATM) & ATM.pdf & $\sim$3.018 & 14 & 419 KB \\
+			Boleto Estatal Estudiantil Gratuito (BEEG) & Boleto Estudiantil Gratuito (BEEG).pdf & $\sim$1.362 & 4 & 66 KB \\
+			Hospital Madariaga & Hospital Madariaga.pdf & $\sim$3.100 & 17 & 297 KB \\
+			Municipalidad de Posadas & Municipalidad de Posadas.pdf & $\sim$6.841 & 24 & 165 KB \\
+			Policía de Misiones & Policía de Misiones.pdf & $\sim$2.605 & 12 & 170 KB \\
+			Energía de Misiones S.A. (EMSA) & Relevamiento de Conocimientos para Chatbot-EMSA.pdf & $\sim$4.333 & 18 & 594 KB \\
+			Registro Nacional de las Personas (RENAPER) & RENAPER.pdf & $\sim$7.112 & 20 & 541 KB \\
+			Salud pública & Salud pública (Calendarios de vacunación).pdf & $\sim$2.510 & 9 & 116 KB \\
+			\midrule
+			\textbf{Totales} & \textbf{8 documentos} & \textbf{$\sim$33.481} & \textbf{118} & \textbf{2.368 KB} \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+    
+    Tomando algoritmos de Tokenización estándar, como \textit{Byte-Pair Encoding} (BPE), propuesto por \textcite{sennrich2016neural}, la base de conocimiento actual se traduce en un aproximado de 45.000 Tokens. En aplicaciones reales, bibliotecas como \textit{SentencePiece} \parencite{kudo2018sentencepiece} ejecutan este proceso de tokenización.
+	
+	En un escenario donde el sistema recupere múltiples fragmentos cargados de ruido o de información marginal repetitiva, el envío del \textit{Prompt} a la API externa aumentará el costo y perderá calidad con respecto relacionado a la generación de la respuesta
+	
+	Por lo tanto, el \textit{DataSet} contemplado, que presenta desde guías breves de 4 páginas, hasta manuales de 24 páginas, constituye un escenario de experimentación ideal para las pruebas de implementación de las diferentes técnicas de reducción de Tokens en el contexto en la consulta permitiendo visualizar otras métricas como la calidad de la respuesta
+	
+	\vspace{0.5cm}
+	\noindent\rule{\linewidth}{0.4pt} % Línea divisora sutil
+	
+	% 5. MARCO TEÓRICO
+	\section{Marco teórico}
+	
+	Esta sección establece los pilares teóricos sobre los cuales se construye la presente investigación. Se realiza un análisis profundo de los componentes fundamentales de la arquitectura RAG, desde la base arquitectónica de los LLMs hasta los mecanismos específicos de las estrategias de optimización de Tokens que serán evaluadas experimentalmente.
+	
+	\subsection{Fundamentos de los Modelos de Lenguaje a Gran Escala (LLMs)}
+	
+	\subsubsection{El Modelo Transformer: Arquitectura Base}
+	
+	La arquitectura \textit{Transformer} \parencite{vaswani2017attention} revolucionó el procesamiento del lenguaje natural (PLN) al introducir un modelo que prescinde de las redes recurrentes (RNN) y convolucionales (CNN) tradicionales. Se basa completamente en el mecanismo de auto-atención, permitiendo el procesamiento paralelo de toda la secuencia de entrada. Esto se traduce en una eficiencia de entrenamiento superior y la capacidad de modelar dependencias de largo alcance, esenciales para la complejidad del lenguaje humano.
+	
+	\subsubsection{Mecanismo de Auto-atención (Self-Attention)}
+	
+	La auto-atención es la innovación central. Permite al modelo ponderar la importancia relativa de otras palabras en la secuencia de entrada al codificar una palabra específica. Para una secuencia de entrada $X$, el mecanismo calcula tres matrices: 
+	
+	$$Q(\text{query}), \quad K(\text{key}), \quad V(\text{value})$$
+	
+	La puntuación de atención se calcula como:
+	
+	$$\text{Attention}(Q, K, V) = \text{softmax}\left( \frac{QK^T}{\sqrt{D_k}} \right) V$$
+	
+	donde $D_k$ es la dimensión de las claves. Esta capacidad de atención permite al LLM enfocar sus recursos computacionales en la información más relevante dentro de la ventana de contexto, aunque esta capacidad se ve desafiada por el incremento del tamaño del contexto \parencite{chowdhery2022palm}.
+	
+	\subsection{Conceptos clave en arquitectura de LLMs}
+	
+	\subsubsection{Definición y función del Token}
+	
+	El Token es la unidad de procesamiento fundamental utilizada por los LLMs. El texto se convierte en Tokens mediante algoritmos como \textit{Byte-Pair Encoding} (BPE) \parencite{sennrich2016neural}. En implementaciones modernas, Tokenizadores como SentencePiece \parencite{kudo2018sentencepiece} concretan ese tipo de segmentación de sub-palabras.
+    Un Token puede representar una palabra completa, una sub-palabra (ej., "desarrollando") o un carácter individual. El consumo de Tokens es el factor directo de los costos operativos y la latencia, ya que la API externa cobra por cada unidad procesada. La reducción de Tokens en el \textit{Prompt} es, por lo tanto, el objetivo primario de la optimización del sistema.
+	
+	\subsubsection{Ventana de contexto (Context Window)}
+	
+	La ventana de contexto define la longitud máxima de Tokens (entrada + salida) que un LLM puede procesar en una sola inferencia. Aunque los modelos de última generación (ej., GPT-4 Turbo, Claude 3) han ampliado drásticamente esta ventana de hasta 200k Tokens, el costo de la atención cuadrática o cuasi-lineal en arquitecturas \textit{Transformer} hace que el procesamiento de grandes volúmenes de contexto siga siendo costoso y lento \parencite{liu2024lost}.
+	
+	\subsection{Recuperación aumentada por generación (RAG)}
+
+    \subsubsection{Definición, propósito y arquitectura general de RAG}
+    
+    La arquitectura de Recuperación Aumentada por Generación (\textit{Retrieval-Augmented Generation}, RAG) \parencite{lewis2020retrieval} es un paradigma que fusiona un modelo de recuperación (\textit{Retriever}) con un modelo de lenguaje de gran escala (LLM). Como antecedente fundamental dentro de esta línea de investigación, el modelo REALM \parencite{guu2020realm} constituyó uno de los primeros precursores en formalizar la integración entre sistemas de búsqueda y modelos de lenguaje, sentando el marco teórico para la inyección de conocimiento dinámico.
+    
+    El propósito principal de la arquitectura RAG es mitigar las limitaciones del conocimiento paramétrico estático del LLM mediante la incorporación de información no paramétrica y verificable extraída de una base de conocimiento externa. Este proceso reduce significativamente la aparición de alucinaciones y garantiza que el sistema disponga de información constantemente actualizada sin necesidad de reentrenar el modelo base.
+    
+    La arquitectura RAG resulta indispensable en sistemas conversacionales que exigen un estricto rigor fáctico con respecto a un dominio documental específico, tal como lo requiere el ChatBot Ciudadano ``ElMisio''. Dado que el prototipo experimental consumirá LLMs comerciales a través de API públicas, el diseño del sistema se apoya operativamente en la formulación de RAG \textit{in-context} \parencite{ram2023incontext}, anteponiendo la evidencia relevante recuperada directamente en el \textit{prompt} del modelo generador.
+	
+	\subsubsection{La fase de indexación: Segmentación (Chunking)}
+	
+	La segmentación o \textit{chunking} es el pre-proceso de dividir los documentos fuente en trozos manejables (\textit{chunks}). La calidad del \textit{chunking} es crítica para la eficacia de RAG. Un \textit{chunk} ideal debe ser semánticamente cohesivo y suficientemente corto para ser procesado eficientemente por el modelo de \textit{embedding} \parencite{gao2023ragsurvey}. La problemática que aborda esta tesis es que los chunks recuperados a menudo contienen información irrelevante o ruido, inflando el tamaño del \textit{Prompt} aumentado. Como línea de indexación y resumen jerárquico se contemplará RAPTOR \parencite{sarthi2024raptor}. Late Chunking \parencite{gunther2024late} permite obtener embeddings de fragmentos con mayor contexto documental.
+	
+	\subsection{Estrategias de reducción y optimización del contexto}
+	
+	Para optimizar el costo y la latencia, se aplican estrategias para hacer el contexto recuperado más denso y relevante.
+	
+	\subsubsection{Sumarización (Summarization)}
+	
+	Implica usar un modelo de resumen para condensar el texto recuperado antes de enviarlo al LLM principal. Aunque reduce significativamente el número de Tokens, introduce el riesgo de pérdida de detalle o imprecisión fáctica \parencite{xu2024recomp}, lo que debe evaluarse rigurosamente en el contexto del ChatBot Ciudadano. Como base teórica de generación abstractiva seq2seq se contemplará BART \parencite{lewis2020bart}. RAPTOR \parencite{sarthi2024raptor} que aporta, además, \textit{summarization} multi-nivel acoplada a retrieval, aplicable a PDFs institucionales extensos.
+	
+	\subsubsection{Poda semántica (Semantic Pruning)}
+	
+	Técnica de extracción que evalúa la similitud semántica de cada oración o sub-unidad de los chunks recuperados con la pregunta del usuario. Solo las unidades por encima de un umbral de relevancia son conservadas. Mantiene la fidelidad del texto original pero su rendimiento depende del umbral de relevancia y la capacidad del modelo de \textit{embedding} para capturar matices \parencite{jiang2023llmlingua}. En esta línea, se contempla la poda y compresión por auto-información (Selective Context) \parencite{li2023selective}, y \textit{embeddings} de recuperación de la familia E5 \parencite{wang2022e5} como motor de similitud semántica.
+	
+	\subsubsection{XRAG (Cross-encoder re-ranking)}
+	
+	Esta estrategia utiliza un modelo \textit{Cross-Encoder} \parencite{humeau2020poly} para re-clasificar los documentos candidatos obtenidos por el Retriever inicial (Bi-Encoder). El \textit{Cross-Encoder} examina la pregunta y el documento conjuntamente, produciendo una puntuación de relevancia superior. El objetivo es seleccionar un conjunto más pequeño ($n$) de documentos más relevantes, reduciendo el Token count total a expensas de una mayor latencia en la fase de re-clasificación. El re-ranking cross-encoder se alinea con el re-ordenamiento de pasajes con BERT \parencite{nogueira2019passage}; en paralelo, xRAG \parencite{cheng2024xrag} apunta a compresión extrema del contexto mediante representaciones compactas (familia distinta). En esa familia de compresión a representaciones compactas se incluye ICAE \parencite{ge2024icae}.
+	
+	\subsubsection{LongRAG (Contexto extendido)}
+	
+	En lugar de fragmentar agresivamente, esta estrategia capitaliza las amplias ventanas de contexto de los nuevos LLMs al usar \textit{Chunks} más grandes. La hipótesis es que un contexto más rico y coherente es más beneficioso para el LLM, incluso si contiene ruido, porque la auto-atención puede encontrar la información correcta. Su eficiencia debe compararse con las técnicas de compresión explícita (\textit{Summarization} y \textit{Pruning}) en términos de costo y tiempo \parencite{jiang2024longrag}. En la misma línea, \textit{Retrieval meets Long Context LLMs} \parencite{xu2024retrievalmeets} aporta evidencia empírica sobre recuperación frente a (o en combinación con) ventanas de contexto extendidas.
+	
+	\subsubsection{Líneas adicionales de optimización}
+	
+	Además de las estrategias anteriores, el marco teórico incorpora: (i)~recuperación condicional y crítica de evidencia (Self-RAG) \parencite{asai2024selfrag}; (ii)~compresión de Prompts para escenarios de contexto largo (LongLLMLingua) \parencite{jiang2024longllmlingua}; y (iii)~compresión extractiva \textit{task-agnostic} de menor latencia (LLMLingua-2) \parencite{pan2024llmlingua2}, evaluables sobre el \textit{DataSet} de ``ElMisio'' en función de calidad y \textit{overhead}.
+	
+	\subsection{Frameworks de Optimización Automatizada para RAG}
+	
+	Si bien las estrategias individuales de reducción de contexto (mencionadas anteriormente) proporcionan la base teórica algorítmica para la compresión de Tokens, la implementación en la industria actual tiende hacia el uso de bibliotecas y \textit{frameworks} automatizados u orquestadores (tales como \textit{AutoRAG}, \textit{DSPy} o los \textit{Context Compressors} de \textit{LangChain} \parencite{chase2022langchain}). Dado el uso de APIs (Groq/OpenAI), el diseño modular se fundamenta en la literatura de RAG sobre modelos caja negra, en particular REPLUG \parencite{shi2024replug}.
+	
+	Estas herramientas de estado del arte permiten parametrizar, evaluar y ejecutar dinámicamente el mejor método de reducción de contexto para un conjunto de datos específico. El desafío técnico que abordan no es la creación de un nuevo modelo de compresión desde cero, sino la orquestación inteligente de las técnicas existentes para encontrar la tubería (\textit{pipeline}) óptima que balancee costo y calidad. 
+	
+	No obstante, la evaluación empírica de estos \textit{frameworks} sobre modelos de datos locales resulta importante. Dado que su configuración predeterminada suele estar ajustada para conjuntos de datos genéricos o mayoritariamente en idioma inglés, su aplicación directa en proyectos regionales requiere un proceso de auditoría y ajuste riguroso, validado mediante métricas estandarizadas y pruebas empíricas con usuarios finales.
+	
+	\subsection{Métricas de calidad de generación (RAGAS)}
+	
+	Para evaluar el desempeño de generación y recuperación del prototipo experimental, se implementarán tres métricas fundamentales del framework RAGAS \parencite{es2024ragas}. Como complementos de auditoría se contemplan ARES \parencite{saadfalcon2024ares} para evaluación automatizada de sistemas RAG y BERTScore \parencite{zhang2020bertscore} como métrica semántica al comparar respuestas comprimidas versus baseline. Asimismo se contempla  RAGChecker \parencite{ru2024ragchecker} como marco diagnóstico fine-grained en la misma línea de auditoría. Las métricas base de RAGAS son:
+	
+	\subsubsection{Fidelidad (Faithfulness)}
+	
+	La fidelidad mide el nivel de consistencia fáctica que guarda la respuesta (response) generada en relación con el contexto recuperado (retrieved context), operando en un rango cerrado de 0 a 1, donde valores altos indican una consistencia superior. Bajo este paradigma, una respuesta se categoriza como fiel si la totalidad de sus afirmaciones están soportadas explícitamente por el contexto inyectado, actuando como un mecanismo de control ante alucinaciones paramétricas.
+	
+	De acuerdo con la especificación técnica de Ragas, el cálculo operativo consta de tres etapas secuenciales:
+	
+	\begin{itemize}
+		\item  Discretización: Se descompone la respuesta generada por el sistema en enunciados u afirmaciones atómicas individuales (\textit{claims}). 
+		\item  Inferencia Lógica: Se realiza una verificación cruzada sobre cada afirmación extraída para determinar si esta puede ser inferida o no a partir del contenido del $retrieved\_context$.
+		\item  Cómputo Fraccionario: Se aplica la fórmula matemática provista por el \textit{framework}:
+		
+	\end{itemize}
+	
+	\[
+	\text{Faithfulness Score} = \frac{\text{\parbox{11.7cm}{\centering Número de afirmaciones en la respuesta soportadas por el contexto recuperado}}}{\text{\parbox{8.5cm}{\centering Número total de afirmaciones en la respuesta}}}
+	\]
+	
+	\subsubsection{Relevancia de la Respuesta (Answer Relevancy)}
+	
+	Esta métrica determina qué tan relevante resulta la respuesta frente a la entrada provista por el usuario ($user\_input$), acotándose formalmente en un rango de 0 a 1 (si bien no se garantiza de forma matemática estricta debido a que la función de similitud coseno oscila entre -1 y 1). El indicador valida que la salida del sistema atienda de forma directa y apropiada la intención de la consulta, penalizando respuestas incompletas o la incorporación de detalles innecesarios, sin realizar juicios sobre la veracidad factual de la información.
+	
+	Metodológicamente, Ragas calcula esta relación bajo el concepto de que una respuesta correcta permite reconstruir la pregunta original mediante un proceso inverso automatizado en dos pasos:
+	A través de un LLM, se realiza la ingeniería inversa de un conjunto de N variantes de preguntas artificiales diseñadas para reflejar el contenido de la respuesta.
+	
+	Se calcula el promedio de la similitud coseno entre las representaciones vectoriales (\textit{embeddings}) de la entrada real del usuario ($E_o$) y cada una de las preguntas artificiales generadas ($E_{gi}$), siguiendo la ecuación formal:
+	
+	\[
+	\text{Relevancia de la respuesta} = \frac{1}{N} \sum_{i=1}^{N} \cos s \text{ similitud}(E_{gi}, E_o)
+	\]
+	
+	\[
+	\text{Relevancia de la respuesta} = \frac{1}{N} \sum_{i=1}^{N} \frac{E_{gi} \cdot E_o}{\| E_{gi} \| \cdot \| E_o \|}
+	\]
+	
+	\subsubsection{Precisión del Contexto (Context Precision)}
+	
+	Evalúa la capacidad del módulo de recuperación para priorizar y ordenar los fragmentos (\textit{chunks}) más relevantes en la parte superior del contexto inyectado.
+	
+	\subsection{Modelado Matemático de Viabilidad Financiera (Overhead)}
+	
+	El preprocesamiento para reducir Tokens (p. ej., mediante resúmenes o podas) introduce un retardo computacional y costos colaterales que deben ser formalizados. Se define la ecuación de Ahorro Financiero Neto ($\Delta C$) como la diferencia entre el costo base sin compresión ($C_0$) y el costo del \textit{Pipeline} optimizado ($C_{comp}$):
+	
+	\[
+	\Delta C = C_0 - C_{comp}
+	\]
+	
+	\subsection{Testing A/B y Evaluación a Ciegas}
+	Para validar empíricamente el impacto de las estrategias de reducción de Tokens en la calidad percibida de las respuestas, es necesario fundamentar la evaluación en métodos estadísticos y protocolos de experimentación rigurosos.
+    
+    Para el ámbito de la evaluación cualitativa de Modelos de Lenguaje de Gran Escala (LLM), se tienen diferentes alternativas metodológicas, como las encuestas directas no comparativas (Como evaluación Likert monolítica) o sistemas de puntuaciones ELO basados en preferencias cruzadas (Como \textit{ChatBot Arena}) y el \textit{Testing A/B} tradicional.
+
+    Si bien las encuestas directas permiten medir la satisfacción general del usuario, presentan una alta vulnerabilidad al sesgo de confirmación y a la variabilidad de los evaluadores. Por otro lado, los esquemas ELO resultan óptimos cuando se habla de escenarios masivos y dinámicos, pero introducen una complejidad computacional y de diseño innecesaria para la escala del prototipo de experimentación considerado en este trabajo de investigación.
+
+    En este contexto, se considera que el \textit{Testing A/B} combinado con un protocolo de evaluación a ciegas (\textit{blind test}) constituye la estrategia idónea para este Trabajo Final de Carrera. Al permitir presentar múltiples salidas generadas por diferentes \textit{Pipelines} de compresión de manera simultánea, anónima y aleatorizada, se elimina el sesgo del evaluador con respecto a las técnicas subyacentes. Este enfoque permitirá contrastar directamente las respuestas bajo un mismo estímulo (la consulta realizada por el ciudadano o \textit{Tester}), capturando tanto la preferencia relativa (\textit{Ranking}) como la calidad absoluta mediante métricas estandarizadas, garantizando así la imparcialidad y la viabilidad operativa durante la recolección de datos de experiencia de usuario.
+	
+	\vspace{0.5cm}
+	\noindent\rule{\linewidth}{0.4pt} % Línea divisora sutil
+	
+	% 6. Marco Tecnológico y Metodológico
+	\section{Marco Tecnológico y Metodológico}
+	
+	\subsection{Lenguajes y entornos de desarrollo}
+	
+	\begin{itemize}
+		\item \textbf{Python 3.11+}: Lenguaje de programación principal para el desarrollo del prototipo de experimentación y la ejecución de las pruebas.
+		\item \textbf{Visual Studio Code}: Entorno de desarrollo (IDE) utilizado para programar, organizar módulos y gestionar el proyecto.
+	\end{itemize}
+	
+	\subsection{Bibliotecas y Frameworks}
+	
+	\begin{itemize}
+		\item \textbf{LangChain} \parencite{chase2022langchain}: Para implementar el flujo RAG, manejo de embeddings, retrievers y manejo de mensajes al LLM.
+		\item \textbf{Groq API / OpenAI API}: Para la ejecución del modelo de lenguaje a evaluar.
+		\item \textbf{PyPDF2}: Para la extracción y preprocesamiento del \textit{DataSet} proveniente del ChatBot “ElMisio”.
+		\item \textbf{FAISS} \parencite{johnson2019billion}: Para la indexación vectorial y recuperación de Chunks de la base de conocimiento. Como modelo de \textit{embedding} se plantea la familia E5 \parencite{wang2022e5}.
+		\item \textbf{Pandas}: Para procesar, analizar y estructurar las métricas generadas durante las pruebas.
+		\item \textbf{Matplotlib}: Para la visualización de resultados experimentales.
+		\item \textbf{RAGAS (\textit{Retrieval Augmented Generation Assessment})} \parencite{es2024ragas}: \textit{Framework} de código abierto especializado en la evaluación cuantitativa y automatizada de tuberías (\textit{pipelines}) RAG. Se utilizará como motor de métricas sin necesidad de referencias humanas (\textit{reference-free evaluation}) para auditar la degradación semántica del ChatBot al comprimir el contexto.
+		\item \textbf{ARES / BERTScore}: ARES \parencite{saadfalcon2024ares} y BERTScore \parencite{zhang2020bertscore} se utilizan como métricas complementarias a RAGAS \parencite{es2024ragas} para reforzar la auditoría de calidad semántica.
+	\end{itemize}
+	
+	\subsection{Infraestructura}
+	
+	\begin{itemize}
+		\item \textbf{VPS en Hostinger}: Entorno de ejecución externo destinado a pruebas repetitivas y recolección de métricas.
+		\item \textbf{Repositorio en GitLab}: Plataforma de gestión de código fuente y control de versiones que proporcionará el entorno de CI/CD (\textit{Continuous Integration / Continuous Deployment}) para la automatización de pruebas, la integración modular de las estrategias de reducción de Tokens y la trazabilidad del desarrollo.
+	\end{itemize}
+	
+	\subsection{Metodología}
+	
+	La investigación se llevará a cabo bajo un enfoque experimental comparativo, estructurado en tres fases: fundamentación, desarrollo y validación.
+	
+	\begin{enumerate}
+		\item \textbf{Fundamentación mediante Búsqueda Sistemática}: Como punto de partida, se realizará una Búsqueda Sistemática de Literatura en bases de datos científicas de referencia (\textit{IEEE Xplore, ACM Digital Library y Springer}). Este proceso se ejecutará mediante la aplicación de cadenas de consulta normalizadas con operadores booleanos, restringiendo la selección a publicaciones desde 2023 con el objetivo de obtener el estado del arte más reciente. Esta actividad permite categorizar las estrategias de reducción de Tokens (ej. \textit{semantic pruning, Prompt compression}) bajo criterios de calidad y relevancia empírica, fundamentando teóricamente las técnicas que serán objeto de estudio.
+		\item \textbf{Proceso de Experimentación}: Se desarrollará un prototipo funcional en Python que integrará un flujo de RAG estandarizado, capaz de servir como entorno controlled para la evaluación de las estrategias seleccionadas. Cada técnica será implementada como un módulo independiente, permitiendo aplicar el mismo conjunto de datos (\textit{DataSet} "ElMisio") y el mismo set de \textit{queries} de prueba a cada una de ellas para garantizar resultados comparables y replicables. Adaptive-RAG \parencite{jeong2024adaptive} se evalúa como política de enrutamiento según la complejidad de la consulta.
+		\item \textbf{Evaluación cuantitativa y recolección de métricas}: Se implementará el \textit{framework} RAGAS (\textit{Retrieval Augmented Generation Assessment}) para medir con rigor técnico la precisión de la recuperación, la fidelidad de la respuesta y la relevancia del contexto. La evaluación se complementa con ARES \parencite{saadfalcon2024ares} y BERTScore \parencite{zhang2020bertscore}. Adicionalmente, se calculará el \textit{overhead} temporal y el costo computacional/financiero (consumo de Tokens) de cada técnica.
+		\item \textbf{Evaluación cualitativa y pruebas de aceptación}: Se validará el prototipo en escenarios de uso real mediante usuarios de prueba (\textit{testers}). La experiencia será cuantificada mediante encuestas con Escalas de Likert \parencite{likert1932technique}, capturando la percepción de utilidad y calidad de las respuestas en situaciones de interacción humana.
+	\end{enumerate}
+	
+	Este diseño metodológico, al combinar el rigor de una revisión bibliográfica sistemática con la precisión de métricas automatizadas (RAGAS) y la validación de usuario final, garantiza una base objetiva y fundamentada para determinar la influencia y eficiencia de cada estrategia de reducción de Tokens en el prototipo desarrollado.
+	
+	\subsubsection{Fase 3: Evaluación cuantitativa y recolección de métricas}
+	
+	Esta fase contempla la automatización del proceso de evaluación sobre el prototipo experimental, ejecutando un conjunto estandarizado de consultas (\textit{Test DataSet}) diseñado para someter al sistema a diversos escenarios de complejidad sobre la base de conocimiento de ``ElMisio''.Para ello, se evaluarán pruebas comparativas con ARES \parencite{saadfalcon2024ares} y BERTScore \parencite{zhang2020bertscore}.
+	
+	\paragraph{Procedimiento de evaluación automatizada con RAGAS}
+	\mbox{}\\[-0.3cm]
+	
+	Para cada técnica de reducción de Tokens configurada en el prototipo, se ejecutará una batería automatizada de pruebas registrando los siguientes indicadores de calidad semántica proveídos por el \textit{framework} RAGAS:
+	
+	\begin{itemize}
+		\item \textbf{Cómputo de Fidelidad (\textit{Faithfulness})}: Evaluación de la presencia de alucinaciones comparando las afirmaciones atómicas de la respuesta frente al contexto efectivamente inyectado.
+		\item \textbf{Cómputo de Relevancia de la Respuesta (\textit{Answer Relevancy})}: Cálculo de la similitud coseno entre los vectores de la consulta original del usuario y preguntas generadas por ingeniería inversa sobre la respuesta.
+		\item \textbf{Cómputo de Precisión del Contexto (\textit{Context Precision})}: Medición del ordenamiento relativo y densidad de relevancia de los fragmentos recuperados en relación a la respuesta generada.
+	\end{itemize}
+	
+	\paragraph{Auditoría de eficiencia operativa y costo financiero}
+	\mbox{}\\[-0.3cm]
+	
+	De forma paralela a la evaluación semántica, la infraestructura de experimentación registrará variables cuantitativas de rendimiento del sistema para determinar el impacto del preprocesamiento:
+	
+	\begin{itemize}
+		\item \textbf{Conteo estricto de Tokens}: Registro diferenciado de Tokens de entrada (\textit{Prompt Tokens}) y Tokens de salida (\textit{completion Tokens}), cuantificando el porcentaje exacto de compresión alcanzado por cada técnica.
+		\item \textbf{Medición de Latencia y Overhead}: Cronometrado del tiempo total de respuesta ($T_{total}$), distinguiendo el tiempo insumido por la compresión/filtrado del contexto ($T_{comp}$) frente al tiempo de inferencia del LLM ($T_{inf}$).
+		\item \textbf{Cálculo de Ahorro Financiero Neto ($\Delta C$)}: Estimación del costo operativo por consulta en USD en función de las tarifas oficiales de las APIs utilizadas, ponderando el ahorro en Tokens contra el costo adicional de los modelos auxiliares de resumen o reordenamiento.
+	\end{itemize}
+	
+	\subsubsection{Fase 4: Evaluación cualitativa y pruebas de aceptación}
+	
+	Esta fase consistirá en una validación estadística y cualitativa de las estrategias de reducción de Tokens implementadas. Para ello, se diseñará un protocolo de pruebas de aceptación basado en la metodología de evaluación a ciegas (\textit{Blind Test}) y las pruebas A/B, garantizando la imparcialidad y comodidad operativa en la recolección de métricas de experiencia de usuario ante las diferentes técnicas de reducción de Tokens.
+	
+	\paragraph{Arquitectura del prototipo de Evaluación (Web Testing Environment)} 
+	\mbox{}\\[-0.3cm]
+	
+	Como medio operativo para las pruebas de aceptación, se desarrollará y desplegará un prototipo en entorno web accesible de forma remota por el equipo de evaluadores, el cual se estructurará en base a las siguientes especificaciones:
+	
+	\begin{itemize}
+		\item El entorno permitirá a los \textit{Testers} visualizar de forma clara la base de conocimiento completa de ElMisio.
+		\item El entorno permitirá una caja de texto similar a ChatBots (como ChatGPT o Gemini) que permita que el usuario haga preguntas libres o guiadas al ChatBot.
+		\item Internamente, el sistema procesará la consulta a través de diferentes técnicas de reducción de Tokens de desarrollo. Con el fin de no sobrecargar al Tester, el Backend seleccionará técnicas para la generación de las respuestas que serán expuestas en la interfaz.
+		\item Las respuestas se presentarán de forma simultánea sin distinción, ocultando qué técnica de reducción de Tokens generó cada salida del chat.
+		\item El Tester podrá seleccionar cuál respuesta fue la mejor y votar diferentes métricas de cada una de forma que el sistema guarde estas métricas para su futuro análisis.
+	\end{itemize}
+	
+	Este flujo de interacción con el Tester permitirá una experiencia intuitiva, fluida y poco sobrecargante durante el proceso de las pruebas de aceptación, mejorando la calidad de las respuestas del grupo de evaluadores.
+	
+	\paragraph{Caracterización y perfil del grupo de evaluadores} 
+	\mbox{}\\[-0.3cm]
+	
+	Para garantizar la validez externa y la imparcialidad de las pruebas de aceptación, la muestra de evaluadores no se limitará al equipo de desarrollo del sistema 'ElMisio'. El comité de evaluación estará integrado por un grupo heterogéneo de usuarios que reúnan los siguientes criterios de inclusión:
+	
+	\begin{itemize}
+		\item \textbf{Dominio en el contexto local}: El perfil de un ciudadano que esté familiarizado con los organismos públicos de la provincia de Misiones.
+		\item \textbf{Criterio de evaluación de factores}: La capacidad de poder razonar si las respuestas mostradas por el prototipo de pruebas coinciden con los datos reales de la base de conocimiento.
+		\item \textbf{Diversidad de registros de consulta}: La capacidad de poder formular preguntas con diferentes niveles de complejidad sintáctica, utilizando tecnicismos o ambigüedades, sometiendo al framework RAG a escenarios complejos de la vida real.
+	\end{itemize}
+	
+	\paragraph{Métricas de calificación y estructura del sistema de puntuación} 
+	\mbox{}\\[-0.3cm]
+	
+	Cada interacción de prueba genera un registro métrico estructurado en la base de datos de evaluación. Los usuarios deberán calificar las respuestas mostradas mediante dos mecanismos complementarios:
+	
+	\begin{enumerate}
+		\item \textbf{Selección forzada de la respuesta óptima (Mediante ranking relativo)}: El evaluador deberá marcar de forma explícita cuál de las tres respuestas considera que resolvió su duda con mayor precisión y claridad.
+		\item \textbf{Escala de calidad individual (Mediante métricas absolutas)}: Cada una de las respuestas tendrá que ser puntuada de forma independiente mediante una escala de Likert \parencite{likert1932technique} (por ejemplo: de 1 a 5 estrellas) o mediante variables específicas de calidad de la respuesta (como “fidelidad a la base de conocimiento” o “fluidez de la respuesta”).
+	\end{enumerate}
+	
+	Una vez completadas las pruebas, se calculará el puntaje acumulado y el índice de preferencia de cada técnica mediante cálculos de métricas de tendencia central y dispersión.
+	
+	\vspace{0.5cm}
+	\noindent\rule{\linewidth}{0.4pt} % Línea divisora sutil
+	
+	% 7. CRONOGRAMA DE ACTIVIDADES
+	\section{Cronograma de actividades}
+	
+	\begin{xltabular}{\linewidth}{c >{\raggedright\arraybackslash}p{3.5cm} X r}
+		
+		% --- ENCABEZADO DE LA PRIMERA PÁGINA ---
+		\caption{Cronograma de actividades}
+		\label{tab:cronograma-actividades} \\
+		\toprule
+		\textbf{N°} & \textbf{Actividad} & \textbf{Descripción} & \textbf{Duración} \\
+		\midrule
+		\endfirsthead
+		
+		% --- ENCABEZADO PARA LAS SIGUIENTES PÁGINAS ---
+		\caption*{Tabla \ref{tab:cronograma-actividades}: Cronograma de actividades (Continuación)} \\
+		\toprule
+		\textbf{N°} & \textbf{Actividad} & \textbf{Descripción} & \textbf{Duración} \\
+		\midrule
+		\endhead
+		
+		% --- PIE DE PÁGINA AL SALTAR DE HOJA ---
+		\midrule
+		\multicolumn{4}{r}{\textit{Continúa en la siguiente página...}} \\
+		\endfoot
+		
+		% --- PIE DE PÁGINA FINAL (ÚLTIMA HOJA) ---
+		\bottomrule
+		\endlastfoot
+		
+		
+		% --- CONTENIDO DE LA TABLA ---
+		1 & Revisión bibliográfica inicial & Ejecución de queries normalizadas en bases de datos científicas (\textit{IEEE, ACM, Springer}) para fundamentación teórica. & 1 sem. \\ \addlinespace
+		
+		2 & Relevamiento de frameworks y bibliotecas & Identificación y sistematización de herramientas automatizadas y bibliotecas de estado del arte para optimización de contexto (ej. \textit{LangChain}, \textit{AutoRAG}). & 3 sem. \\ \addlinespace
+		
+		3 & Análisis de adaptabilidad & Evaluación de qué configuraciones y combinaciones de bibliotecas pueden aplicarse al \textit{DataSet} de ``ElMisio''. & 2 sem. \\
+		\addlinespace
+		
+		4 & Preparación del \textit{DataSet} & Recuperación y estructuración de los documentos de la base de conocimiento de ``ElMisio'' para su uso en las pruebas. & 1 sem. \\ \addlinespace
+		
+		5 & Diseño de la metodología & Definición de protocolos de pruebas de calidad automáticas (RAGAS) y diseño de los instrumentos cualitativos para testers (encuestas Likert \parencite{likert1932technique}). & 2 sem. \\ \addlinespace
+		
+		6 & Desarrollo del prototipo base & Diseño y desarrollo del prototipo en Python con implementación del flujo básico de LLM con RAG que refleje el funcionamiento de ``ElMisio''. & 4 sem. \\ \addlinespace
+		
+		7 & Integración y parametrización & Configuración, parametrización y acoplamiento de los \textit{frameworks} de reducción de Tokens seleccionados como módulos dentro del prototipo. & 3 sem. \\ \addlinespace
+		
+		8 & Desarrollo de la interfaz web & Desarrollo del \textit{Backend} en Python para la ejecución en paralelo de estrategias de optimización, algoritmo de selección aleatoria y maquetación de la UI. & 2 sem. \\ \addlinespace
+		
+		9 & Experimentos cuantitativos & Aplicación sistemática de pruebas bajo condiciones controladas para cada técnica y sus combinaciones sobre el \textit{DataSet}. & 2 sem. \\ \addlinespace
+		
+		10 & Experimentos cualitativos & Ejecución de las pruebas mediante la interfaz web prototipada con el grupo de evaluadores garantizando la calidad de las respuestas. & 2 sem. \\ \addlinespace
+		
+		11 & Análisis de resultados & Comparación cruzada de métricas cualitativas vs. cuantitativas (RAGAS), cálculo de \textit{overhead} y análisis estadístico. & 2 sem. \\ \addlinespace
+		
+		12 & Redacción del informe final & Escritura completa del análisis realizado y los resultados encontrados para la memoria del TFC. & 2 sem. \\ \addlinespace
+		
+		13 & Revisión y entrega final & Aplicar ajustes y correcciones requeridos por el director del TFC. & 2 sem. \\
+		\midrule
+		
+		\multicolumn{3}{l}{\textbf{Tiempo Total Estimado}} & \textbf{26 sem.} \\
+	\end{xltabular}
+	
+	\vspace{0.5cm}
+	\noindent\rule{\linewidth}{0.4pt} % Línea divisora sutil
+	\newpage
+	% 8. Referencias bibliográficas
+	\printbibliography[title={Referencias},heading=bibintoc]
+	
+\end{document}

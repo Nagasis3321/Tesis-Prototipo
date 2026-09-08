@@ -1,0 +1,283 @@
+# Opciones S5 — solas, combinaciones (≥15) y cascadas.
+# Hipótesis, no resultados. Escenario: 6 chunks × ~800 tok = 4800 tok de entrada a S5.
+# Groq caja negra. Stubs del prototipo aún no comprimen.
+# Regenerar análisis humano: analisis-opciones-s5.md
+schema_version: "1.0"
+actualizado: "2026-08-15"
+escenario:
+  chunks_s4: 6
+  tokens_in: 4800
+  kb_tokens: 45000
+  truncate_chars_producto: 1200
+  chars_por_token_es: 4
+  nota: >
+    El producto trunca el prompt a 1200 caracteres. El experimento S5 actúa
+    sobre el CandidateSet *antes* de ese corte. Cifras = orden de magnitud
+    (LLMLingua-2 ~150 ms, RECOMP extractivo ~80 ms / abstractivo ~350 ms).
+
+solas:
+  - id: S-ID
+    pasos: [identity]
+    tokens_out: 4800
+    ratio: 1.0
+    calidad: 5
+    t_s5_ms: 0
+    t_total_s: 2.5
+    veredicto: control
+  - id: S-TR
+    pasos: [truncate_chars]
+    tokens_out: 300
+    ratio: 16.0
+    calidad: 2
+    t_s5_ms: 1
+    t_total_s: 0.4
+    veredicto: baseline_producto
+  - id: S-RR
+    pasos: [rerank]
+    params: { top_n: 5 }
+    tokens_out: 4000
+    ratio: 1.2
+    calidad: 4
+    t_s5_ms: 120
+    t_total_s: 2.3
+    veredicto: incompleta
+  - id: S-PR
+    pasos: [pruning]
+    params: { keep_ratio: 0.5 }
+    tokens_out: 2400
+    ratio: 2.0
+    calidad: 4
+    t_s5_ms: 500
+    t_total_s: 1.6
+    veredicto: candidata
+  - id: S-LL
+    pasos: [llmlingua2]
+    params: { target_tokens: 400 }
+    tokens_out: 400
+    ratio: 12.0
+    calidad: 4
+    t_s5_ms: 150
+    t_total_s: 0.6
+    veredicto: candidata
+  - id: S-SM
+    pasos: [summarization]
+    params: { max_tokens: 256 }
+    tokens_out: 256
+    ratio: 18.8
+    calidad: 2
+    t_s5_ms: 800
+    t_total_s: 1.15
+    veredicto: riesgo
+
+combinaciones:
+  - id: C-RT
+    pasos: [rerank, truncate_chars]
+    existe: true
+    yaml: rerank_then_truncate
+    tokens_out: 200
+    ratio: 24.0
+    calidad: 3
+    t_s5_ms: 121
+    t_total_s: 0.47
+    veredicto: recomendada
+  - id: C-RL
+    pasos: [rerank, llmlingua2]
+    existe: false
+    yaml: rerank_then_llmlingua2
+    tokens_out: 400
+    ratio: 12.0
+    calidad: 4
+    t_s5_ms: 270
+    t_total_s: 0.72
+    veredicto: recomendada
+  - id: C-RP
+    pasos: [rerank, pruning]
+    existe: false
+    yaml: rerank_then_pruning
+    tokens_out: 2000
+    ratio: 2.4
+    calidad: 4
+    t_s5_ms: 620
+    t_total_s: 1.5
+    veredicto: candidata
+  - id: C-RS
+    pasos: [rerank, summarization]
+    existe: false
+    yaml: rerank_then_summarization
+    tokens_out: 256
+    ratio: 18.8
+    calidad: 3
+    t_s5_ms: 920
+    t_total_s: 1.27
+    veredicto: candidata
+  - id: C-PT
+    pasos: [pruning, truncate_chars]
+    existe: false
+    yaml: pruning_then_truncate
+    tokens_out: 300
+    ratio: 16.0
+    calidad: 3
+    t_s5_ms: 501
+    t_total_s: 0.9
+    veredicto: candidata
+  - id: C-LT
+    pasos: [llmlingua2, truncate_chars]
+    existe: false
+    yaml: llmlingua2_then_truncate
+    tokens_out: 300
+    ratio: 16.0
+    calidad: 3
+    t_s5_ms: 151
+    t_total_s: 0.55
+    veredicto: candidata
+  - id: C-ST
+    pasos: [summarization, truncate_chars]
+    existe: false
+    yaml: summarization_then_truncate
+    tokens_out: 256
+    ratio: 18.8
+    calidad: 2
+    t_s5_ms: 801
+    t_total_s: 1.15
+    veredicto: redundante
+  - id: C-R3T
+    pasos: [rerank, truncate_chars]
+    params: { top_n: 3, max_chars: 1200 }
+    existe: false
+    yaml: rerank3_then_truncate
+    tokens_out: 300
+    ratio: 16.0
+    calidad: 3
+    t_s5_ms: 121
+    t_total_s: 0.52
+    veredicto: candidata
+  - id: C-RPT
+    pasos: [rerank, pruning, truncate_chars]
+    existe: false
+    yaml: rerank_pruning_truncate
+    tokens_out: 300
+    ratio: 16.0
+    calidad: 4
+    t_s5_ms: 621
+    t_total_s: 1.02
+    veredicto: recomendada
+  - id: C-RLT
+    pasos: [rerank, llmlingua2, truncate_chars]
+    existe: false
+    yaml: rerank_llmlingua2_truncate
+    tokens_out: 300
+    ratio: 16.0
+    calidad: 4
+    t_s5_ms: 271
+    t_total_s: 0.67
+    veredicto: recomendada
+  - id: C-RST
+    pasos: [rerank, summarization, truncate_chars]
+    existe: false
+    yaml: rerank_summarization_truncate
+    tokens_out: 256
+    ratio: 18.8
+    calidad: 3
+    t_s5_ms: 921
+    t_total_s: 1.27
+    veredicto: candidata
+  - id: C-PL
+    pasos: [pruning, llmlingua2]
+    existe: false
+    yaml: pruning_then_llmlingua2
+    tokens_out: 400
+    ratio: 12.0
+    calidad: 2
+    t_s5_ms: 650
+    t_total_s: 1.1
+    veredicto: evitar
+  - id: C-RPm
+    pasos: [rerank, pruning]
+    params: { top_n: 5, keep_ratio: 0.7 }
+    existe: false
+    yaml: rerank_then_pruning_mild
+    tokens_out: 2800
+    ratio: 1.7
+    calidad: 4
+    t_s5_ms: 620
+    t_total_s: 1.9
+    veredicto: candidata
+  - id: C-RL250
+    pasos: [rerank, llmlingua2]
+    params: { top_n: 5, target_tokens: 250 }
+    existe: false
+    yaml: rerank_then_llmlingua2_tight
+    tokens_out: 250
+    ratio: 19.2
+    calidad: 3
+    t_s5_ms: 270
+    t_total_s: 0.62
+    veredicto: candidata
+  - id: C-PS
+    pasos: [pruning, summarization]
+    existe: false
+    yaml: pruning_then_summarization
+    tokens_out: 256
+    ratio: 18.8
+    calidad: 1
+    t_s5_ms: 1300
+    t_total_s: 1.65
+    veredicto: evitar
+  - id: C-R3LT
+    pasos: [rerank, llmlingua2, truncate_chars]
+    params: { top_n: 3, target_tokens: 400, max_chars: 800 }
+    existe: false
+    yaml: rerank3_llmlingua2_truncate
+    tokens_out: 200
+    ratio: 24.0
+    calidad: 2
+    t_s5_ms: 271
+    t_total_s: 0.62
+    veredicto: evitar
+
+cascadas:
+  - id: X-RT-LL
+    de: C-RT
+    luego: [llmlingua2]
+    tokens_out: 200
+    calidad: 2
+    t_total_s: 0.62
+    veredicto: evitar
+  - id: X-RP-LL
+    de: C-RP
+    luego: [llmlingua2]
+    tokens_out: 400
+    calidad: 2
+    t_total_s: 1.65
+    veredicto: evitar
+  - id: X-RS-TR
+    de: C-RS
+    luego: [truncate_chars]
+    tokens_out: 256
+    calidad: 3
+    t_total_s: 1.27
+    veredicto: redundante
+  - id: X-RPT-LL
+    de: C-RPT
+    luego: [llmlingua2]
+    tokens_out: 200
+    calidad: 1
+    t_total_s: 1.17
+    veredicto: evitar
+  - id: X-CAMP
+    de: campañas_compare
+    luego: [compare1, compare2, compare3]
+    tokens_out: null
+    calidad: 5
+    t_total_s: null
+    veredicto: metodologia_tfc
+
+compares_paralelo:
+  - id: P-canonico
+    ramas: [identity, truncate_chars, llmlingua2]
+  - id: P-producto-plus
+    ramas: [identity, truncate_chars, rerank_then_truncate]
+  - id: P-mejor-hipotesis
+    ramas: [identity, truncate_chars, rerank_then_llmlingua2]
+  - id: P-familias
+    ramas: [identity, pruning, summarization]

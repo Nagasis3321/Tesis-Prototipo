@@ -1,0 +1,78 @@
+# Stack Docker del prototipo de tesis
+
+No es el chat de producción ElMisio (`POST /answer/` sigue aparte, en React).
+
+Esto levanta:
+
+1. **api** — FastAPI `prototipo.http.app`, contrato **`/v1/*`**.
+2. **web** — Angular (chat estándar). Solo habla JSON con `/api/v1/*`.
+3. **postgres** — fuente de verdad del laboratorio (testers, compare, cupos, `lab_audit_log`). Puerto host **5433**.
+4. **redis** — cache caliente (stats, mapas ciegos). No sustituye a Postgres.
+
+## Contrato (cajas negras)
+
+| Quién | Qué conoce | Qué no conoce |
+|-------|------------|---------------|
+| Angular | `ChatRequest` / `ChatResponse` (`api.types.ts`) | Pipeline, FAISS, Groq, técnicas S5 |
+| Backend | `IncomingUserPayload` → S1–S4 | Componentes Angular, DOM, RxJS |
+
+- `POST /v1/chat` — mensaje + historial → S1 (texto), S2 (tokens), S3 (reusa índice), S4 (retrieve). **`prompt_built: false`** por defecto.
+- `GET /v1/knowledge` — PDFs de `base_conocimiento_resumido` + FAISS **dentro** de la imagen.
+- `GET /v1/runtime` — libs S1–S7 e inventario de la KB.
+- `GET /v1/libraries` — bibliotecas de S1–S7 (S5–S7: lib en imagen, técnica stub).
+- `GET /v1/phases` — qué fase corre en el chat vs. solo libs.
+- `GET /v1/health`
+
+Admin lab (JWT): `GET /v1/lab/data`, `/data/tables` (conteos SQL), `/data/audit` (bitácora).
+
+`generate: true` es opt-in (S6). El chatbot de testers no lo manda.
+
+## Verificar ANTES de `docker compose up --build`
+
+1. Secretos / GitHub: `py -3 prototipo/deploy/scripts/preflight_github.py` (debe ser OK).
+2. `cp prototipo/.env.example prototipo/.env` y completar claves (nunca versionar `.env`).
+3. `py -3 -m pytest prototipo/tests -q --tb=short`
+4. Revisar que `test_http_app.py` (si hay FastAPI) deje `prompt_built == false`.
+5. Inventario: `GET /v1/libraries` o el test `test_libraries_inventory.py`.
+
+Contexto de build = **raíz del repo** (`d:\Tesis`): hace falta `ChatBot_ElMisio-GitLab/backend` con `base_conocimiento_resumido/` (9 PDFs) + `App/faiss_index/`. El `.dockerignore` excluye `.env` y `App/keys`.
+
+VPS: usá también `docker-compose.vps.yml` (ver `VPS-V1.md`).
+
+## Levantar
+
+Desde `d:\Tesis` (hace falta Docker Desktop). El primer build baja torch y el resto de S1–S7 (varios minutos):
+
+```bash
+docker compose -f prototipo/deploy/docker-compose.yml up --build
+```
+
+- UI: http://localhost:4200
+- API: http://localhost:8000/v1/health  y  http://localhost:8000/docs
+- Libs: http://localhost:8000/v1/runtime  (todas `ok` si la imagen está completa)
+
+La imagen API **copia** `base_conocimiento_resumido/` (9 PDFs de trámites) y `App/faiss_index/`. No hay volume del host: el contenedor es autosuficiente. El build falla si faltan esos documentos (`python -m prototipo.http.knowledge`).
+
+La imagen también instala `Requirements.txt` de ElMisio **más** [`requirements-s-phases.txt`](requirements-s-phases.txt). No descarga pesos de SmolLM2 en el build.
+
+Opcional, S6 con Claude (laboratorio del prototipo):
+
+```bash
+# prototipo/.env (no se versiona)
+ANTHROPIC_API_KEY=...
+```
+
+Opcional, S6 con Groq en ElMisio (no es el camino del prototipo):
+
+```bash
+# PowerShell
+$env:GROQ_API_KEY="..."
+```
+
+Sin clave, compare/chat usan Echo. Con `prototipo/.env` y `ANTHROPIC_API_KEY`, compare manda pregunta + historial + contexto S5 a Claude. Los tests no llaman a la API.
+
+## Qué no entra
+
+- Frontend React de ElMisio
+- Postgres / JWT / cupo diario **de ElMisio** (el lab de tesis sí usa Postgres propio)
+- Técnicas S5 de papers (siguen stubs, salvo `truncate_chars`). Las **bibliotecas** sí están en la imagen.

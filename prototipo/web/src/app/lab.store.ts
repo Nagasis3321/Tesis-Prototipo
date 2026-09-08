@@ -1,0 +1,539 @@
+import { Injectable, computed, inject, signal } from "@angular/core";
+import { HttpClient } from "@angular/common/http";
+import { AdminAuthService } from "./admin-auth.service";
+import { INITIAL_LAB } from "./data/lab-seed";
+import { deepCamel } from "./lab-map";
+import {
+  AuditRow,
+  BlockedIp,
+  GoldQuery,
+  LabState,
+  LabTotals,
+  LastTurn,
+  LikertScores,
+  MethodStat,
+  PageChip,
+  Participant,
+  ParticipantProfile,
+  ProtocolConfig,
+  SessionMetrics,
+  TraceRow,
+  UserStat,
+} from "./lab.types";
+
+const STATUS_LABEL: Record<Participant["status"], string> = {
+  invited: "Invitado",
+  in_progress: "En curso",
+  complete: "Completo",
+  excluded: "Excluido",
+};
+
+@Injectable({ providedIn: "root" })
+export class LabStore {
+  private http = inject(HttpClient);
+  private auth = inject(AdminAuthService);
+  private readonly base = "/api/v1/lab";
+  readonly state = signal<LabState>(structuredClone(INITIAL_LAB));
+  readonly online = signal(false);
+
+  readonly current = computed(() => {
+    const s = this.state();
+    return s.participants.find((p) => p.id === s.currentId) ?? s.participants[0];
+  });
+
+  readonly validTraces = computed(() => {
+    const s = this.state();
+    const excluded = new Set(
+      s.participants.filter((p) => p.status === "excluded").map((p) => p.id),
+    );
+    return s.traces.filter((t) => !excluded.has(t.participantId));
+  });
+
+  readonly methodStats = computed((): MethodStat[] => {
+    const traces = this.validTraces();
+    const byMethod = new Map<string, TraceRow[]>();
+    for (const row of traces) {
+      const list = byMethod.get(row.methodId) ?? [];
+      list.push(row);
+      byMethod.set(row.methodId, list);
+    }
+    const compareWins = traces.filter((t) => t.compareWinnerId);
+    const stats: MethodStat[] = [];
+    for (const [methodId, rows] of byMethod) {
+      const likert = rows.filter((r) => r.likert);
+      const compare = rows.filter((r) => r.evalKind === "compare" || r.compareChoice);
+      const selections = compareWins.filter((t) => t.compareWinnerId === methodId).length;
+      const tokensIn = rows.map((r) => r.tokensIn).filter((n): n is number => n != null);
+      const tokensOut = rows.map((r) => r.tokensOut).filter((n): n is number => n != null);
+      stats.push({
+        methodId,
+        nResponses: rows.length,
+        nLikert: likert.length,
+        nCompare: compare.length,
+        nSelections: selections,
+        likertMean: likert.length ? round(mean(likert.map((r) => r.likert!.overall))) : null,
+        likertUtilidadMean: likert.length
+          ? round(mean(likert.map((r) => r.likert!.utilidad)))
+          : null,
+        likertCompletitudMean: likert.length
+          ? round(mean(likert.map((r) => r.likert!.completitud)))
+          : null,
+        winRate: compareWins.length ? round(selections / compareWins.length) : null,
+        latencyMean: Math.round(mean(rows.map((r) => r.latencyMs))),
+        tokensInTotal: sum(tokensIn),
+        tokensOutTotal: sum(tokensOut),
+        tokensInMean: tokensIn.length ? Math.round(mean(tokensIn)) : null,
+        tokensOutMean: tokensOut.length ? Math.round(mean(tokensOut)) : null,
+        reduceMsMean: meanOrNull(rows.map((r) => r.reduceMs)),
+        tokensCutMean: meanOrNull(rows.map((r) => r.tokensCut)),
+        tokensReceivedMean: meanOrNull(rows.map((r) => r.tokensReceived)),
+        costClaudeUsdMean: meanOrNull(rows.map((r) => r.costClaudeUsd)),
+      });
+    }
+    return stats.sort((a, b) => a.methodId.localeCompare(b.methodId));
+  });
+
+  readonly userStats = computed((): UserStat[] => {
+    const s = this.state();
+    return s.participants.map((p) => {
+      const rows = s.traces.filter((t) => t.participantId === p.id);
+      const tokensIn = rows.map((r) => r.tokensIn).filter((n): n is number => n != null);
+      const tokensOut = rows.map((r) => r.tokensOut).filter((n): n is number => n != null);
+      const last = rows.at(-1);
+      return {
+        id: p.id,
+        code: p.code,
+        status: p.status,
+        firstName: p.firstName ?? "",
+        lastName: p.lastName ?? "",
+        email: p.email ?? "",
+        dni: p.dni ?? "",
+        role: p.profile?.role ?? "—",
+        nResponses: rows.length,
+        nSelections: rows.filter((r) => r.compareChoice).length,
+        tokensInTotal: sum(tokensIn),
+        tokensOutTotal: sum(tokensOut),
+        lastAt: last?.at ?? p.consentAt,
+      };
+    });
+  });
+
+  readonly remoteMethods = signal<MethodStat[]>([]);
+  readonly remoteTotals = signal<LabTotals | null>(null);
+  readonly sessionMetrics = signal<SessionMetrics | null>(null);
+  readonly auditRows = signal<AuditRow[]>([]);
+  readonly blockedIps = signal<BlockedIp[]>([]);
+  readonly remoteTechniques = signal<MethodStat[]>([]);
+  readonly groupMethods = computed(() =>
+    this.remoteTechniques().length
+      ? this.remoteTechniques()
+      : this.remoteMethods().length
+        ? this.remoteMethods()
+        : this.methodStats(),
+  );
+
+  readonly totals = computed((): LabTotals => {
+    const s = this.state();
+    const traces = this.validTraces();
+    const tokensIn = traces.map((r) => r.tokensIn).filter((n): n is number => n != null);
+    const tokensOut = traces.map((r) => r.tokensOut).filter((n): n is number => n != null);
+    const nComplete = s.participants.filter((p) => p.status === "complete").length;
+    const nTarget = s.protocol.nTarget || 0;
+    return {
+      nUsers: s.participants.length,
+      nRegistered: s.participants.filter((p) => p.consentAt).length,
+      nComplete,
+      nResponses: traces.length,
+      nSelections: traces.filter((t) => t.compareChoice).length,
+      nLikert: traces.filter((t) => t.likert).length,
+      nCompare: traces.filter((t) => t.compareChoice).length,
+      nTarget,
+      coveragePct: nTarget ? Math.round((1000 * nComplete) / nTarget) / 10 : null,
+      tokensInTotal: sum(tokensIn),
+      tokensOutTotal: sum(tokensOut),
+    };
+  });
+
+  refresh(): void {
+    if (!this.auth.hasAccess() && !this.auth.hasRefresh()) {
+      return;
+    }
+    this.http.get<unknown>(`${this.base}/bundle`).subscribe({
+      next: (bundle) => this.apply(bundle),
+      error: () => this.online.set(false),
+    });
+    this.refreshMetrics();
+    this.refreshAudit();
+    this.refreshBlockedIps();
+  }
+
+  refreshMetrics(): void {
+    if (!this.auth.hasAccess() && !this.auth.hasRefresh()) {
+      return;
+    }
+    this.http.get<unknown>(`${this.base}/metrics`).subscribe({
+      next: (payload) => {
+        const raw = deepCamel(payload) as {
+          totals?: LabTotals;
+          techniques?: MethodStat[];
+        };
+        if (Array.isArray(raw.techniques)) {
+          this.remoteTechniques.set(raw.techniques);
+          this.remoteMethods.set(raw.techniques);
+        }
+        if (raw.totals) {
+          this.remoteTotals.set(raw.totals);
+        }
+      },
+    });
+  }
+
+  refreshAudit(): void {
+    if (!this.auth.hasAccess() && !this.auth.hasRefresh()) {
+      return;
+    }
+    this.http.get<unknown>(`${this.base}/data/audit`, { params: { limit: 80 } }).subscribe({
+      next: (payload) => {
+        const raw = payload as { audit?: unknown };
+        this.auditRows.set(Array.isArray(raw.audit) ? (deepCamel(raw.audit) as AuditRow[]) : []);
+      },
+    });
+  }
+
+  refreshBlockedIps(): void {
+    if (!this.auth.hasAccess() && !this.auth.hasRefresh()) {
+      return;
+    }
+    this.http.get<unknown>(`${this.base}/security/ips`).subscribe({
+      next: (payload) => {
+        const raw = payload as { blocked?: unknown };
+        this.blockedIps.set(
+          Array.isArray(raw.blocked) ? (deepCamel(raw.blocked) as BlockedIp[]) : [],
+        );
+      },
+    });
+  }
+
+  loadSessionMetrics(participantId?: string | null): void {
+    const params: Record<string, string> = {};
+    if (participantId) {
+      params["participant_id"] = participantId;
+    }
+    this.http.get<unknown>(`${this.base}/session/metrics`, { params }).subscribe({
+      next: (payload) => {
+        this.sessionMetrics.set(deepCamel(payload) as SessionMetrics);
+        const metrics = this.sessionMetrics();
+        if (metrics?.general?.techniques?.length) {
+          this.remoteMethods.set(metrics.general.techniques);
+          this.remoteTechniques.set(metrics.general.techniques);
+        }
+        if (metrics?.general?.totals) {
+          this.remoteTotals.set(metrics.general.totals);
+        }
+      },
+    });
+  }
+
+  blockIp(ip: string, reason: string): void {
+    this.http.post<unknown>(`${this.base}/security/block`, { ip, reason }).subscribe({
+      next: (payload) => {
+        const raw = payload as { ips?: unknown };
+        this.blockedIps.set(Array.isArray(raw.ips) ? (deepCamel(raw.ips) as BlockedIp[]) : []);
+        this.refreshAudit();
+      },
+    });
+  }
+
+  unblockIp(ip: string): void {
+    this.http.delete<unknown>(`${this.base}/security/block/${encodeURIComponent(ip)}`).subscribe({
+      next: (payload) => {
+        const raw = payload as { ips?: unknown };
+        this.blockedIps.set(Array.isArray(raw.ips) ? (deepCamel(raw.ips) as BlockedIp[]) : []);
+        this.refreshAudit();
+      },
+    });
+  }
+
+  resetLocal(): void {
+    this.state.set(structuredClone(INITIAL_LAB));
+    this.online.set(false);
+  }
+
+  protocolChips(): PageChip[] {
+    const p = this.state().protocol;
+    const cur = this.current();
+    return [
+      { label: "Protocolo", value: p.version },
+      { label: "KB", value: p.kbFingerprint },
+      { label: "Sesión", value: cur?.code ?? "—" },
+    ];
+  }
+
+  tesistaChips(): PageChip[] {
+    const p = this.state().protocol;
+    const n = this.state().participants.filter((x) => x.status === "complete").length;
+    return [
+      { label: "Protocolo", value: p.version },
+      { label: "Completos", value: `${n} / ${p.nTarget}` },
+      { label: "Semilla", value: p.seed },
+    ];
+  }
+
+  statusLabel(status: Participant["status"]): string {
+    return STATUS_LABEL[status];
+  }
+
+  goldById(id: string): GoldQuery | undefined {
+    return this.state().gold.find((g) => g.id === id);
+  }
+
+  acceptConsent(): void {
+    this.post("/consent", { participant_id: this.current()?.id });
+  }
+
+  identify(input: {
+    email: string;
+    dni: string;
+    firstName?: string;
+    lastName?: string;
+    create: boolean;
+  }): Promise<{ found: boolean; created: boolean }> {
+    return new Promise((resolve, reject) => {
+      this.http
+        .post<unknown>(`${this.base}/identify`, {
+          email: input.email,
+          dni: input.dni,
+          first_name: input.firstName ?? "",
+          last_name: input.lastName ?? "",
+          create: input.create,
+        })
+        .subscribe({
+          next: (bundle) => {
+            this.apply(bundle);
+            const raw = bundle as { found?: boolean; created?: boolean };
+            resolve({ found: !!raw.found, created: !!raw.created });
+          },
+          error: (err: unknown) => reject(err),
+        });
+    });
+  }
+
+  saveProfile(profile: ParticipantProfile, identity: { firstName: string; lastName: string; dni: string }): void {
+    this.post("/profile", {
+      participant_id: this.current()?.id,
+      first_name: identity.firstName,
+      last_name: identity.lastName,
+      dni: identity.dni,
+      age_range: profile.ageRange,
+      role: profile.role,
+      scope: profile.scope,
+      study_link: profile.studyLink,
+      tramite_experience: profile.tramiteExperience,
+      chatbot_experience: profile.chatbotExperience,
+      device: profile.device,
+    });
+  }
+
+  assignBlock(): void {
+    this.post("/assign", { participant_id: this.current()?.id });
+  }
+
+  setCurrent(id: string): void {
+    this.post(`/participants/${id}/use`, {});
+  }
+
+  exclude(id: string, reason: string): void {
+    this.post(`/participants/${id}/exclude`, { reason });
+  }
+
+  inviteParticipant(): void {
+    this.post("/participants", {});
+  }
+
+  saveProtocol(patch: Partial<ProtocolConfig>): void {
+    this.http
+      .put<unknown>(`${this.base}/protocol`, {
+        version: patch.version,
+        n_target: patch.nTarget,
+        quota_likert: patch.quotaLikert,
+        quota_compare: patch.quotaCompare,
+        gold_per_session: patch.goldPerSession,
+        inclusion: patch.inclusion,
+        exclusion: patch.exclusion,
+        seed: patch.seed,
+      })
+      .subscribe({ next: (b) => this.apply(b) });
+  }
+
+  freezeProtocol(): void {
+    this.post("/protocol/freeze", {});
+  }
+
+  addGold(query: Omit<GoldQuery, "id">): void {
+    this.post("/gold", {
+      category: query.category,
+      difficulty: query.difficulty,
+      prompt: query.prompt,
+      expected_hint: query.expectedHint,
+    });
+  }
+
+  recordResponse(_turn: LastTurn): void {
+    this.refresh();
+  }
+
+  saveLikert(scores: LikertScores): void {
+    this.post("/likert", {
+      utilidad: scores.utilidad,
+      completitud: scores.completitud,
+      overall: scores.overall,
+      claridad: scores.claridad || scores.overall,
+      confianza: scores.confianza || scores.overall,
+      participant_id: this.current()?.id,
+    });
+  }
+
+  saveCompare(choice: string, winnerId: string, methodId: string): void {
+    this.post("/compare", {
+      choice,
+      winner_id: winnerId,
+      method_id: methodId,
+      participant_id: this.current()?.id,
+    });
+  }
+
+  saveFeedback(input: { overall: number; failed: string; missing: string; comment: string }): void {
+    this.post("/feedback", { ...input, participant_id: this.current()?.id });
+  }
+
+  freezeSnapshot(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.http.post<unknown>(`${this.base}/snapshots`, {}).subscribe({
+        next: (bundle) => {
+          this.apply(bundle);
+          resolve();
+        },
+        error: (err: unknown) => reject(err),
+      });
+    });
+  }
+
+  downloadExport(name: string): void {
+    this.http.get(`${this.base}/export/${name}`, { responseType: "blob" }).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+    });
+  }
+
+  latexTable(): string {
+    const stats = this.methodStats();
+    const p = this.state().protocol;
+    const rows = stats
+      .map((m) => {
+        const likert = m.likertMean == null ? "—" : m.likertMean.toFixed(2);
+        const win = m.winRate == null ? "—" : `${Math.round(m.winRate * 100)}\\%`;
+        return `${m.methodId.replaceAll("_", "\\_")} & ${m.nResponses} & ${m.nSelections} & ${likert} & ${win} & ${m.tokensInTotal} & ${m.tokensOutTotal} & ${m.latencyMean} \\\\`;
+      })
+      .join("\n");
+    return [
+      "\\begin{table}[ht]",
+      "\\centering",
+      "\\caption{Respuestas, selecciones y tokens por técnica (casos válidos).}",
+      "\\label{tab:tecnicas}",
+      "\\begin{tabular}{lrrrrrrr}",
+      "\\hline",
+      "Técnica & Respuestas & Selecciones & Likert & Win-rate & Tok. in & Tok. out & Latencia (ms) \\\\",
+      "\\hline",
+      rows,
+      "\\hline",
+      "\\end{tabular}",
+      `{\\small Protocolo ${p.version}; KB ${p.kbFingerprint}; semilla ${p.seed}.}`,
+      "\\end{table}",
+    ].join("\n");
+  }
+
+  private post(path: string, body: object): void {
+    this.http.post<unknown>(`${this.base}${path}`, body).subscribe({
+      next: (bundle) => this.apply(bundle),
+    });
+  }
+
+  private apply(bundle: unknown): void {
+    const raw = bundle as { state?: unknown; methods?: unknown; totals?: unknown };
+    if (Array.isArray(raw.methods)) {
+      const methods = deepCamel(raw.methods) as MethodStat[];
+      this.remoteMethods.set(methods);
+      if (!this.remoteTechniques().length) {
+        this.remoteTechniques.set(methods);
+      }
+    }
+    if (raw.totals && typeof raw.totals === "object") {
+      this.remoteTotals.set(deepCamel(raw.totals) as LabTotals);
+    }
+    const mapped = deepCamel(raw.state ?? bundle) as LabState;
+    if (!mapped.protocol || !mapped.gold) {
+      return;
+    }
+    mapped.participants = mapped.participants ?? [];
+    mapped.traces = mapped.traces ?? [];
+    mapped.feedback = mapped.feedback ?? [];
+    mapped.snapshots = (mapped.snapshots ?? []).map((row) => {
+      const snap = row as unknown as Record<string, unknown>;
+      return {
+        ...row,
+        id: String(snap.id || snap.snapshotId || ""),
+      };
+    });
+    mapped.currentId = mapped.currentId ?? "";
+    mapped.lastTurn = mapped.lastTurn ?? null;
+    mapped.protocol = {
+      ...mapped.protocol,
+      goldPerSession: mapped.protocol.goldPerSession || 3,
+    };
+    mapped.participants = mapped.participants.map((row) => ({
+      ...row,
+      firstName: row.firstName ?? "",
+      lastName: row.lastName ?? "",
+      email: row.email ?? "",
+      dni: row.dni ?? "",
+      profile: row.profile
+        ? {
+            ...row.profile,
+            scope: row.profile.scope ?? "",
+            studyLink: row.profile.studyLink ?? "",
+          }
+        : null,
+    }));
+    this.state.set(mapped);
+    this.online.set(true);
+  }
+}
+
+function sum(xs: number[]): number {
+  return xs.reduce((a, b) => a + b, 0);
+}
+
+function mean(xs: number[]): number {
+  if (!xs.length) {
+    return 0;
+  }
+  return xs.reduce((a, b) => a + b, 0) / xs.length;
+}
+
+function meanOrNull(xs: Array<number | null | undefined>): number | null {
+  const nums = xs.filter((n): n is number => n != null);
+  if (!nums.length) {
+    return null;
+  }
+  return round(mean(nums));
+}
+
+function round(n: number): number {
+  return Math.round(n * 100) / 100;
+}

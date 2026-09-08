@@ -1,0 +1,135 @@
+<div class="wrap">
+  <app-participant-progress current="chat" />
+  <app-page-frame
+    kicker="Paso 3"
+    title="Chat"
+    lead="La misma consulta, tres respuestas. Elegí la que más te sirve y marcá dos valoraciones cortas."
+    [fill]="true"
+  >
+    <div actions>
+      @if (goldComplete()) {
+        <button type="button" class="btn" (click)="newChat()" [disabled]="busy || loadingOptions">Nueva charla</button>
+        <a class="btn btn-accent" routerLink="/participante/resumen">Continuar al resumen</a>
+      } @else {
+        <span class="gold-count">Consulta {{ goldDone() + 1 }} de {{ goldTotal() }}</span>
+      }
+    </div>
+
+    <div class="chat">
+      <main class="thread" #thread>
+        @for (msg of session.messages(); track $index) {
+          @if (msg.role === "user") {
+            <div class="row mine">
+              <div class="bubble">
+                <p class="who">Vos</p>
+                <p class="body">{{ msg.content }}</p>
+              </div>
+            </div>
+          } @else {
+            <div class="row">
+              <div class="pack">
+                <div class="pack-bar">
+                  <p class="who">Respuesta elegida</p>
+                  <button type="button" class="link" (click)="toggleOptions($index)">
+                    {{ msg.optionsOpen ? "Ocultar las otras" : "Ver las tres opciones" }}
+                  </button>
+                </div>
+                @if (!msg.optionsOpen) {
+                  <article class="choice on">
+                    <span class="tag">Opción {{ msg.choice || "—" }}</span>
+                    <p>{{ displayAnswer(msg.content) }}</p>
+                  </article>
+                } @else {
+                  <div class="choices">
+                    @for (opt of msg.options ?? []; track opt.label) {
+                      <article class="choice" [class.on]="opt.label === msg.choice">
+                        <span class="tag">
+                          Opción {{ opt.label }}
+                          @if (opt.label === msg.choice) {
+                            · elegida
+                          }
+                        </span>
+                        <p>{{ displayAnswer(opt.answer) }}</p>
+                      </article>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        }
+
+        @if (lastIsPending() && !loadingOptions && !modalOpen) {
+          <div class="guide inline">
+            <div class="callout">
+              <p><strong>Las respuestas no llegaron.</strong> Reintentá sin mandar otra consulta.</p>
+              <span class="arrow" aria-hidden="true">↓</span>
+            </div>
+            <button type="button" class="ask" (click)="retryPending()">Ver las tres respuestas</button>
+          </div>
+        }
+
+        @if (showGuide()) {
+          <div class="guide" [class.inline]="session.messages().length">
+            <div class="callout">
+              <p>
+                <strong>Consulta {{ goldDone() + 1 }} de {{ goldTotal() }}.</strong>
+                Enviá esta pregunta. Después leés tres respuestas y te quedás con una.
+              </p>
+              <span class="arrow" aria-hidden="true">↓</span>
+            </div>
+            <button type="button" class="ask" (click)="sendGuided()">{{ requiredPrompt() }}</button>
+          </div>
+        }
+
+        @if (loadingOptions) {
+          <div class="row">
+            <div class="bubble typing">
+              <span></span><span></span><span></span>
+            </div>
+          </div>
+        }
+
+        @if (goldComplete() && session.turns().length >= goldTotal() && !loadingOptions && !modalOpen) {
+          <p class="unlocked">Ya cumpliste las consultas de la sesión. Si querés, podés preguntar otra cosa.</p>
+        }
+      </main>
+
+      @if (error) {
+        <p class="err">{{ error }}</p>
+      }
+
+      <form class="composer" (ngSubmit)="send()">
+        <textarea
+          name="draft"
+          [(ngModel)]="draft"
+          rows="1"
+          [placeholder]="awaitingGold() ? 'Usá el botón de la consulta asignada' : 'Escribí un mensaje…'"
+          [disabled]="busy || loadingOptions || awaitingGold()"
+          (keydown)="onComposerKey($event)"
+        ></textarea>
+        <button
+          class="btn btn-accent"
+          type="submit"
+          [disabled]="busy || loadingOptions || awaitingGold() || !draft.trim()"
+        >
+          Enviar
+        </button>
+      </form>
+    </div>
+  </app-page-frame>
+</div>
+
+<app-answer-options-modal
+  [open]="modalOpen"
+  [question]="modalQuestion"
+  [answers]="answers"
+  [loading]="loadingOptions"
+  [error]="optionsError"
+  [picked]="picked"
+  [closable]="false"
+  (closed)="closeModal()"
+  (generate)="generateOptions()"
+  (choose)="onPick($event)"
+  (confirm)="onConfirm($event)"
+/>

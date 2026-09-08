@@ -1,0 +1,321 @@
+\documentclass[12pt, a4paper]{article}
+
+% --- PAQUETES Y CONFIGURACIÓN BASE ---
+\usepackage[utf8]{utf8}
+\usepackage[spanish, es-tabla]{babel} % Idioma español y tabla en vez de cuadro
+\usepackage[margin=2.5cm]{geometry} % Márgenes del documento
+\usepackage{microtype} % Mejoras tipográficas
+\usepackage{amsmath, amsfonts, amssymb} % Paquetes matemáticos
+\usepackage{graphicx} % Para insertar imágenes
+\usepackage{booktabs} % Tablas con estilo profesional
+\usepackage{tabularx} % Tablas ajustables
+\usepackage{array}
+\usepackage{hyperref} % Enlaces dinámicos
+\usepackage{setspace} % Interlineado
+\usepackage{cite} % Manejo de citas
+
+% Configuración del interlineado (1.5 recomendado para tesis)
+\onehalfspacing
+
+% Configuración de enlaces hipertexto
+\hypersetup{
+	colorlinks=true,
+	linkcolor=black,
+	citecolor=blue,
+	urlcolor=blue
+}
+
+% --- DATOS DEL DOCUMENTO ---
+\title{\textbf{Comparación de estrategias de reducción de tokens en ChatBots basados en modelos de lenguajes extensos con RAG}}
+\author{\textbf{Autores:}\\ Daniel Mauricio Velazquez \quad|\quad Isaac Lorenzo Terleski\\[1em]
+	\textbf{Director:}\\ Jorge Roa}
+\date{Universidad Gastón Dachary\\ Ingeniería en Informática\\ Año 2025}
+
+\begin{document}
+	
+	% --- PORTADA ---
+	\maketitle
+	\thispagestyle{empty}
+	\vfill
+	
+	\begin{center}
+		\textbf{Tipo de TFC:} Proyecto de investigación
+	\end{center}
+	
+	\newpage
+	\pagestyle{plain}
+	\pagenumbering{arabic}
+	
+	% --- ÍNDICE GENERAL ---
+	\tableofcontents
+	\newpage
+	
+	% --- DATOS GENERALES ---
+	\section*{Palabras clave}
+	\addcontentsline{toc}{section}{Palabras clave}
+	ChatBot, Modelos de lenguaje (LLM), Recuperación Aumentada por Generación (RAG), Técnicas de recuperación de contexto, Tokens, Optimización de contexto, Compresión de Tokens, Reducción de costos en LLM.
+	
+	\hr % Línea divisoria opcional
+	\vspace{1em}
+	
+	% --- PLANTEAMIENTO GENERAL ---
+	\section{Planteamiento General de la Propuesta}
+	
+	\subsection{Problemática}
+	Actualmente, los modelos de lenguaje de gran escala (LLMs) son una de las principales herramientas para el desarrollo de ChatBots y sistemas conversacionales. Estos modelos integran recuperación aumentada por generación (RAG), que permiten responder a consultas de los usuarios finales utilizando información de una base de conocimiento predefinida en el diseño del ChatBot.
+	
+	Sin embargo, el uso de esta tecnología presenta un desafío importante: el consumo elevado de tokens producido cuando la API externa procesa el \emph{Prompt} enviado, lo cual se traduce directamente en mayores costos operativos de la API externa utilizada, y en algunos casos, mayores tiempos de respuesta.
+	
+	El principal factor de este consumo excesivo proviene de los documentos de la base de conocimiento que se agregan al contexto en el \emph{Prompt}, ya que estos suelen ser muy pesados y pueden tener mucho contenido irrelevante que no aportan información útil al ChatBot al momento de generar la respuesta.
+	
+	Actualmente existen diversas estrategias para la optimización y compresión del contexto (como \emph{Summarization}, \emph{Semantic Pruning} o \emph{xRAG}), pero se observa una falta de análisis comparativos que permitan evaluar la eficacia de estas estrategias en escenarios específicos, especialmente en el contexto local argentino. La falta de estas comparaciones muestra una dificultad al momento de elegir la estrategia adecuada en un proyecto local, lo que puede provocar que los costos y la eficiencia operativos no siempre sean la óptima.
+	
+	En la provincia de Misiones, Argentina, diversas organizaciones utilizan ChatBots para mejorar el rendimiento de sus actividades. Uno de estos casos es el proyecto ChatBot Ciudadano llamado \textbf{"ElMisio"}, llevado a cabo por Silicon Misiones, el cual tiene como propósito unificar información de los trámites y servicios de los organismos públicos de la provincia. Este tipo de proyectos verían una mejora significativa en la reducción de sus costos y aumento de eficiencia en tiempos de respuesta si utilizan una estrategia de reducción de contexto adecuada.
+	
+	Abordar esta problemática no solo contribuirá a la selección adecuada de la estrategia para el proyecto "ElMisio", sino que también generará un aporte metodológico replicable para que futuros proyectos con sistemas conversacionales cuenten con una base para determinar qué técnicas aplicar para reducir tokens, reduciendo costos y mejorando la eficiencia general.
+	
+	\subsection{Enfoque del Trabajo Final de Carrera}
+	El presente Trabajo Final de Carrera estará basado en una investigación aplicada, orientada al análisis comparativo de diferentes estrategias de reducción del contexto en sistemas conversacionales basados en LLM con arquitectura RAG. El enfoque se centrará en comprender cómo estas estrategias influyen en la eficiencia general de estos sistemas, considerando su impacto en el rendimiento general del sistema en una aplicación real.
+	
+	Para este trabajo, se utilizará como caso de aplicación la base de conocimiento del ChatBot Ciudadano \textbf{"ElMisio"}, desarrollado por Silicon Misiones. Este proyecto constituye un escenario representativo para aplicar y evaluar las diferentes técnicas de optimización, aprovechando la variedad y naturaleza documental de la información que incluye, así como las necesidades reales de reducir costos operativos y tiempos de respuestas en un entorno real de uso público.
+	
+	El trabajo se abordará desde una perspectiva exploratoria y comparativa:
+	\begin{enumerate}
+		\item Se realizará una revisión conceptual y técnica de las diferentes técnicas de reducción de tokens del contexto en sistemas LLM con RAG, identificando cuáles son adaptables al escenario y si existen combinaciones entre ellas que se puedan aplicar.
+		\item Se diseñará una metodología de experimentación que permita aplicar estas técnicas sobre el DataSet del caso de aplicación, permitiendo analizar y documentar sus efectos en el desempeño del sistema.
+	\end{enumerate}
+	
+	Este enfoque no busca desarrollar un ChatBot completo para uso final, sino que utilizará un prototipo de investigación que permita aislar, implementar y evaluar las diferentes técnicas adaptables. Los resultados obtenidos se utilizarán para elaborar un análisis que permita determinar qué estrategia o estrategias presentan el mejor punto óptimo para el caso de aplicación.
+	
+	% --- OBJETIVOS ---
+	\section{Objetivos}
+	
+	\subsection{Objetivo General}
+	Proponer la estrategia de reducción de tokens más eficiente en un ChatBot basado en LLM con RAG, aplicado al caso del ChatBot Ciudadano "ElMisio" con el propósito de optimizar su desempeño general, documentando el análisis realizado para comprender cómo actúan y se relacionan las diferentes estrategias en el contexto aplicado.
+	
+	\subsection{Objetivos Específicos}
+	\begin{itemize}
+		\item Buscar, relevar y describir técnicas existentes de optimización del contexto en sistemas conversacionales basados en LLM con RAG.
+		\item Identificar, seleccionar y justificar las técnicas, y posibles combinaciones de técnicas, que resulten aplicables o adaptables al contexto del ChatBot Ciudadano "ElMisio", detallando las razones de inclusión o descarte.
+		\item Diseñar una metodología de experimentación que permita aplicar diferentes técnicas en el DataSet de "ElMisio", definiendo métricas, criterios de validación y procedimientos de documentación.
+		\item Desarrollar un prototipo de software que replique el funcionamiento del ChatBot Ciudadano "ElMisio" y permita integrar de forma modular las diferentes técnicas para su evaluación.
+		\item Ejecutar y documentar en base a la metodología las pruebas de cada técnica de optimización en el prototipo creado, recolectando métricas y criterios de validación de su ejecución.
+		\item Analizar comparativamente los resultados obtenidos, identificando fortalezas, debilidades y limitaciones de cada técnica en el contexto de "ElMisio".
+		\item Proponer la estrategia, o combinación de estrategias, más adecuada para optimizar el rendimiento del ChatBot Ciudadano "ElMisio", aportando lineamientos aplicables a futuros proyectos similares.
+	\end{itemize}
+	
+	% --- ALCANCE ---
+	\section{Alcance del Proyecto}
+	El alcance de este Trabajo Final de Carrera abarcará el diseño, desarrollo y evaluación de un prototipo de experimentación destinado al análisis de diferentes estrategias de reducción de tokens en el contexto de sistemas conversacionales basados en LLM con RAG.
+	
+	\subsection{Actividades Incluidas}
+	\begin{itemize}
+		\item Revisión conceptual y técnica de técnicas de reducción de tokens en el contexto de RAG.
+		\item Análisis de combinaciones de técnicas aplicables al caso de estudio.
+		\item Recuperación y organización del DataSet utilizado por el proyecto "ElMisio".
+		\item Diseño y desarrollo de un prototipo en Python que ejecute el flujo RAG básico y permita integrar de forma modular las técnicas seleccionadas.
+		\item Elaboración de una metodología de experimentación para guiar la aplicación de estrategias y obtención de resultados.
+		\item Ejecución de experimentos evaluando el comportamiento de cada estrategia.
+		\item Generación de documentación comparativa y análisis financiero/operativo.
+	\end{itemize}
+	
+	\subsection{Actividades Excluidas}
+	\begin{itemize}
+		\item El desarrollo completo de un ChatBot funcional para uso final o despliegue directo en producción.
+		\item La implementación de una interfaz de usuario complejos o múltiples canales de interacción final.
+		\item La modificación o ampliación del DataSet original del ChatBot más allá de su adaptación para las pruebas.
+	\end{itemize}
+	
+	% --- DATASET ---
+	\section{DataSet a Utilizar}
+	
+	\subsection{Origen de los datos del sistema "ElMisio"}
+	El conjunto de datos que será utilizado se encuentra vigente actualmente en el sistema en desarrollo por Silicon Misiones. Consta de información pública sobre trámites, guías y servicios de las páginas web de distintos organismos institucionales en formato PDF.
+	
+	\subsection{Dinámica de escalabilidad de la base de conocimiento}
+	Estructuralmente, el sistema contempla cambios continuos mediante:
+	\begin{itemize}
+		\item Incorporación de nuevos documentos a organismos preexistentes.
+		\item Creación de nuevos organismos públicos no contemplados anteriormente.
+		\item Modificación de documentos sobre un organismo existente.
+		\item Eliminación de organismos o documentos obsoletos.
+	\end{itemize}
+	
+	\subsection{Análisis volumétrico del DataSet operativo}
+	A continuación, se detalla la composición operativa del DataSet analizado (Tabla \ref{tab:dataset}):
+	
+	\begin{table}[htbp]
+		\centering
+		\small
+		\caption{Análisis volumétrico del DataSet del caso de aplicación "ElMisio".}
+		\label{tab:dataset}
+		\begin{tabularx}{\textwidth}{X l r r r}
+			\toprule
+			\textbf{Organismo} & \textbf{Documento} & \textbf{Palabras} & \textbf{Páginas} & \textbf{Peso} \\
+			\midrule
+			Agencia Tributaria de Misiones (ATM) & ATM.pdf & $\sim 3.018$ & 14 & 419 KB \\
+			Boleto Estatal Estudiantil Gratuito (BEEG) & Boleto Estudiantil.pdf & $\sim 1.362$ & 4 & 66 KB \\
+			Hospital Madariaga & Hospital Madariaga.pdf & $\sim 3.100$ & 17 & 297 KB \\
+			Municipalidad de Posadas & Municipalidad Posadas.pdf & $\sim 6.841$ & 24 & 165 KB \\
+			Policía de Misiones & Policía de Misiones.pdf & $\sim 2.605$ & 12 & 170 KB \\
+			Energía de Misiones S.A. (EMSA) & Relevamiento EMSA.pdf & $\sim 4.333$ & 18 & 594 KB \\
+			RENAPER & RENAPER.pdf & $\sim 7.112$ & 20 & 541 KB \\
+			Salud pública & Vacunación.pdf & $\sim 2.510$ & 9 & 116 KB \\
+			\midrule
+			\textbf{Totales} & \textbf{8 documentos} & \textbf{$\sim 33.481$} & \textbf{118} & \textbf{2.368 KB} \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+	
+	Tomando algoritmos de tokenización estándar como Byte-Pair Encoding (BPE), la base de conocimiento actual se traduce en un aproximado de \textbf{45.000 Tokens}.
+	
+	% --- MARCO TEÓRICO ---
+	\section{El Marco Teórico Conceptual}
+	
+	\subsection{Fundamentos de los Modelos de Lenguaje a Gran Escala (LLMs)}
+	\subsubsection{El Modelo Transformer: Arquitectura Base}
+	La arquitectura Transformer \cite{vaswani2017attention} revolucionó el procesamiento del lenguaje natural (PLN) al introducir un modelo basado completamente en el mecanismo de auto-atención, prescindiendo de redes recurrentes (RNN) y convolucionales (CNN).
+	
+	\subsubsection{Mecanismo de Auto-Atención (Self-Attention)}
+	Para una secuencia de entrada $X$, el mecanismo calcula tres matrices: Query ($Q$), Key ($K$) y Value ($V$). La puntuación de atención se define como:
+	\begin{equation}
+		\text{Attention}(Q, K, V) = \text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V
+	\end{equation}
+	donde $d_k$ representa la dimensión de las claves.
+	
+	\subsection{Conceptos Clave en Arquitectura de LLMs}
+	\subsubsection{Definición y Función del Token}
+	El token es la unidad fundamental procesada mediante algoritmos como Byte-Pair Encoding (BPE) \cite{sennrich2016neural}. La reducción de tokens en el prompt es el objetivo primario para mitigar costos y latencia.
+	
+	\subsubsection{Ventana de Contexto (Context Window)}
+	Define la longitud máxima permitida de tokens. Debido a la complejidad computacional cuadrática o cuasi-lineal del Transformer, procesar grandes volúmenes de contexto resulta costoso \cite{press2021train}.
+	
+	\subsection{Recuperación Aumentada por Generación (RAG)}
+	\subsubsection{Definición y Arquitectura}
+	RAG \cite{lewis2020retrieval} fusiona un Retriever con un LLM para inyectar información no paramétrica actualizada desde una base de conocimiento externa.
+	
+	\subsubsection{La Fase de Indexación: Segmentación (Chunking)}
+	Proceso de dividir documentos fuente en fragmentos manejables (\emph{chunks}) semánticamente cohesivos \cite{liu2023chunking}.
+	
+	\subsection{Estrategias de Reducción y Optimización del Contexto}
+	\begin{itemize}
+		\item \textbf{Summarization (Resumen):} Condensación del texto recuperado previa al envío al LLM \cite{goyal2020unified}.
+		\item \textbf{Semantic Pruning (Poda Semántica):} Filtrado de oraciones según umbrales de similitud semántica con la consulta \cite{asai2023learning}.
+		\item \textbf{xRAG (Cross-Encoder Re-Ranking):} Re-clasificación fina de fragmentos candidatos mediante un Cross-Encoder \cite{humeau2020poly}.
+		\item \textbf{LongRAG:} Uso de ventanas de contexto extendido capitalizando la capacidad de atención de los nuevos LLMs \cite{long2023longrag}.
+	\end{itemize}
+	
+	\subsection{Evaluación Metrológica y Modelado de Overhead}
+	\subsubsection{Métricas RAGAS}
+	Se evalúan mediante el marco RAGAS \cite{es2024ragas}:
+	\begin{enumerate}
+		\item \textbf{Fidelidad (Faithfulness):}
+		\begin{equation}
+			\text{Faithfulness Score} = \frac{\text{Número de afirmaciones soportadas por el contexto}}{\text{Número total de afirmaciones en la respuesta}}
+		\end{equation}
+		\item \textbf{Relevancia de la Respuesta (Answer Relevancy):}
+		Calculada mediante la similitud coseno entre el embedding de la pregunta original $E_o$ y las representaciones $E_{gi}$ de $N$ preguntas generadas sintéticamente:
+		\begin{equation}
+			\text{Relevancia} = \frac{1}{N}\sum_{i=1}^{N}\frac{E_{gi}\cdot E_o}{||E_{gi}||\cdot||E_o||}
+		\end{equation}
+		\item \textbf{Precisión del Contexto (Context Precision):} Evalúa el orden y la prioridad de los fragmentos recuperados.
+	\end{enumerate}
+	
+	\subsubsection{Modelado Matemático de Viabilidad Financiera (Overhead)}
+	Se formaliza la función de Ahorro Financiero Neto ($\Delta C$):
+	\begin{equation}
+		\Delta C = C_0 - C_{\text{comp}}
+	\end{equation}
+	donde $C_0$ representa el costo del pipeline base sin compresión y $C_{\text{comp}}$ el costo total incluyendo los costos computacionales colaterales del procesamiento de compresión.
+	
+	% --- HERRAMIENTAS Y METODOLOGÍA ---
+	\section{Herramientas a Utilizar y Metodología}
+	
+	\subsection{Entorno Tecnológico}
+	\begin{itemize}
+		\item \textbf{Lenguaje:} Python 3.11+
+		\item \textbf{IDE:} Visual Studio Code / TeXStudio
+		\item \textbf{Frameworks y Ligas:} LangChain, RAGAS, PyPDF2, FAISS, Pandas, Matplotlib.
+		\item \textbf{APIs de Modelos:} Groq API / OpenAI API.
+		\item \textbf{Infraestructura:} VPS en Hostinger.
+	\end{itemize}
+	
+	\subsection{Fases Metodológicas}
+	\begin{enumerate}
+		\item \textbf{Búsqueda Sistemática:} Revisión bibliográfica en IEEE Xplore, ACM y Springer.
+		\item \textbf{Experimentación:} Desarrollo del prototipo RAG modular.
+		\item \textbf{Evaluación Cuantitativa:} Medición con RAGAS y cálculo de overhead temporal/financiero.
+		\item \textbf{Evaluación Cualitativa:} Pruebas de aceptación a ciegas (\emph{Blind Tests}) y evaluación $A/B$ con usuarios reales mediante escala Likert.
+	\end{enumerate}
+	
+	% --- CRONOGRAMA ---
+	\section{Cronograma de Actividades}
+	
+	\begin{table}[htbp]
+		\centering
+		\small
+		\caption{Cronograma estimado de actividades (26 semanas / 6 meses).}
+		\begin{tabularx}{\textwidth}{c X X c}
+			\toprule
+			\textbf{N°} & \textbf{Actividad} & \textbf{Descripción} & \textbf{Duración} \\
+			\midrule
+			1 & Revisión bibliográfica inicial & Búsqueda en bases de datos científicas & 1 sem. \\
+			2 & Relevamiento de técnicas & Identificación y análisis de técnicas de compresión & 3 sem. \\
+			3 & Análisis de adaptabilidad & Selección de técnicas para el caso "ElMisio" & 2 sem. \\
+			4 & Organización del DataSet & Extracción y filtrado del DataSet & 1 sem. \\
+			5 & Diseño metodológico & Definición de protocolos y métricas RAGAS & 2 sem. \\
+			6 & Desarrollo del prototipo & Construcción del pipeline RAG base en Python & 3 sem. \\
+			7 & Integración modular & Implementación de técnicas como módulos & 3 sem. \\
+			8 & Desarrollo Web de evaluación & Backend y maquetación para Testers & 2 sem. \\
+			9 & Experimentos cuantitativos & Pruebas en entornos controlados y métricas & 2 sem. \\
+			10 & Experimentos cualitativos & Evaluación a ciegas con testers reales & 2 sem. \\
+			11 & Análisis de resultados & Cruzamiento cuantitativo/cualitativo y overhead & 1 sem. \\
+			12 & Redacción del informe & Escritura de tesis final & 2 sem. \\
+			13 & Revisiones y entrega & Correcciones con el director & 2 sem. \\
+			\midrule
+			\multicolumn{3}{r}{\textbf{Tiempo Total}} & \textbf{26 semanas} \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+	
+	\newpage
+	% --- REFERENCIAS BIBLIOGRÁFICAS ---
+	\begin{thebibliography}{99}
+		\addcontentsline{toc}{section}{Referencias Bibliográficas}
+		
+		\bibitem{asai2023learning}
+		Asai, A., Wu, Z., Roegiest, T., Wang, Z., Lee, Y., \& Choi, E. (2023). Learning to Retrieve In-Context Examples for Large Language Models. \emph{Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (ACL)}.
+		
+		\bibitem{chowdhery2022palm}
+		Chowdhery, A., Narang, S., Devlin, J., et al. (2022). PaLM: Scaling Language Modeling with Pathways. \emph{arXiv preprint arXiv:2204.02311}.
+		
+		\bibitem{es2024ragas}
+		Es, S., James, J., Espinosa-Anke, L., \& Schockaert, S. (2024). RAGAS: Automated Evaluation of Retrieval Augmented Generation. \emph{Proceedings of the 18th Conference of the European Chapter of the Association for Computational Linguistics (EACL 2024): System Demonstrations}, 150-158.
+		
+		\bibitem{goyal2020unified}
+		Goyal, P., Li, X., Lewis, M., \& Zettlemoyer, L. (2020). A Unified Conversational Model for the Open-Domain and Task-Oriented Dialogue. \emph{arXiv preprint arXiv:2004.13745}.
+		
+		\bibitem{humeau2020poly}
+		Humeau, S., Shuster, K., Li, M., \& Weston, J. (2020). Poly-encoders: Architectures and Pre-training Strategies for Fast and Accurate Retrieval. \emph{International Conference on Learning Representations (ICLR)}.
+		
+		\bibitem{lewis2020retrieval}
+		Lewis, M., Perez, E., Piktus, A., Petroni, F., Ranganathan, V., Chen, W., \& Kiela, D. (2020). Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks. \emph{Advances in Neural Information Processing Systems (NeurIPS 33)}.
+		
+		\bibitem{liu2023chunking}
+		Liu, J., Zhang, H., Cui, G., Wang, Y., \& Xie, Q. (2023). Chunking with Relevance: Optimizing Context Segmentation for RAG. \emph{Preprint académico}.
+		
+		\bibitem{long2023longrag}
+		Long, Y., Li, F., Yu, W., Jiao, R., Huang, S., et al. (2023). LongRAG: Retrieval-Augmented Generation for Long-Context Information. \emph{arXiv preprint arXiv:2312.01633}.
+		
+		\bibitem{press2021train}
+		Press, O., Bar-Ziv, T., \& Smith, N. A. (2021). Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation. \emph{arXiv preprint arXiv:2102.13111}.
+		
+		\bibitem{sennrich2016neural}
+		Sennrich, R., Haddow, B., \& Birch, A. (2016). Neural Machine Translation of Rare Words with Subword Units. \emph{Proceedings of the ACL}.
+		
+		\bibitem{vaswani2017attention}
+		Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., Kaiser, L., \& Polosukhin, I. (2017). Attention Is All You Need. \emph{Advances in Neural Information Processing Systems (NeurIPS 30)}.
+		
+	\end{thebibliography}
+	
+\end{document}

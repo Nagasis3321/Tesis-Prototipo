@@ -1,0 +1,8 @@
+flowchart TD
+  IN["6 chunks S4"]
+  R["rerank"]
+  L["llmlingua2 250 tok"]
+  OUT["a Groq"]
+  IN --> R
+  R --> L
+  L --> OUT

@@ -1,0 +1,28 @@
+<div class="scene" role="status" aria-live="polite">
+  <div class="stage">
+    @switch (shown()) {
+      @case ("cube") {
+        <app-cube-loader />
+      }
+      @case ("press") {
+        <app-press-loader />
+      }
+      @case ("rings") {
+        <app-rings-loader />
+      }
+      @case ("tetromino") {
+        <app-tetromino-loader />
+      }
+      @case ("shapes") {
+        <app-shapes-loader />
+      }
+      @case ("cat") {
+        <app-cat-loader />
+      }
+      @case ("skate") {
+        <app-skate-loader />
+      }
+    }
+  </div>
+  <p class="msg">{{ message() }}</p>
+</div>

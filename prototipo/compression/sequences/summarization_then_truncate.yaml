@@ -1,0 +1,13 @@
+# C-ST — cap sobre un resumen ya corto (el segundo paso casi no corta).
+
+name: summarization_then_truncate
+description: >
+  Summarization extractivo a 256 tokens y truncate a 1200 caracteres.
+
+steps:
+  - method: summarization
+    params:
+      max_tokens: 256
+  - method: truncate_chars
+    params:
+      max_chars: 1200

@@ -1,0 +1,8 @@
+flowchart TD
+  IN["6 chunks S4"]
+  L["llmlingua2 400 tok"]
+  T["truncate si pasa 1200 c"]
+  OUT["a Groq"]
+  IN --> L
+  L --> T
+  T --> OUT

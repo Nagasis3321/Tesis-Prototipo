@@ -1,0 +1,51 @@
+<app-page-frame
+  kicker="Admin · 01"
+  title="Panel del experimento"
+  lead="Instrumento unificado: elección ciega, Likert de utilidad/completitud, tokens y selecciones por técnica."
+  [chips]="chips()"
+>
+  <div actions>
+    <a class="btn" routerLink="/administracion/usuarios">Usuarios</a>
+    <a class="btn btn-accent" routerLink="/administracion/resultados">Estadísticas</a>
+  </div>
+
+  <div class="stack">
+    <div class="kpis">
+      <div class="kpi"><span>Usuarios registrados</span><b>{{ totals().nRegistered }}</b></div>
+      <div class="kpi"><span>Respuestas</span><b>{{ totals().nResponses }}</b></div>
+      <div class="kpi"><span>Tokens in / out</span><b>{{ totals().tokensInTotal }} / {{ totals().tokensOutTotal }}</b></div>
+      <div class="kpi"><span>Selecciones</span><b>{{ totals().nSelections }}</b></div>
+    </div>
+
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Técnica</th>
+          <th>Respuestas</th>
+          <th>Selecciones</th>
+          <th>Tokens in</th>
+          <th>Tokens out</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (m of methods(); track m.methodId) {
+          <tr>
+            <td>{{ m.methodId }}</td>
+            <td>{{ m.nResponses }}</td>
+            <td>{{ m.nSelections }}</td>
+            <td>{{ m.tokensInTotal }}</td>
+            <td>{{ m.tokensOutTotal }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    @if (alerts().length) {
+      <div class="panel">
+        @for (item of alerts(); track item) {
+          <p class="note">{{ item }}</p>
+        }
+      </div>
+    }
+  </div>
+</app-page-frame>

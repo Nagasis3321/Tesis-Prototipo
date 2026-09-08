@@ -1,0 +1,30 @@
+flowchart LR
+  subgraph lib ["Biblioteca"]
+    LL[LLMLingua]
+    LC[LangChain compressor]
+    RG[RAGAS]
+  end
+  subgraph adp ["Adapter"]
+    A1[LLMLingua2Reducer]
+    A2[LangChainCompressorReducer]
+    A3[RagasObserver]
+  end
+  subgraph ports ["Puerto Strategy"]
+    P5[ContextReducer]
+    P7[Observer]
+  end
+  subgraph compose ["Decorator"]
+    RR[RerankingRetriever]
+  end
+  subgraph run ["Factory"]
+    REG[Registry method_id]
+    PIPE[Pipeline]
+  end
+
+  LL --> A1 --> P5
+  LC --> A2 --> P5
+  RG --> A3 --> P7
+  P5 --> REG
+  RR --> REG
+  REG --> PIPE
+  PIPE -.-> P7

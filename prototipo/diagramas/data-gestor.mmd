@@ -1,0 +1,19 @@
+flowchart TD
+  UI[Angular testers y admin]
+  API[FastAPI contrato v1]
+  Gestor[DataManagerAgent]
+  PG[PostgreSQL tablas lab]
+  Redis[Redis cache caliente]
+  Audit[lab_audit_log]
+
+  UI --> API
+  API --> Gestor
+  Gestor --> PG
+  Gestor --> Redis
+  PG --> Audit
+
+  PG --> P[lab_participants]
+  PG --> T[lab_traces]
+  PG --> C[lab_compare_runs y arms]
+  PG --> Q[lab_client_quotas]
+  PG --> F[lab_query_index]

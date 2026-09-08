@@ -1,0 +1,8 @@
+flowchart TD
+  IN["6 chunks S4"]
+  P["pruning 0.5"]
+  T["truncate 1200 chars"]
+  OUT["tope producto a Groq"]
+  IN --> P
+  P --> T
+  T --> OUT

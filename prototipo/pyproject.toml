@@ -1,0 +1,20 @@
+[project]
+name = "tesis-prototipo"
+version = "0.1.0"
+description = "Núcleo modular S1–S7 para técnicas y bibliotecas de reducción de contexto (TFC ElMisio)."
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+yaml = ["pyyaml"]
+dev = ["pytest"]
+llmlingua = ["llmlingua"]
+langchain = ["langchain-core"]
+ragas = ["ragas"]
+elmisio = ["langchain-groq", "langchain-core"]
+redis = ["redis"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".."]
+markers = ["elmisio_s4: retrieval real ElMisio hasta S4"]

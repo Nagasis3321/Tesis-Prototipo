@@ -1,0 +1,16 @@
+# Ejemplo C7 — no se ejecuta hasta instalar la lib y elegir C3.
+# El orquestador, S1–S4 y S6 no cambian: solo reducer + decorator de rerank.
+method_id: rerank_then_llmlingua2
+chunker: elmisio_paragraphs
+router: identity
+retriever: elmisio_hybrid
+decorators:
+  - rerank: identity
+    top_n: 7
+  - reduce: llmlingua2
+    params:
+      target_tokens: 400
+llm: groq_llama70b
+observers:
+  - metrics
+  - ragas

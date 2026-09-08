@@ -1,0 +1,74 @@
+id: tabla-02
+titulo: "Cronograma de actividades"
+fuente_pdf: "Tabla 2 (y continuación)"
+proposito: >
+  Planificar las actividades del TFC con descripción y duración estimada.
+  Tiempo total estimado: 26 semanas.
+columnas:
+  - id: n
+    nombre: "N°"
+  - id: actividad
+    nombre: Actividad
+  - id: descripcion
+    nombre: Descripción
+  - id: duracion
+    nombre: Duración
+filas:
+  - n: 1
+    actividad: "Revisión bibliográfica inicial"
+    descripcion: "Ejecución de queries normalizadas en bases de datos científicas (IEEE, ACM, Springer) para fundamentación teórica."
+    duracion: "1 sem."
+  - n: 2
+    actividad: "Relevamiento de frameworks y bibliotecas"
+    descripcion: "Identificación y sistematización de herramientas automatizadas y bibliotecas de estado del arte para optimización de contexto (ej. LangChain, AutoRAG)."
+    duracion: "3 sem."
+  - n: 3
+    actividad: "Análisis de adaptabilidad"
+    descripcion: "Evaluación de qué configuraciones y combinaciones de bibliotecas pueden aplicarse al DataSet de \"ElMisio\"."
+    duracion: "2 sem."
+  - n: 4
+    actividad: "Preparación del DataSet"
+    descripcion: "Recuperación y estructuración de los documentos de la base de conocimiento de \"ElMisio\" para su uso en las pruebas."
+    duracion: "1 sem."
+  - n: 5
+    actividad: "Diseño de la metodología"
+    descripcion: "Definición de protocolos de pruebas de calidad automáticas (RAGAS) y diseño de los instrumentos cualitativos para testers (encuestas Likert)."
+    duracion: "2 sem."
+  - n: 6
+    actividad: "Desarrollo del prototipo base"
+    descripcion: "Diseño y desarrollo del prototipo en Python con implementación del flujo básico de LLM con RAG que refleje el funcionamiento de \"ElMisio\"."
+    duracion: "4 sem."
+  - n: 7
+    actividad: "Integración y parametrización"
+    descripcion: "Configuración, parametrización y acoplamiento de los frameworks de reducción de tokens seleccionados como módulos dentro del prototipo."
+    duracion: "3 sem."
+  - n: 8
+    actividad: "Desarrollo de la interfaz web"
+    descripcion: "Desarrollo del Backend en Python para la ejecución en paralelo de estrategias de optimización, algoritmo de selección aleatoria y maquetación de la UI."
+    duracion: "2 sem."
+  - n: 9
+    actividad: "Experimentos cuantitativos"
+    descripcion: "Aplicación sistemática de pruebas bajo condiciones controladas para cada técnica y sus combinaciones sobre el DataSet."
+    duracion: "2 sem."
+  - n: 10
+    actividad: "Experimentos cualitativos"
+    descripcion: "Ejecución de las pruebas mediante la interfaz web prototipada con el grupo de evaluadores garantizando la calidad de las respuestas."
+    duracion: "2 sem."
+  - n: 11
+    actividad: "Análisis de resultados"
+    descripcion: "Comparación cruzada de métricas cualitativas vs. cuantitativas (RAGAS), cálculo de overhead y análisis estadístico."
+    duracion: "2 sem."
+  - n: 12
+    actividad: "Redacción del informe final"
+    descripcion: "Escritura completa del análisis realizado y los resultados encontrados para la memoria del TFC."
+    duracion: "2 sem."
+  - n: 13
+    actividad: "Revisión y entrega final"
+    descripcion: "Aplicar ajustes y correcciones requeridos por el director del TFC."
+    duracion: "2 sem."
+totales:
+  tiempo_total_estimado: "26 sem."
+  cantidad_actividades: 13
+notas:
+  - "Duraciones según PDF. main.tex difiere en algunas filas (p. ej. prototipo base 3 sem. allí vs 4 sem. en PDF)."
+estado: sincronizado

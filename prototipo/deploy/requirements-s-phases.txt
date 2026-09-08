@@ -1,0 +1,29 @@
+# Bibliotecas extra de fases S (encima de ChatBot_ElMisio-GitLab/backend/Requirements.txt).
+# S1–S4 + Groq/LangChain/FAISS/MiniLM ya vienen del Requirements de ElMisio.
+# No baja pesos de SmolLM2 ni MiniLM en el build: solo paquetes pip.
+
+fastapi>=0.110.0
+uvicorn>=0.27.0
+pydantic>=2.0.0
+
+# S2 — tokenizer alineable al LLM
+tiktoken>=0.7.0
+
+# S5 — reducción de contexto (técnica aún stub; la lib queda instalada)
+llmlingua>=0.2.2
+nltk>=3.8
+
+# S6 — APIs de generación (opt-in generate=true; Claude si hay ANTHROPIC_API_KEY)
+openai>=1.40.0
+anthropic>=0.40.0
+
+# S7 — evaluación
+ragas>=0.2.10,<0.4
+pandas>=2.2.0
+matplotlib>=3.8.0
+bert-score>=0.3.13
+
+# S7 — cache caliente del agente gestor de datos (opcional en runtime; fallback memoria)
+sqlalchemy>=2.0.0
+psycopg2-binary>=2.9.9
+redis>=5.0.0

@@ -1,0 +1,17 @@
+# C-RLT — C-RL con seguro de caracteres de ElMisio.
+
+name: rerank_llmlingua2_truncate
+description: >
+  Rerank top_n=5, LLMLingua-2 a 400 tokens y truncate 1200 caracteres.
+
+steps:
+  - method: rerank
+    params:
+      top_n: 5
+  - method: llmlingua2
+    params:
+      target_tokens: 400
+      backend: offline
+  - method: truncate_chars
+    params:
+      max_chars: 1200

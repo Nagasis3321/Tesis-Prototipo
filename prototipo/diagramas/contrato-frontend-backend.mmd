@@ -1,0 +1,22 @@
+sequenceDiagram
+  participant UI as Angular
+  participant API as Backend v1
+  participant S1 as S1 Mensaje
+  participant S2 as S2 Tokens
+  participant S3 as S3 Indice
+  participant S4 as S4 Retrieve
+
+  Note over UI,API: Contrato JSON. Cajas negras.
+
+  UI->>API: ChatRequest mensaje e historial
+  API->>S1: IncomingUserPayload
+  S1-->>API: UserMessage
+  API->>S2: count query
+  S2-->>API: query_tokens
+  API->>S3: reutilizar FAISS BM25
+  S3-->>API: fingerprint
+  API->>S4: retrieve
+  S4-->>API: CandidateSet
+  API-->>UI: ChatResponse sin prompt
+
+  Note over API: S6 no corre salvo generate true

@@ -1,0 +1,182 @@
+# Índice machine-readable — shared/ (Project Memory Layer)
+# Actualizar cuando se agreguen/renombren recursos o cambie el anteproyecto.
+
+schema_version: "1.0"
+idioma: es
+proyecto:
+  titulo: "Comparación de estrategias de reducción de tokens en ChatBots basados en modelos de lenguajes extensos con RAG"
+  tipo_tfc: "Proyecto de Investigación"
+  autores:
+    - "Isaac Lorenzo Terleski"
+    - "Daniel Mauricio Velázquez"
+  universidad: "Universidad Gastón Dachary"
+  carrera: "Ingeniería en Informática"
+
+entrypoints:
+  agentes: "shared/AGENTS.md"
+  humano: "shared/README.md"
+  colaboracion: "README.md"
+  cambios: "Cambios/README.md"
+  estado: "shared/state/current.yaml"
+  que_falta: "shared/seguimiento/pendiente.yaml"
+  board: "shared/seguimiento/board.md"
+  realizado: "shared/seguimiento/realizado.yaml"
+
+recursos:
+  - id: anteproyecto-meta
+    path: shared/anteproyecto/meta.yaml
+    tipo: meta
+    descripcion: Versión, hash PDF, autores, estado del recurso Anteproyecto
+    prioridad_lectura: 1
+
+  - id: anteproyecto-overview
+    path: shared/anteproyecto/overview.md
+    tipo: documento
+    descripcion: Resumen ejecutivo del anteproyecto
+
+  - id: anteproyecto-objetivos
+    path: shared/anteproyecto/objetivos.md
+    tipo: documento
+    descripcion: Objetivo general y objetivos específicos
+
+  - id: anteproyecto-metodologia
+    path: shared/anteproyecto/metodologia.md
+    tipo: documento
+    descripcion: Fases metodológicas, métricas RAGAS y evaluación cualitativa
+
+  - id: anteproyecto-proceso
+    path: shared/anteproyecto/proceso.md
+    tipo: documento
+    descripcion: Flujo/proceso de la tesis alineado al cronograma
+
+  - id: anteproyecto-tablas
+    path: shared/anteproyecto/tablas/
+    tipo: coleccion
+    descripcion: Tablas del anteproyecto reconstruidas con fidelidad
+    hijos:
+      - shared/anteproyecto/tablas/README.md
+      - shared/anteproyecto/tablas/tabla-01-dataset-volumetrico.yaml
+      - shared/anteproyecto/tablas/tabla-01-dataset-volumetrico.md
+      - shared/anteproyecto/tablas/tabla-02-cronograma.yaml
+      - shared/anteproyecto/tablas/tabla-02-cronograma.md
+
+  - id: anteproyecto-alcance
+    path: shared/anteproyecto/alcance-y-entregables.md
+    tipo: documento
+    descripcion: Alcance incluido/excluido y entregables inferidos del documento
+
+  - id: anteproyecto-stack
+    path: shared/anteproyecto/stack-y-tecnologias.md
+    tipo: documento
+    descripcion: Lenguajes, frameworks, APIs e infraestructura
+
+  - id: anteproyecto-roles
+    path: shared/anteproyecto/roles.md
+    tipo: documento
+    descripcion: Autores y director; división de roles entre Isaac/Mauricio
+
+  - id: anteproyecto-changelog
+    path: shared/anteproyecto/changelog.md
+    tipo: log_append_only
+    descripcion: Historial de cambios detectados en el anteproyecto (PDF/PML); distinto de Cambios/
+
+  - id: proceso-final-readme-cambios
+    path: shared/processes/final-readme-cambios.md
+    tipo: proceso
+    descripcion: Proceso normativo obligatorio — actualizar README de colaboración y registrar en Cambios/ al cerrar trabajo
+    estado: activo
+    obligatorio_al_cerrar: true
+
+  - id: readme-colaboracion
+    path: README.md
+    tipo: documento
+    descripcion: Guía para levantar ElMisio (front+back), reglas Git y colaboración Isaac/Mauricio
+
+  - id: cambios-desarrollo
+    path: Cambios/
+    tipo: coleccion
+    descripcion: Logs append-only de desarrollo diario (auditoría)
+    hijos:
+      - Cambios/README.md
+      - Cambios/Isaac_Terleski.md
+      - Cambios/Mauricio_Velazquez.md
+      - Cambios/_plantilla-entrada.md
+
+  - id: template-change-entry
+    path: shared/templates/change-entry.md
+    tipo: plantilla
+    descripcion: Plantilla para shared/anteproyecto/changelog.md
+
+  - id: template-cambio-desarrollo
+    path: shared/templates/cambio-desarrollo.md
+    tipo: plantilla
+    descripcion: Plantilla para entradas en Cambios/*.md (desarrollo)
+
+  - id: template-agent-handoff
+    path: shared/templates/agent-handoff.md
+    tipo: plantilla
+
+  - id: state-current
+    path: shared/state/current.yaml
+    tipo: estado
+    descripcion: Fase actual, blockers y próximos pasos (apunta a seguimiento/)
+
+  - id: seguimiento-pendiente
+    path: shared/seguimiento/pendiente.yaml
+    tipo: registro
+    descripcion: Trabajo pendiente (cronograma C1–C13 + infra); responder "qué falta" desde aquí
+    prioridad_lectura: 1
+
+  - id: seguimiento-realizado
+    path: shared/seguimiento/realizado.yaml
+    tipo: registro_append_only
+    descripcion: Ítems completados movidos desde pendiente
+
+  - id: seguimiento-board
+    path: shared/seguimiento/board.md
+    tipo: documento
+    descripcion: Vista humana por macro-fases (investigación → métodos → implementación ElMisio)
+
+  - id: proceso-seguimiento
+    path: shared/processes/seguimiento-pendiente-realizado.md
+    tipo: proceso
+    descripcion: Cómo mover ítems pendiente → realizado al completar un paso
+    estado: activo
+    obligatorio_al_completar_hito: true
+
+  - id: template-mover-seguimiento
+    path: shared/templates/mover-seguimiento.md
+    tipo: plantilla
+
+  - id: elmisio-estado-actual
+    path: shared/elmisio/estado-actual.md
+    tipo: informe
+    descripcion: Estado del código ElMisio (arquitectura, levantamiento, Docker, riesgos Git, planes GitHub/Docker)
+    actualizado: "2026-08-12"
+
+  - id: prototipo-modular
+    path: prototipo/
+    tipo: codigo
+    descripcion: Núcleo S1–S7 + generación/orquestación/respuesta comparativa (≤3 técnicas)
+    actualizado: "2026-08-15"
+
+  - id: ejecucion-tesis-conocimiento
+    path: Bibliografia/EjecucionTesis/
+    tipo: coleccion
+    descripcion: Capa C1→C2 (catálogo C1 221 citas, 65 software C2 verificados, glosario S1–S7, combinaciones, inventario evaluación)
+    actualizado: "2026-08-15"
+
+fuentes_externas:
+  - id: pdf-anteproyecto
+    path: d:\Tesis\Anteproyecto__Terleski-Isaac__Velaquez-Mauricio.pdf
+    rol: canonica
+  - id: latex-main
+    path: d:\Tesis\main.tex
+    rol: auxiliar
+    nota: "Puede diferir del PDF; no usar como fuente primaria sin contrastar meta.yaml"
+  - id: backend-elmisio
+    path: d:\Tesis\ChatBot_ElMisio-GitLab\backend
+    rol: codigo
+  - id: frontend-elmisio
+    path: d:\Tesis\ChatBot_ElMisio_Front-GitLab\frontend
+    rol: codigo

@@ -1,0 +1,14 @@
+# C-RT — mínimo viable. Rerank elige documentos; truncate aplica el presupuesto.
+
+name: rerank_then_truncate
+description: >
+  Re-ranking query-aware (top_n=5) y truncado global a 800 caracteres.
+  El rerank no recorta texto interno; el truncate sí.
+
+steps:
+  - method: rerank
+    params:
+      top_n: 5
+  - method: truncate_chars
+    params:
+      max_chars: 800

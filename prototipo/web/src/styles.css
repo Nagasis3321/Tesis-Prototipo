@@ -1,0 +1,49 @@
+@import "./app/lab-ui.css";
+
+:root {
+  --bg: #212121;
+  --bg-side: #171717;
+  --bg-card: #2f2f2f;
+  --text: #ececec;
+  --muted: #8e8ea0;
+  --faint: #b4b4b4;
+  --line: #2f2f2f;
+  --line-strong: #444;
+  --accent: #10a37f;
+  --accent-ink: #041018;
+  --danger: #ff8a8a;
+  --font: "Segoe UI", system-ui, sans-serif;
+  --radius: 10px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+app-root {
+  margin: 0;
+  height: 100%;
+  display: block;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 16px;
+}
+
+.stage > *:not(router-outlet) {
+  display: block;
+  height: 100%;
+}
+
+router-outlet {
+  display: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}

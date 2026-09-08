@@ -1,0 +1,14 @@
+# C-LT — compressor de tokens y seguro de caracteres.
+
+name: llmlingua2_then_truncate
+description: >
+  LLMLingua-2 a 400 tokens y truncate a 1200 caracteres si se pasa.
+
+steps:
+  - method: llmlingua2
+    params:
+      target_tokens: 400
+      backend: offline
+  - method: truncate_chars
+    params:
+      max_chars: 1200

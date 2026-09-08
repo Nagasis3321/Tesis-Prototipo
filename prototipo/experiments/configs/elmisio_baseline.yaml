@@ -1,0 +1,15 @@
+method_id: elmisio_baseline
+gate: elmisio
+query_source: elmisio
+token_counter: approx
+router: identity
+retriever: elmisio_hybrid
+reducer: truncate_chars
+reducer_params:
+  max_chars: 1200
+prompt_builder: elmisio
+llm: groq_llama70b
+retrieve_k: 7
+observers:
+  - metrics
+  - elmisio_persist

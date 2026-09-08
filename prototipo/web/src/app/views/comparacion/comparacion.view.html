@@ -1,0 +1,51 @@
+<app-page-frame
+  kicker="Participante · 06"
+  title="Comparación ciega"
+  lead="La misma pregunta, hasta tres respuestas. Elegí A, B o C. La técnica se revela después."
+  [chips]="chips()"
+>
+  <div actions>
+    <a class="btn" routerLink="/participante/chat">Volver al chat</a>
+    <button type="button" class="btn btn-accent" [disabled]="loading || selected.length < 2" (click)="generate()">
+      {{ loading ? "Generando…" : "Generar respuestas" }}
+    </button>
+  </div>
+
+  <div class="stack">
+    <p class="note"><strong>Consulta.</strong> {{ question() || "Escribí una pregunta en el chat." }}</p>
+
+    @if (!answers.length) {
+      <div class="chips">
+        @for (item of items(); track item.id) {
+          <button type="button" class="chip" [class.on]="isOn(item.id)" (click)="toggle(item.id)">
+            {{ item.label }}
+          </button>
+        }
+      </div>
+      <p class="muted">{{ selected.length }} / {{ catalog.max_parallel }}</p>
+    }
+
+    @if (loading) {
+      <app-loading-scene />
+    }
+
+    @if (error) {
+      <p class="err">{{ error }}</p>
+    }
+
+    @if (answers.length) {
+      <div class="option-grid">
+        @for (item of answers; track item.label) {
+          <button type="button" class="option" [class.on]="picked === item.label" (click)="choose(item.label)">
+            <span class="muted">Opción {{ item.label }}</span>
+            <p>{{ item.answer }}</p>
+          </button>
+        }
+      </div>
+    }
+
+    @if (revealedId && picked) {
+      <p class="note">Elegiste {{ picked }} · técnica {{ revealedId }}.</p>
+    }
+  </div>
+</app-page-frame>

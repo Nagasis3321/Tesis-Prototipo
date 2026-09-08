@@ -1,0 +1,52 @@
+# --- Secretos y entorno (NUNCA versionar) ---
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env*.example
+**/secrets/
+**/App/keys/
+**/*.pem
+!**/*.pem.example
+
+# --- Credenciales / reportes locales ---
+**/credentials*.json
+**/serviceAccount*.json
+prototipo/deploy/scripts/orquestador_v1_last_report.json
+prototipo/lab/data/lab_state.json
+
+# --- Python / Node / caches ---
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.venv/
+**/Dependencies/
+**/node_modules/
+**/dist/
+**/.angular/
+.pytest-tmp/
+.pytest-tmp*/
+.tmp-pytest/
+
+# --- Docker / IDE / OS ---
+**/.hf-cache/
+**/.docker/
+.cursor/projects/
+*.swp
+Thumbs.db
+Desktop.ini
+
+# --- LaTeX build junk ---
+*.aux
+*.log
+*.synctex*
+*.synctex(busy)
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+
+# --- Backend ElMisio ruido ---
+ChatBot_ElMisio-GitLab/backend/logs/
+ChatBot_ElMisio-GitLab/backend/reports/

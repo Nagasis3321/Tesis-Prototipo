@@ -1,0 +1,349 @@
+"""HTTP del laboratorio: usuarios, muestreo, trazas, estadísticas y export."""
+
+from __future__ import annotations
+
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import PlainTextResponse, Response
+from pydantic import BaseModel
+
+from prototipo.http.auth import require_admin
+from prototipo.http.request_context import set_participant
+from prototipo.lab.service import LabError, lab_service
+from prototipo.data.agent import data_agent
+
+router = APIRouter(prefix="/v1/lab", tags=["lab"])
+admin = APIRouter(dependencies=[Depends(require_admin)])
+
+
+class ProfileIn(BaseModel):
+    first_name: str = ""
+    last_name: str = ""
+    dni: str = ""
+    age_range: str = ""
+    role: str = ""
+    scope: str = ""
+    study_link: str = ""
+    tramite_experience: str = ""
+    chatbot_experience: str = ""
+    device: str = ""
+    participant_id: Optional[str] = None
+
+
+class ParticipantRef(BaseModel):
+    participant_id: Optional[str] = None
+
+
+class IdentifyIn(BaseModel):
+    email: str = ""
+    dni: str = ""
+    first_name: str = ""
+    last_name: str = ""
+    create: bool = False
+
+
+class ExcludeIn(BaseModel):
+    reason: str = ""
+
+
+class ProtocolIn(BaseModel):
+    version: Optional[str] = None
+    n_target: Optional[int] = None
+    quota_likert: Optional[int] = None
+    quota_compare: Optional[int] = None
+    gold_per_session: Optional[int] = None
+    inclusion: Optional[str] = None
+    exclusion: Optional[str] = None
+    seed: Optional[str] = None
+
+
+class GoldIn(BaseModel):
+    category: str = "General"
+    difficulty: str = "media"
+    prompt: str
+    expected_hint: str = ""
+
+
+class LikertIn(BaseModel):
+    utilidad: int
+    completitud: int
+    claridad: Optional[int] = None
+    confianza: Optional[int] = None
+    overall: Optional[int] = None
+    participant_id: Optional[str] = None
+
+
+class ComparePickIn(BaseModel):
+    choice: str
+    winner_id: str
+    method_id: str
+    participant_id: Optional[str] = None
+    justification: str = ""
+
+
+class FeedbackIn(BaseModel):
+    overall: int
+    failed: str = ""
+    missing: str = ""
+    comment: str = ""
+    participant_id: Optional[str] = None
+
+
+class BlockIpIn(BaseModel):
+    ip: str
+    reason: str = ""
+
+
+def _call(fn):
+    try:
+        return fn()
+    except LabError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+@admin.get("/bundle")
+def lab_bundle() -> dict[str, Any]:
+    return _call(lambda: lab_service().bundle())
+
+
+@admin.get("/stats")
+def lab_stats() -> dict[str, Any]:
+    data = _call(lambda: lab_service().bundle())
+    return {
+        "totals": data["totals"],
+        "methods": data["methods"],
+        "users": data["users"],
+        "alerts": data["alerts"],
+    }
+
+
+@admin.get("/metrics")
+def lab_metrics() -> dict[str, Any]:
+    return _call(lambda: lab_service().metrics_overview())
+
+
+@admin.get("/metrics/techniques/{method_id}")
+def lab_metrics_technique(method_id: str) -> dict[str, Any]:
+    return _call(lambda: lab_service().metrics_for_technique(method_id))
+
+
+@admin.get("/metrics/participants/{participant_id}")
+def lab_metrics_participant(participant_id: str) -> dict[str, Any]:
+    return _call(lambda: lab_service().metrics_for_participant(participant_id))
+
+
+@admin.get("/traces")
+def lab_traces(
+    participant_id: Optional[str] = None,
+    method_id: Optional[str] = None,
+    limit: int = 200,
+) -> dict[str, Any]:
+    return _call(
+        lambda: lab_service().traces_query(
+            participant_id=participant_id, method_id=method_id, limit=limit
+        )
+    )
+
+
+@admin.get("/data")
+def lab_data_overview() -> dict[str, Any]:
+    return _call(lambda: data_agent().overview(lab_service().store.snapshot()))
+
+
+@admin.get("/data/insights")
+def lab_data_insights() -> dict[str, Any]:
+    return _call(lambda: data_agent().insights(lab_service().store.snapshot()))
+
+
+@admin.get("/data/compare")
+def lab_data_compare() -> dict[str, Any]:
+    overview = _call(lambda: data_agent().overview(lab_service().store.snapshot()))
+    return overview["compare"]
+
+
+@admin.get("/data/quotas")
+def lab_data_quotas() -> dict[str, Any]:
+    overview = _call(lambda: data_agent().overview(lab_service().store.snapshot()))
+    return {"quotas": overview["quotas"]}
+
+
+@admin.get("/data/frequent")
+def lab_data_frequent() -> dict[str, Any]:
+    overview = _call(lambda: data_agent().overview(lab_service().store.snapshot()))
+    return {"frequent": overview["frequent"]}
+
+
+@admin.get("/data/tables")
+def lab_data_tables() -> dict[str, Any]:
+    store = lab_service().store
+    return {
+        "dialect": store.dialect,
+        "url_scheme": store.url.split(":", 1)[0],
+        "ok": store.ping(),
+        "counts": store.counts(),
+    }
+
+
+@admin.get("/data/audit")
+def lab_data_audit(
+    limit: int = 100,
+    entity: Optional[str] = None,
+    ip: Optional[str] = None,
+    actor: Optional[str] = None,
+    action: Optional[str] = None,
+) -> dict[str, Any]:
+    return {
+        "audit": lab_service().store.audit_rows(
+            limit=limit, entity=entity, ip=ip, actor=actor, action=action
+        )
+    }
+
+
+@admin.get("/security/ips")
+def lab_blocked_ips() -> dict[str, Any]:
+    return {"blocked": lab_service().store.blocked_ips()}
+
+
+@admin.post("/security/block")
+def lab_block_ip(body: BlockIpIn, username: str = Depends(require_admin)) -> dict[str, Any]:
+    try:
+        row = lab_service().store.block_ip(body.ip, reason=body.reason, actor=username)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"blocked": row, "ips": lab_service().store.blocked_ips()}
+
+
+@admin.delete("/security/block/{ip}")
+def lab_unblock_ip(ip: str) -> dict[str, Any]:
+    row = lab_service().store.unblock_ip(ip)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Esa IP no está bloqueada.")
+    return {"unblocked": row, "ips": lab_service().store.blocked_ips()}
+
+
+@router.get("/session/metrics")
+def lab_session_metrics(participant_id: Optional[str] = None) -> dict[str, Any]:
+    set_participant(participant_id)
+    return _call(lambda: lab_service().session_metrics(participant_id))
+
+
+@router.post("/identify")
+def lab_identify(body: IdentifyIn) -> dict[str, Any]:
+    return _call(
+        lambda: lab_service().identify(
+            email=body.email,
+            dni=body.dni,
+            first_name=body.first_name,
+            last_name=body.last_name,
+            create=body.create,
+        )
+    )
+
+
+@router.post("/consent")
+def lab_consent(body: ParticipantRef) -> dict[str, Any]:
+    set_participant(body.participant_id)
+    return _call(lambda: lab_service().accept_consent(body.participant_id))
+
+
+@router.post("/profile")
+def lab_profile(body: ProfileIn) -> dict[str, Any]:
+    set_participant(body.participant_id)
+    return _call(lambda: lab_service().save_profile(body.model_dump(), body.participant_id))
+
+
+@router.post("/assign")
+def lab_assign(body: ParticipantRef) -> dict[str, Any]:
+    set_participant(body.participant_id)
+    return _call(lambda: lab_service().assign_block(body.participant_id))
+
+
+@admin.post("/participants")
+def lab_invite() -> dict[str, Any]:
+    return _call(lambda: lab_service().invite())
+
+
+@admin.post("/participants/{participant_id}/use")
+def lab_use(participant_id: str) -> dict[str, Any]:
+    return _call(lambda: lab_service().set_current(participant_id))
+
+
+@admin.post("/participants/{participant_id}/exclude")
+def lab_exclude(participant_id: str, body: ExcludeIn) -> dict[str, Any]:
+    return _call(lambda: lab_service().exclude(participant_id, body.reason))
+
+
+@admin.put("/protocol")
+def lab_protocol(body: ProtocolIn) -> dict[str, Any]:
+    return _call(lambda: lab_service().save_protocol(body.model_dump(exclude_none=True)))
+
+
+@admin.post("/protocol/freeze")
+def lab_freeze_protocol() -> dict[str, Any]:
+    return _call(lambda: lab_service().freeze_protocol())
+
+
+@admin.post("/gold")
+def lab_add_gold(body: GoldIn) -> dict[str, Any]:
+    return _call(lambda: lab_service().add_gold(body.model_dump()))
+
+
+@router.post("/likert")
+def lab_likert(body: LikertIn) -> dict[str, Any]:
+    set_participant(body.participant_id)
+    return _call(lambda: lab_service().save_likert(body.model_dump(), body.participant_id))
+
+
+@router.post("/compare")
+def lab_compare(body: ComparePickIn) -> dict[str, Any]:
+    set_participant(body.participant_id)
+    return _call(
+        lambda: lab_service().save_compare(
+            body.choice,
+            body.winner_id,
+            body.method_id,
+            body.participant_id,
+            body.justification,
+        )
+    )
+
+
+@router.post("/feedback")
+def lab_feedback(body: FeedbackIn) -> dict[str, Any]:
+    set_participant(body.participant_id)
+    return _call(lambda: lab_service().save_feedback(body.model_dump(), body.participant_id))
+
+
+@admin.post("/snapshots")
+def lab_snapshot() -> dict[str, Any]:
+    return _call(lambda: lab_service().freeze_snapshot())
+
+
+@admin.get("/export/dataset.json")
+def export_json() -> Response:
+    payload = lab_service().export_dataset()
+    return Response(content=payload, media_type="application/json")
+
+
+@admin.get("/export/trazas.csv")
+def export_traces() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_traces_csv(), media_type="text/csv")
+
+
+@admin.get("/export/tecnicas.csv")
+def export_methods() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_methods_csv(), media_type="text/csv")
+
+
+@admin.get("/export/codebook.csv")
+def export_codebook() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_codebook(), media_type="text/csv")
+
+
+@admin.get("/export/tabla.tex")
+def export_latex() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_latex(), media_type="text/plain")
+
+
+router.include_router(admin)

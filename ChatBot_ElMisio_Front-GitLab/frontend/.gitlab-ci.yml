@@ -1,0 +1,113 @@
+variables:
+  IMAGE_TAG: $CI_PROJECT_NAME:$CI_PIPELINE_ID 
+
+stages:
+  - test
+  - build_stage
+  - deploy_stage
+  - build_prod
+  - deploy_prod
+
+run_tests:
+  stage: test
+  image: nginx:latest
+  only: 
+    - deploy_stage
+  tags:
+    - DOCKER-DEV
+  before_script:
+#    - echo "Hello, $GITLAB_USER_LOGIN !"
+    - date
+    # && apt-get install make
+  script:
+    - date
+#
+################################### ENTORNO STAGE ##################################################
+
+build_image_stage:
+  image: docker
+  stage: build_stage
+  only: 
+    - deploy_stage
+  tags:
+    - stage, devops, silicon
+ # variables:
+  #  DOCKER_HOST: unix:///var/run/docker.sock 
+  before_script: 
+   #- docker login -u $REGISTRY_USER -p $REGISTRY_PASS
+   - echo -n $HARBOR_PASSWORD | docker login -u $HARBOR_USERNAME --password-stdin $HARBOR_URL
+  script:
+    - truncate -s 0 .env.dev
+    - echo "$CONFIG_ENV_ELMISIO_STAGE_FRONT" >> .env.stage
+    - docker build -t $IMAGE_TAG .
+    - docker tag $IMAGE_TAG $HARBOR_HOST/$HARBOR_PROJECT/stage/$IMAGE_TAG
+    - docker push $HARBOR_HOST/$HARBOR_PROJECT/stage/$IMAGE_TAG
+
+dev_deploy_stage:
+  image: ubuntu:latest
+  stage: deploy_stage
+  #before_script:
+   # - chmod 0600 $SSH_KEY_DESARROLLO_SILICON
+  only: 
+    - deploy_stage
+  tags:
+    - stage, devops, silicon
+  before_script:
+    #- apt-get -yq update
+    #- apt-get -yqq install ssh
+    - install -m 600 -D /dev/null ~/.ssh/id_rsa
+    - echo "$SSH_KEY_DESARROLLO_SILICON" | base64 -d > ~/.ssh/id_rsa
+    - ssh-keyscan -H $DEV_HOST_DESAROLLO_SILICON > ~/.ssh/known_hosts
+  script:
+    - ssh $DEV_USER_DESARROLLO_SILICON@$DEV_HOST_DESAROLLO_SILICON "date &&
+      echo -n $HARBOR_PASSWORD | docker login -u $HARBOR_USERNAME --password-stdin $HARBOR_URL &&
+      docker rm $CI_PROJECT_NAME --force &&
+      docker run -d -p 1173:80 --name $CI_PROJECT_NAME $HARBOR_HOST/$HARBOR_PROJECT/stage/$IMAGE_TAG "
+  after_script:
+    - rm -rf ~/.ssh
+
+ 
+###################################### ENTORNO PRODUCCIÓN #######################################
+
+build_image_production:
+  image: docker
+  stage: build_prod
+  only: 
+    - main
+  tags:
+    - stage, devops, silicon
+  before_script: 
+  # - docker login -u $REGISTRY_USER -p $REGISTRY_PASS
+   - echo -n $HARBOR_PASSWORD | docker login -u $HARBOR_USERNAME --password-stdin $HARBOR_URL
+  script:
+    - truncate -s 0 .env.production
+    - echo "$CONFIG_ENV_ELMISIO_PROD_FRONT" >> .env.production
+    - docker build -t $IMAGE_TAG .
+    - docker tag $IMAGE_TAG $HARBOR_HOST/$HARBOR_PROJECT/production/$IMAGE_TAG
+    - docker push $HARBOR_HOST/$HARBOR_PROJECT/production/$IMAGE_TAG
+
+dev_deploy_production:
+  image: ubuntu:latest
+  stage: deploy_prod
+  #before_script:
+   # - chmod 0600 $SSH_KEY_DESARROLLO_SILICON
+  only: 
+    - main
+  tags:
+    - devops, marandu, production
+  before_script:
+    #- apt-get -yq update
+    #- apt-get -yqq install ssh
+    - install -m 600 -D /dev/null ~/.ssh/id_rsa
+    - echo "$PROD_SSH_KEY_DESARROLLO_SILICON" | base64 -d > ~/.ssh/id_rsa
+    - ssh-keyscan -H $PROD_HOST_DESAROLLO_SILICON > ~/.ssh/known_hosts
+  script:
+    - ssh $PROD_USER_DESARROLLO_SILICON@$PROD_HOST_DESAROLLO_SILICON " date &&
+      echo -n $HARBOR_PASSWORD | docker login -u $HARBOR_USERNAME --password-stdin $HARBOR_URL &&
+      cd $DIRECTORIO_PROD_FRONT && truncate -s 0 .env &&
+      echo "$PROD_CONFIG_ENV_ELMISIO_FRONT_SERVER" >> .env &&
+      echo "NOMBRE_IMAGEN=$HARBOR_HOST/$HARBOR_PROJECT/production/$IMAGE_TAG" >> .env &&
+      docker rm $DOMINIO_PROD --force  &&
+      docker-compose up -d"
+  after_script:
+    - rm -rf ~/.ssh

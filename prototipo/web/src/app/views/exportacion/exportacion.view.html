@@ -1,0 +1,52 @@
+<app-page-frame
+  kicker="Admin · 08"
+  title="Exportación"
+  lead="Paquete trazable: JSON, CSV de trazas, CSV por técnica, codebook y tabla LaTeX."
+  [chips]="chips()"
+>
+  <div actions>
+    <button type="button" class="btn btn-accent" [disabled]="busy" (click)="freeze()">
+      {{ busy ? "Firmando…" : "Congelar snapshot" }}
+    </button>
+  </div>
+
+  <div class="stack">
+    <div class="chips">
+      <button type="button" class="btn" (click)="downloadJson()">dataset.json</button>
+      <button type="button" class="btn" (click)="downloadTraces()">trazas.csv</button>
+      <button type="button" class="btn" (click)="downloadMethods()">tecnicas.csv</button>
+      <button type="button" class="btn" (click)="downloadCodebook()">codebook.csv</button>
+      <button type="button" class="btn" (click)="downloadLatex()">tabla-tecnicas.tex</button>
+    </div>
+    <p class="note">
+      Además, en Tablas / Trazas / Usuarios / Resultados cada grilla exporta la vista filtrada a
+      CSV, JSON o PDF (columnas visibles).
+    </p>
+
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Snapshot</th>
+          <th>Fecha</th>
+          <th>Completos</th>
+          <th>Trazas</th>
+          <th>SHA-256</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (s of snaps(); track s.id) {
+          <tr>
+            <td>{{ s.id }}</td>
+            <td>{{ s.createdAt }}</td>
+            <td>{{ s.nParticipants }}</td>
+            <td>{{ s.nTraces }}</td>
+            <td>{{ s.sha256 }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    @if (!snaps().length) {
+      <p class="note">Todavía no hay snapshot. Congelá uno antes de citar cifras en la tesis.</p>
+    }
+  </div>
+</app-page-frame>

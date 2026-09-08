@@ -1,0 +1,40 @@
+<div class="wrap">
+  <app-participant-progress current="resumen" />
+  <app-page-frame
+    kicker="Paso 4"
+    title="Resumen de chats"
+    lead="Las consultas de esta sesión y la respuesta que elegiste en cada una."
+  >
+    <div actions>
+      <a class="btn" routerLink="/participante/chat">Volver al chat</a>
+      <a class="btn btn-accent" routerLink="/participante/feedback">Ir al cierre</a>
+    </div>
+
+    <div class="stack">
+      <div class="kpis">
+        <div class="kpi"><span>Consultas</span><b>{{ items().length }}</b></div>
+      </div>
+
+      @if (!items().length) {
+        <p class="note">Todavía no hay chats. Preguntá en el paso anterior y volvé.</p>
+      } @else {
+        @for (turn of items(); track $index) {
+          <div class="panel">
+            <p class="note"><strong>Consulta {{ $index + 1 }}.</strong> {{ turn.question }}</p>
+            <p class="note" style="margin-top: 0.6rem"><strong>Respuesta elegida.</strong> {{ displayAnswer(turn.answer) }}</p>
+            @if (turn.choice) {
+              <p class="muted" style="margin-top: 0.45rem">
+                Opción {{ turn.choice }}
+                @if (turn.utilidad && turn.completitud) {
+                  · útil {{ turn.utilidad }}/5 · completa {{ turn.completitud }}/5
+                }
+              </p>
+            }
+          </div>
+        }
+      }
+
+      <app-share-session />
+    </div>
+  </app-page-frame>
+</div>

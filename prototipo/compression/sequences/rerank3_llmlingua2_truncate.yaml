@@ -1,0 +1,17 @@
+# C-R3LT — límite agresivo; evitar como política general en multi-PDF.
+
+name: rerank3_llmlingua2_truncate
+description: >
+  Rerank top_n=3, LLMLingua-2 a 400 tokens y truncate 800 caracteres.
+
+steps:
+  - method: rerank
+    params:
+      top_n: 3
+  - method: llmlingua2
+    params:
+      target_tokens: 400
+      backend: offline
+  - method: truncate_chars
+    params:
+      max_chars: 800

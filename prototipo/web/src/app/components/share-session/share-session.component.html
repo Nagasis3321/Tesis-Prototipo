@@ -1,0 +1,35 @@
+<section class="share" aria-label="Compartir sesión">
+  <header>
+    <h2>{{ heading }}</h2>
+    <p>{{ lead }}</p>
+  </header>
+
+  <div class="preview">
+    <p class="kicker">Vista previa del mensaje</p>
+    <pre>{{ shareText() }}</pre>
+  </div>
+
+  <div class="actions">
+    <button type="button" class="btn btn-accent" [disabled]="busy()" (click)="openWhatsApp()">
+      WhatsApp
+    </button>
+    <button type="button" class="btn" [disabled]="busy()" (click)="shareNative()">
+      Compartir…
+    </button>
+    <button type="button" class="btn" [disabled]="busy()" (click)="downloadPng()">
+      Imagen (Instagram)
+    </button>
+    <button type="button" class="btn" [disabled]="busy()" (click)="downloadPdf()">PDF</button>
+    <button type="button" class="btn" [disabled]="busy()" (click)="downloadJsonSession()">
+      JSON
+    </button>
+  </div>
+
+  @if (status()) {
+    <p class="note">{{ status() }}</p>
+  }
+  <p class="muted tip">
+    Instagram no admite adjuntos desde el navegador: descargá la imagen y subíla a Stories o
+    feed. En WhatsApp podés pegar el texto y adjuntar el PDF o la PNG.
+  </p>
+</section>

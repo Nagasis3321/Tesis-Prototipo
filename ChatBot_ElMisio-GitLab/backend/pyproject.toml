@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "elmisio_back"
+version = "0.1.0"
+description = "API FastAPI para ElMisio"
+authors = [
+  { name="Leandro Ramos", email="leandrojoelramos7@gmail.com" }
+]
+dependencies = [
+  "fastapi",
+  "uvicorn",
+  "python-multipart",
+  "pyjwt",
+  "bcrypt",
+  "cryptography",
+  "langchain-groq",
+  "langchain-huggingface",
+  "langchain-community",
+  "sentence-transformers",
+  "faiss-cpu",
+  "PyPDF2",
+  "reportlab",
+  "python-dotenv",
+  "psycopg2"
+]
+
+[tool.setuptools]
+packages = ["App"]

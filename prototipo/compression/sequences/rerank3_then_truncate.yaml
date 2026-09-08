@@ -1,0 +1,13 @@
+# C-R3T — ablación de top_n respecto de C-RT.
+
+name: rerank3_then_truncate
+description: >
+  Re-ranking agresivo top_n=3 y truncado a 1200 caracteres.
+
+steps:
+  - method: rerank
+    params:
+      top_n: 3
+  - method: truncate_chars
+    params:
+      max_chars: 1200

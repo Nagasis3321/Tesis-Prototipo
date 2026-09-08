@@ -1,0 +1,13 @@
+method_id: elmisio_identity
+gate: elmisio
+query_source: elmisio
+token_counter: approx
+router: identity
+retriever: elmisio_hybrid
+reducer: identity
+prompt_builder: elmisio
+llm: groq_llama70b
+retrieve_k: 7
+observers:
+  - metrics
+  - elmisio_persist

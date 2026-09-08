@@ -1,0 +1,62 @@
+# Metadatos del recurso Anteproyecto
+# Actualizar cuando cambie el PDF (hash, versión, fecha).
+
+schema_version: "1.0"
+recurso: anteproyecto
+version_recurso: "1.0.0"
+estado: sincronizado
+fecha_extraccion: "2026-08-12"
+fecha_actualizacion: "2026-08-12"
+
+titulo: "Comparación de estrategias de reducción de tokens en ChatBots basados en modelos de lenguajes extensos con RAG"
+tipo_tfc: "Proyecto de Investigación"
+anio_documento: 2025
+
+autores:
+  - nombre: "Daniel Mauricio Velázquez"
+    alias: Mauricio
+  - nombre: "Isaac Lorenzo Terleski"
+    alias: Isaac
+
+director:
+  nombre: "Ing. Oscar Sebastian Marquez"
+  # Nota: main.tex lista "Jorge Roa"; el PDF es canónico → Marquez.
+  estado_nota: "divergencia_latex_resuelta_a_favor_pdf"
+
+universidad: "Universidad Gastón Dachary"
+carrera: "Ingeniería en Informática"
+caso_aplicacion: "ChatBot Ciudadano ElMisio (Silicon Misiones)"
+
+fuente:
+  pdf_path: "d:\\Tesis\\Anteproyecto__Terleski-Isaac__Velaquez-Mauricio.pdf"
+  pdf_nombre: "Anteproyecto__Terleski-Isaac__Velaquez-Mauricio.pdf"
+  pdf_sha256: "BF4118F9A55969FA74578116BAF6BD2D393CD5F9F980AFCE5A5A61F95BFB5FA8"
+  pdf_bytes: 329162
+  pdf_paginas: 24
+  pdf_mod_date_local: "2026-08-12T09:45:25"
+  pdf_creation_date_utc: "2026-08-12T12:45:20Z"
+  latex_auxiliar: "d:\\Tesis\\main.tex"
+  prioridad_fuente: pdf
+
+palabras_clave:
+  - ChatBot
+  - Modelos de Lenguaje (LLM)
+  - Recuperación Aumentada por Generación (RAG)
+  - Técnicas de recuperación de contexto
+  - Tokens
+  - Optimización de contexto
+  - Compresión de Tokens
+  - Reducción de costos en LLM
+
+tablas_detectadas:
+  - id: tabla-01
+    titulo: "Análisis volumétrico del DataSet operativo de ElMisio"
+  - id: tabla-02
+    titulo: "Cronograma de actividades"
+
+protocolo_resync:
+  - "Recalcular SHA-256 del PDF"
+  - "Si difiere de pdf_sha256: bump version_recurso, actualizar fechas/hash"
+  - "Append en changelog.md"
+  - "Parchear solo docs afectados"
+  - "No borrar historial ni recrear shared/anteproyecto desde cero"

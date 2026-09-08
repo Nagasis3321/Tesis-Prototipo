@@ -1,0 +1,8 @@
+flowchart TD
+  IN["6 chunks S4"]
+  R["rerank top_n=3"]
+  T["truncate 1200 chars"]
+  OUT["a Groq"]
+  IN --> R
+  R --> T
+  T --> OUT

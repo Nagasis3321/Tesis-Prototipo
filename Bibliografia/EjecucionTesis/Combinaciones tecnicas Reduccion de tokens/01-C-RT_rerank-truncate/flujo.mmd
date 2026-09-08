@@ -1,0 +1,8 @@
+flowchart TD
+  IN["6 chunks S4"]
+  R["rerank top_n=5"]
+  T["truncate 800 chars"]
+  OUT["texto corto a Groq"]
+  IN --> R
+  R --> T
+  T --> OUT

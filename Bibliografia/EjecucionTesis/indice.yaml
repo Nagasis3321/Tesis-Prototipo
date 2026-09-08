@@ -1,0 +1,29 @@
+# Índice — Bibliografia/EjecucionTesis
+schema_version: "1.0"
+actualizado: "2026-08-15"
+proposito: Base operativa C1→C2 (técnicas, libs, combinaciones, evaluación)
+glosario: Bibliografia/EjecucionTesis/00-glosario-pipeline.md
+anteproyecto_canonico: Bibliografia/Anteproyecto/
+
+carpetas:
+  - id: c1-marco
+    path: C1-marco/
+    rol: marco ampliado (núcleo 12 + catálogo 221 citas; similares = estudios comparativos de compresión)
+    piezas:
+      - catalogo.yaml
+      - catalogo.md
+      - nucleo-reduccion.md
+      - tesis-y-trabajos-similares.md
+      - huecos-bibliografia.md
+  - id: c2-frameworks
+    path: C2-frameworks/
+    rol: tabla inclusión/descarte de bibliotecas
+  - id: tecnicas
+    path: tecnicas-y-combinaciones/
+    rol: familias S5, YAML/prototipo, recetas cableadas
+  - id: combinaciones-s5
+    path: Combinaciones tecnicas Reduccion de tokens/
+    rol: 16 cadenas S5 con flujo, tablas y shared de implementación
+  - id: evaluacion
+    path: evaluacion/
+    rol: inventario de testeo de respuestas (no protocolo C5 cerrado)

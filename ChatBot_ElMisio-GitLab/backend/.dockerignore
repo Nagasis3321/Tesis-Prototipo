@@ -1,0 +1,34 @@
+# Entornos virtuales
+Dependencies/
+venv/
+
+# Cachés de Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Carpetas de sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Bases de datos locales
+*.sqlite3
+*.db
+
+# Git y node_modules
+.git/
+node_modules/
+
+# Archivos de distribución
+*.whl
+dist/
+
+# Tests y documentación
+tests/
+docs/

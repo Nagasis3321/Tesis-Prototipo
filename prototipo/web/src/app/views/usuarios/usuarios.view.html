@@ -1,0 +1,35 @@
+<app-page-frame
+  kicker="Admin · 02"
+  title="Usuarios finales"
+  lead="Testers registrados: estado, respuestas, tokens y selecciones. Filtrá, paginá y exportá."
+  [chips]="chips()"
+  [wide]="true"
+>
+  <div actions>
+    <button type="button" class="btn btn-accent" (click)="invite()">Invitar usuario</button>
+  </div>
+
+  <div class="stack">
+    <div class="kpis">
+      <div class="kpi"><span>Usuarios</span><b>{{ totals().nUsers }}</b></div>
+      <div class="kpi"><span>Con consentimiento</span><b>{{ totals().nRegistered }}</b></div>
+      <div class="kpi"><span>Completos</span><b>{{ totals().nComplete }}</b></div>
+      <div class="kpi"><span>Respuestas</span><b>{{ totals().nResponses }}</b></div>
+    </div>
+
+    <label class="field">
+      <span>Motivo de exclusión</span>
+      <input name="reason" [(ngModel)]="reason" />
+    </label>
+
+    <app-data-table
+      title="Usuarios"
+      exportName="usuarios"
+      [columns]="columns"
+      [rows]="users()"
+      [actions]="actions"
+      [trackBy]="trackUser"
+      emptyNote="Todavía no hay usuarios."
+    />
+  </div>
+</app-page-frame>

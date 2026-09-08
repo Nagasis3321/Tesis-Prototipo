@@ -1,0 +1,78 @@
+# Estado actual del proyecto TFC
+# Actualizar cuando cambie la fase, haya blockers o se complete un hito.
+# El detalle de pendientes vive en shared/seguimiento/pendiente.yaml
+
+schema_version: "1.1"
+actualizado: "2026-08-12"
+actualizado_por: "Agente seguimiento pendiente/realizado"
+
+proyecto:
+  titulo: "Comparación de estrategias de reducción de tokens en ChatBots basados en modelos de lenguajes extensos con RAG"
+  caso: "ElMisio"
+  fase_cronograma_n: 1
+  fase_nombre: "Revisión bibliográfica inicial"
+  fase_estado: "en_progreso"
+  macro_fase: investigacion
+  orden_operativo:
+    - investigacion
+    - metodos_y_bibliotecas
+    - implementacion_elmisio
+    - experimentacion
+    - cierre
+  foco_id: C1
+  siguiente_id: C2
+  estado_fase_nota: >
+    C1 en progreso (hay avance en Bibliografia/Anteproyecto/).
+    No saltar a implementación ElMisio sin avanzar métodos/bibliotecas (C2–C3/C5).
+
+seguimiento:
+  path: shared/seguimiento/
+  pendiente: shared/seguimiento/pendiente.yaml
+  realizado: shared/seguimiento/realizado.yaml
+  board: shared/seguimiento/board.md
+  proceso: shared/processes/seguimiento-pendiente-realizado.md
+
+recurso_anteproyecto:
+  path: shared/anteproyecto/
+  version: "1.0.0"
+  sincronizado_con_pdf: true
+  pdf_sha256: "BF4118F9A55969FA74578116BAF6BD2D393CD5F9F980AFCE5A5A61F95BFB5FA8"
+
+procesos:
+  seguimiento_pendiente_realizado:
+    path: shared/processes/seguimiento-pendiente-realizado.md
+    estado: activo
+    obligatorio_al_completar_hito: true
+  final_readme_cambios:
+    path: shared/processes/final-readme-cambios.md
+    estado: activo
+    obligatorio_al_cerrar: true
+
+blockers:
+  - id: roles-isaac-mauricio
+    descripcion: "El PDF no define división de roles/tareas entre autores."
+    severidad: baja
+    estado: pendiente_confirmacion
+    seguimiento_id: INFRA-4
+  - id: docker-compose-unificado
+    descripcion: "Hay Dockerfiles/compose separados (front y back); falta compose unificado front+back+db."
+    severidad: media
+    estado: pendiente
+    seguimiento_id: INFRA-1
+  - id: env-example-ausente
+    descripcion: "No hay .env.example versionado en back/front."
+    severidad: baja
+    estado: pendiente
+    seguimiento_id: INFRA-2
+
+proximos_pasos_sugeridos:
+  - "Cerrar C1 (investigación bibliográfica) y mover a realizado.yaml"
+  - "Iniciar C2 — relevamiento de frameworks y bibliotecas"
+  - "Luego C3/C5 (adaptabilidad + metodología) antes de implementación fuerte"
+  - "Después C4→C6→C7 adaptando ElMisio"
+  - "En paralelo (infra): .env.example, compose unificado, permiso GitHub"
+
+notas:
+  - "Director canónico según PDF: Ing. Oscar Sebastian Marquez (main.tex diverge)."
+  - "Preguntas 'qué falta' → shared/seguimiento/pendiente.yaml + board.md"
+  - "Informe código: shared/elmisio/estado-actual.md (Docker ROJO para sistema completo)."

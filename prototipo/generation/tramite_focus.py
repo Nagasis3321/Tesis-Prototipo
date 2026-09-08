@@ -1,0 +1,318 @@
+"""Foco de trámite: banda de extensión, campos, filtro de contexto y extractive."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import replace
+from typing import Iterable, Optional
+
+from prototipo.core.chitchat import normalize_talk
+from prototipo.core.context import (
+    ChatTurn,
+    ReducedContext,
+    RepresentationKind,
+    UserMessage,
+)
+from prototipo.evaluation.answer_logic import (
+    DOMAIN_KEYWORDS,
+    RIVAL_MARKERS,
+    infer_domain,
+)
+
+FIELDS = ("sede", "horario", "documentos", "costo", "canal")
+
+BANDS: dict[str, int] = {
+    "ultracorta": 50,
+    "corta": 80,
+    "mediana": 100,
+    "extendida": 140,
+    "completa": 180,
+}
+
+FIELD_HINTS: dict[str, tuple[str, ...]] = {
+    "sede": (
+        "sede",
+        "donde",
+        "dónde",
+        "direccion",
+        "dirección",
+        "posadas",
+        "obera",
+        "madariaga",
+        "centro",
+        "comisaria",
+        "hospital",
+        "av.",
+        "avenida",
+        "calle",
+    ),
+    "horario": (
+        "horario",
+        "lunes",
+        "viernes",
+        "sabado",
+        "sábado",
+        "atiende",
+        "abre",
+        "hs",
+        "hora",
+    ),
+    "documentos": (
+        "dni",
+        "documento",
+        "partida",
+        "constancia",
+        "fotocopia",
+        "derivacion",
+        "derivación",
+        "requisito",
+    ),
+    "costo": ("costo", "precio", "gratis", "pesos", "$", "arancel"),
+    "canal": (
+        "whatsapp",
+        "telefono",
+        "teléfono",
+        "http",
+        "www",
+        "online",
+        "turno",
+        "alegramed",
+        "web",
+        "mail",
+        "correo",
+    ),
+}
+
+DEFAULT_ORGANISM: dict[str, tuple[str, str]] = {
+    "salud": ("madariaga", "Hospital Madariaga"),
+    "dni": ("renaper", "RENAPER"),
+    "boleto": ("boleto estudiantil", "Boleto Estudiantil Misionero"),
+    "domicilio": ("comisaria", "comisaría de tu domicilio"),
+    "cuil": ("anses", "ANSES"),
+    "licencia": ("municipalidad", "Municipalidad"),
+}
+
+_WORD_RE = re.compile(r"\S+")
+
+
+def word_count(text: str) -> int:
+    return len(_WORD_RE.findall(text or ""))
+
+
+def clip_words(text: str, limit: int) -> str:
+    words = _WORD_RE.findall(text or "")
+    if len(words) <= limit:
+        return (text or "").strip()
+    clipped = " ".join(words[:limit]).rstrip(" ,;:")
+    if clipped and clipped[-1] not in ".!?":
+        clipped += "."
+    return clipped
+
+
+def history_blob(history: Optional[Iterable[ChatTurn | dict]]) -> str:
+    parts: list[str] = []
+    for row in history or []:
+        if isinstance(row, ChatTurn):
+            parts.append(row.content or "")
+        elif isinstance(row, dict):
+            parts.append(str(row.get("content") or ""))
+        else:
+            parts.append(str(row))
+    return " ".join(parts)
+
+
+def resolve_domain(question: str, history: Optional[Iterable] = None) -> Optional[str]:
+    domain = infer_domain(question)
+    if domain:
+        return domain
+    return infer_domain(history_blob(history))
+
+
+def required_fields(question: str) -> list[str]:
+    compact = normalize_talk(question)
+    asked: list[str] = []
+    if any(k in compact for k in ("horario", "hora", "atiende", "abre", "cuando")):
+        asked.append("horario")
+    if any(k in compact for k in ("documento", "que llevo", "qué llevo", "requisito", "papeles")):
+        asked.append("documentos")
+    if any(k in compact for k in ("donde", "dónde", "sede", "lugar", "direccion", "dirección")):
+        asked.append("sede")
+    if any(k in compact for k in ("costo", "precio", "cuanto sale", "cuánto sale", "gratis")):
+        asked.append("costo")
+    if any(k in compact for k in ("online", "whatsapp", "telefono", "teléfono", "web", "mail")):
+        asked.append("canal")
+    if any(k in compact for k in ("como", "cómo", "tramito", "pasos", "sacar turno", "renovar")):
+        for field in ("sede", "documentos", "canal"):
+            if field not in asked:
+                asked.append(field)
+    if not asked:
+        if any(k in compact for k in ("que es", "qué es", "que significa")):
+            asked = ["sede", "canal"]
+        else:
+            asked = list(FIELDS)
+    ordered = [field for field in FIELDS if field in asked]
+    return ordered or list(FIELDS)
+
+
+def select_band(question: str, context: str = "") -> str:
+    fields = required_fields(question)
+    compact = normalize_talk(question)
+    ctx_words = word_count(context)
+    if compact.startswith("sirve") or "hace falta" in compact or compact.startswith("si "):
+        return "ultracorta"
+    if fields == ["horario"] or fields == ["costo"]:
+        return "ultracorta"
+    if len(fields) == 1:
+        return "corta"
+    if set(fields) <= {"sede", "horario"}:
+        return "mediana"
+    if "documentos" in fields and "sede" in fields:
+        return "completa" if ctx_words > 80 else "extendida"
+    if any(k in compact for k in ("como", "cómo", "tramito")):
+        return "completa"
+    if ctx_words < 40:
+        return "corta"
+    return "mediana"
+
+
+def _has_hints(text: str, hints: tuple[str, ...]) -> bool:
+    compact = normalize_talk(text)
+    return any(normalize_talk(h) in compact for h in hints if h)
+
+
+def _unit_keep(text: str, domain: Optional[str]) -> bool:
+    if not (text or "").strip():
+        return False
+    if not domain:
+        return True
+    keys = DOMAIN_KEYWORDS.get(domain, ())
+    rivals = RIVAL_MARKERS.get(domain, ())
+    hit = _has_hints(text, keys) if keys else True
+    rival = _has_hints(text, rivals) if rivals else False
+    if hit:
+        return True
+    if rival:
+        return False
+    return False
+
+
+def _split_units(text: str) -> list[str]:
+    parts = re.split(r"\n\s*\n+", text or "")
+    units = [p.strip() for p in parts if p.strip()]
+    if len(units) <= 1:
+        units = [p.strip() for p in re.split(r"(?<=[.!?])\s+", text or "") if p.strip()]
+    return units or ([text.strip()] if (text or "").strip() else [])
+
+
+def focus_text(text: str, question: str, history: Optional[Iterable] = None) -> str:
+    domain = resolve_domain(question, history)
+    units = _split_units(text)
+    if not units:
+        return ""
+    kept = [u for u in units if _unit_keep(u, domain)]
+    if kept:
+        return "\n\n".join(kept)
+    if domain:
+        return ""
+    return text.strip()
+
+
+def focus_reduced_context(reduced: ReducedContext, query: UserMessage) -> ReducedContext:
+    history = list(query.history or [])
+    if reduced.kind == RepresentationKind.CHUNKS and reduced.chunks:
+        domain = resolve_domain(query.text, history)
+        kept = [chunk for chunk in reduced.chunks if _unit_keep(chunk.text, domain)]
+        if kept == list(reduced.chunks):
+            return reduced
+        warnings = list(reduced.warnings)
+        if "tramite_focus" not in warnings:
+            warnings.append("tramite_focus")
+        return replace(reduced, chunks=kept, warnings=warnings)
+    try:
+        original = reduced.as_text("tramite_focus")
+    except Exception:
+        original = reduced.text or ""
+    focused = focus_text(original, query.text, history)
+    if focused.strip() == (original or "").strip():
+        return reduced
+    warnings = list(reduced.warnings)
+    if "tramite_focus" not in warnings:
+        warnings.append("tramite_focus")
+    if reduced.kind == RepresentationKind.TEXT:
+        return replace(reduced, text=focused, warnings=warnings)
+    return replace(reduced, text=focused, warnings=warnings)
+
+
+def default_organism_line(question: str, context: str, history: Optional[Iterable] = None) -> Optional[str]:
+    domain = resolve_domain(question, history)
+    if not domain or domain not in DEFAULT_ORGANISM:
+        return None
+    marker, label = DEFAULT_ORGANISM[domain]
+    if normalize_talk(marker) not in normalize_talk(context):
+        return None
+    if domain == "salud":
+        return f"Si es otro hospital, decime cuál. Respondo con {label}."
+    return None
+
+
+def _pick_lines(context: str, question: str, fields: list[str], limit: int) -> list[str]:
+    units = _split_units(context)
+    scored: list[tuple[int, str]] = []
+    q_tokens = set(normalize_talk(question).split())
+    for unit in units:
+        compact = normalize_talk(unit)
+        score = sum(1 for tok in q_tokens if len(tok) > 3 and tok in compact)
+        for field in fields:
+            if _has_hints(unit, FIELD_HINTS[field]):
+                score += 3
+        if score:
+            scored.append((score, unit))
+    scored.sort(key=lambda item: -item[0])
+    picked: list[str] = []
+    for _score, unit in scored:
+        if unit not in picked:
+            picked.append(unit)
+        if len(picked) >= limit:
+            break
+    return picked
+
+
+def extractive_citizen_answer(
+    question: str,
+    context: str,
+    history: Optional[Iterable] = None,
+) -> str:
+    """Sintetiza 4–8 líneas con campos. No pega el documento crudo."""
+    ctx = focus_text((context or "").strip(), question, history)
+    fields = required_fields(question)
+    band = select_band(question, ctx)
+    budget = BANDS[band]
+    if not ctx:
+        missing = ", ".join(fields)
+        return f"No figura en la información disponible: {missing}."
+
+    lines: list[str] = []
+    domain = resolve_domain(question, history)
+    if domain == "salud" and "madariaga" in normalize_talk(ctx):
+        lines.append("Hospital Madariaga (Posadas).")
+    elif domain == "dni" and "renaper" in normalize_talk(ctx):
+        lines.append("RENAPER en Misiones.")
+    elif domain == "boleto" and "boleto" in normalize_talk(ctx):
+        lines.append("Boleto estudiantil provincial.")
+
+    facts = _pick_lines(ctx, question, fields, 8)
+    for field in fields:
+        hints = FIELD_HINTS[field]
+        hit = next((fact for fact in facts if _has_hints(fact, hints)), None)
+        if hit:
+            snippet = hit if len(hit) < 220 else hit[:217].rstrip() + "…"
+            lines.append(f"- {field.capitalize()}: {snippet}")
+        else:
+            lines.append(f"- {field.capitalize()}: no figura en la información disponible.")
+
+    offer = default_organism_line(question, ctx, history)
+    if offer and domain == "salud" and "otro hospital" not in normalize_talk(question):
+        lines.append("Si es otro hospital, decime cuál.")
+
+    text = "\n".join(lines).strip()
+    return clip_words(text, budget)

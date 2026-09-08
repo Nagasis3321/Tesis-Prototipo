@@ -1,0 +1,40 @@
+flowchart TD
+  subgraph s1 ["S1 Entrada - caja negra"]
+    IN["IncomingUserPayload"]
+    Q[QuerySource]
+    UM["UserMessage texto + historial"]
+    IN --> Q --> UM
+  end
+  subgraph s2 ["S2 Tokenizacion"]
+    TOK[TokenCounter]
+  end
+  subgraph s3 ["S3 Indexacion offline"]
+    CHK[Chunker]
+    EMB[Embedder]
+    IDX[IndexWriter]
+  end
+  subgraph s4 ["S4 Recuperacion"]
+    RTR[RetrievalRouter]
+    RET[Retriever]
+  end
+  subgraph s5 ["S5 Reduccion"]
+    RED[ContextReducer]
+  end
+  subgraph s6 ["S6 Generacion"]
+    PRM[PromptBuilder]
+    LLM[LlmClient]
+  end
+  subgraph s7 ["S7 Evaluacion"]
+    EV[Observer]
+  end
+
+  GATE[Gate producto]
+  GATE --> IN
+  UM --> TOK
+  CHK --> EMB --> IDX --> RET
+  TOK --> RET
+  RTR --> RET --> RED --> PRM --> LLM
+  UM --> PRM
+  RED --> PRM
+  LLM -.-> EV
+  RED -.-> EV

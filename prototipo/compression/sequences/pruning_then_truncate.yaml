@@ -1,0 +1,13 @@
+# C-PT — poda y tope de producto, sin cross-encoder.
+
+name: pruning_then_truncate
+description: >
+  Pruning keep_ratio=0.5 y truncado a 1200 caracteres (cap ElMisio).
+
+steps:
+  - method: pruning
+    params:
+      keep_ratio: 0.5
+  - method: truncate_chars
+    params:
+      max_chars: 1200

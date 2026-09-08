@@ -1,0 +1,149 @@
+<div class="dt" [class.compact]="density() === 'compact'">
+  <div class="toolbar">
+    <label class="search">
+      <span class="sr">Buscar</span>
+      <input
+        type="search"
+        [ngModel]="query()"
+        (ngModelChange)="setQuery($event)"
+        placeholder="Filtrar filas…"
+      />
+    </label>
+
+    <label class="field-inline">
+      <span>Filas</span>
+      <select [ngModel]="pageSize()" (ngModelChange)="setPageSize($event)">
+        @for (n of pageSizeOptions; track n) {
+          <option [ngValue]="n">{{ n === 0 ? "Todas" : n }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="field-inline">
+      <span>Vista</span>
+      <select [ngModel]="density()" (ngModelChange)="setDensity($event)">
+        <option value="comfortable">Cómoda</option>
+        <option value="compact">Compacta</option>
+      </select>
+    </label>
+
+    <button type="button" class="btn" (click)="columnsOpen.set(!columnsOpen())">
+      Columnas
+    </button>
+
+    <div class="export">
+      <button type="button" class="btn" (click)="exportCsv()">CSV</button>
+      <button type="button" class="btn" (click)="exportJson()">JSON</button>
+      <button type="button" class="btn" (click)="exportPdf()">PDF</button>
+      <button type="button" class="btn" (click)="printView()">Imprimir</button>
+    </div>
+  </div>
+
+  @if (columnsOpen()) {
+    <div class="col-panel" role="region" aria-label="Columnas">
+      <p class="hint">Mostrá, ocultá o reordená columnas. El export usa las visibles.</p>
+      <ul>
+        @for (c of orderedColumns(); track c.id) {
+          <li>
+            <label>
+              <input
+                type="checkbox"
+                [checked]="visible()[c.id] !== false"
+                (change)="toggleVisible(c.id)"
+              />
+              {{ c.label }}
+            </label>
+            <span class="moves">
+              <button type="button" class="btn tiny" (click)="moveColumn(c.id, -1)" aria-label="Subir">
+                ↑
+              </button>
+              <button type="button" class="btn tiny" (click)="moveColumn(c.id, 1)" aria-label="Bajar">
+                ↓
+              </button>
+            </span>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr>
+          @if (detail) {
+            <th class="expand"></th>
+          }
+          @for (c of visibleColumns(); track c.id) {
+            <th
+              [class.right]="c.align === 'right'"
+              [class.sortable]="c.sortable !== false"
+              (click)="toggleSort(c)"
+            >
+              {{ c.label }}
+              @if (sortId() === c.id) {
+                <span class="sort">{{ sortDir() === "asc" ? "▲" : "▼" }}</span>
+              }
+            </th>
+          }
+          @if (actions.length) {
+            <th></th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of pageRows(); track trackBy(row, $index); let i = $index) {
+          <tr [class.expanded]="isExpanded(row, i)">
+            @if (detail) {
+              <td class="expand">
+                <button type="button" class="btn tiny" (click)="toggleExpand(row, i)">
+                  {{ isExpanded(row, i) ? "−" : "+" }}
+                </button>
+              </td>
+            }
+            @for (c of visibleColumns(); track c.id) {
+              <td [class.right]="c.align === 'right'">{{ cell(c, row) }}</td>
+            }
+            @if (actions.length) {
+              <td class="acts">
+                @for (a of actions; track a.label) {
+                  <button type="button" class="btn" [class.danger]="a.danger" (click)="a.run(row)">
+                    {{ a.label }}
+                  </button>
+                }
+              </td>
+            }
+          </tr>
+          @if (detail && isExpanded(row, i)) {
+            <tr class="detail-row">
+              <td [attr.colspan]="visibleColumns().length + (actions.length ? 2 : 1)">
+                <pre class="detail">{{ detail(row) }}</pre>
+              </td>
+            </tr>
+          }
+        } @empty {
+          <tr>
+            <td [attr.colspan]="visibleColumns().length + (detail ? 1 : 0) + (actions.length ? 1 : 0)">
+              <p class="note">{{ emptyNote }}</p>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pager">
+    <span class="muted">{{ rangeLabel() }}</span>
+    <div class="pager-btns">
+      <button type="button" class="btn" [disabled]="page() <= 0" (click)="prevPage()">Anterior</button>
+      <button
+        type="button"
+        class="btn"
+        [disabled]="page() >= pageCount() - 1"
+        (click)="nextPage()"
+      >
+        Siguiente
+      </button>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,15 @@
+Estoy construyendo un ChatBot que responde basado en documentos de su base de
+conocimiento. Necesito que resumas el siguiente documento de manera que:
+- Conserves toda la información útil para el usuario final (horarios exactos, direcciones
+completas, pasos de trámites, requisitos documentales, etc.)
+- Elimines redundancias y lenguaje superfluo para reducir Tokens
+- Nunca hagas referencia al documento original (ej: "como se menciona antes" o "en el
+documento")
+- Mantengas todos los enlaces completos (no como hipervínculos)
+- Organices la información de forma lógica para consulta rápida
+- Uses un formato consistente (ej: listas con viñetas para datos similares)
+El resumen final debe ser autónomo - debe contener toda la información necesaria sin
+depender del documento fuente, ya que este será eliminado.
+
+Documento: 
+{document}

@@ -1,0 +1,219 @@
+"""Agregados del corte: Likert, win-rate, IC, latencia, fallback S4."""
+
+from __future__ import annotations
+
+import math
+import statistics
+from typing import Any, Optional
+
+
+def valid_traces(state: dict[str, Any]) -> list[dict[str, Any]]:
+    excluded = {
+        p["id"]
+        for p in state.get("participants", [])
+        if p.get("status") in {"excluded"}
+    }
+    return [row for row in state.get("traces", []) if row.get("participant_id") not in excluded]
+
+
+def _nums(rows: list[dict[str, Any]], key: str) -> list[float]:
+    out: list[float] = []
+    for row in rows:
+        value = row.get(key)
+        if isinstance(value, (int, float)):
+            out.append(float(value))
+    return out
+
+
+def _mean(xs: list[float]) -> Optional[float]:
+    return round(sum(xs) / len(xs), 4) if xs else None
+
+
+def _median(xs: list[float]) -> Optional[float]:
+    return round(float(statistics.median(xs)), 4) if xs else None
+
+
+def _ci(xs: list[float]) -> tuple[Optional[float], Optional[float]]:
+    if len(xs) < 2:
+        return None, None
+    mean = sum(xs) / len(xs)
+    sd = statistics.stdev(xs)
+    se = sd / math.sqrt(len(xs))
+    return round(mean - 1.96 * se, 4), round(mean + 1.96 * se, 4)
+
+
+def method_stats(state: dict[str, Any]) -> list[dict[str, Any]]:
+    traces = valid_traces(state)
+    by_method: dict[str, list[dict[str, Any]]] = {}
+    for row in traces:
+        by_method.setdefault(row.get("method_id") or "identity", []).append(row)
+    compare_wins = [
+        row
+        for row in traces
+        if row.get("compare_winner_id")
+    ]
+    stats: list[dict[str, Any]] = []
+    for method_id, rows in sorted(by_method.items()):
+        likert_rows = [r for r in rows if r.get("likert")]
+        overall = [
+            float(r["likert"]["overall"])
+            for r in likert_rows
+            if isinstance(r.get("likert"), dict) and r["likert"].get("overall") is not None
+        ]
+        utilidad = [
+            float(r["likert"]["utilidad"])
+            for r in likert_rows
+            if isinstance(r.get("likert"), dict) and r["likert"].get("utilidad") is not None
+        ]
+        completitud = [
+            float(r["likert"]["completitud"])
+            for r in likert_rows
+            if isinstance(r.get("likert"), dict) and r["likert"].get("completitud") is not None
+        ]
+        compare = [r for r in rows if r.get("compare_choice") or r.get("eval_kind") == "compare"]
+        selections = sum(1 for w in compare_wins if w.get("compare_winner_id") == method_id)
+        tokens_in = _nums(rows, "tokens_in")
+        tokens_out = _nums(rows, "tokens_out")
+        tokens_received = _nums(rows, "tokens_received")
+        tokens_reduced = _nums(rows, "tokens_reduced_to")
+        tokens_cut = _nums(rows, "tokens_cut")
+        reduce_ms = _nums(rows, "reduce_ms")
+        retrieve_ms = _nums(rows, "retrieve_ms")
+        llm_ms = _nums(rows, "llm_ms")
+        answer_t0 = _nums(rows, "answer_from_t0_ms")
+        speed = _nums(rows, "processing_speed_tok_s")
+        cost_claude = _nums(rows, "cost_claude_usd")
+        cost_groq = _nums(rows, "cost_groq_usd")
+        fallback_n = sum(1 for r in rows if r.get("s4_fallback"))
+        low, high = _ci(overall)
+        stats.append(
+            {
+                "method_id": method_id,
+                "n_responses": len(rows),
+                "n_likert": len(likert_rows),
+                "n_compare": len(compare),
+                "n_selections": selections,
+                "likert_mean": _mean(overall),
+                "likert_median": _median(overall),
+                "likert_ci_low": low,
+                "likert_ci_high": high,
+                "likert_utilidad_mean": _mean(utilidad),
+                "likert_completitud_mean": _mean(completitud),
+                "win_rate": round(selections / len(compare_wins), 4) if compare_wins else None,
+                "latency_mean": round(sum(_nums(rows, "latency_ms")) / len(rows)) if rows else 0,
+                "retrieve_ms_mean": _mean(retrieve_ms),
+                "reduce_ms_mean": _mean(reduce_ms),
+                "llm_ms_mean": _mean(llm_ms),
+                "answer_from_t0_ms_mean": _mean(answer_t0),
+                "processing_speed_tok_s_mean": _mean(speed),
+                "tokens_in_total": int(sum(tokens_in)),
+                "tokens_out_total": int(sum(tokens_out)),
+                "tokens_in_mean": round(sum(tokens_in) / len(tokens_in)) if tokens_in else None,
+                "tokens_out_mean": round(sum(tokens_out) / len(tokens_out)) if tokens_out else None,
+                "tokens_received_mean": _mean(tokens_received),
+                "tokens_reduced_to_mean": _mean(tokens_reduced),
+                "tokens_cut_mean": _mean(tokens_cut),
+                "cost_claude_usd_mean": _mean(cost_claude),
+                "cost_groq_usd_mean": _mean(cost_groq),
+                "fallback_rate": round(fallback_n / len(rows), 4) if rows else None,
+            }
+        )
+    return stats
+
+
+def user_stats(state: dict[str, Any]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for participant in state.get("participants", []):
+        rows = [t for t in state.get("traces", []) if t.get("participant_id") == participant["id"]]
+        tokens_in = _nums(rows, "tokens_in")
+        tokens_out = _nums(rows, "tokens_out")
+        last = rows[-1] if rows else None
+        profile = participant.get("profile") or {}
+        out.append(
+            {
+                "id": participant["id"],
+                "code": participant["code"],
+                "status": participant.get("status"),
+                "first_name": participant.get("first_name") or "",
+                "last_name": participant.get("last_name") or "",
+                "email": participant.get("email") or "",
+                "dni": participant.get("dni") or "",
+                "role": profile.get("role") or "—",
+                "n_responses": len(rows),
+                "n_selections": sum(1 for r in rows if r.get("compare_choice")),
+                "tokens_in_total": int(sum(tokens_in)),
+                "tokens_out_total": int(sum(tokens_out)),
+                "reduce_ms_mean": _mean(_nums(rows, "reduce_ms")),
+                "tokens_cut_mean": _mean(_nums(rows, "tokens_cut")),
+                "tokens_received_mean": _mean(_nums(rows, "tokens_received")),
+                "cost_claude_usd_total": round(sum(_nums(rows, "cost_claude_usd")), 6)
+                if _nums(rows, "cost_claude_usd")
+                else None,
+                "last_at": (last or {}).get("at") or participant.get("consent_at"),
+                "exclude_reason": participant.get("exclude_reason"),
+            }
+        )
+    return out
+
+
+def totals(state: dict[str, Any]) -> dict[str, Any]:
+    traces = valid_traces(state)
+    people = state.get("participants", [])
+    protocol = state.get("protocol") or {}
+    n_complete = sum(1 for p in people if p.get("status") == "complete")
+    n_target = int(protocol.get("n_target") or 0)
+    n_likert = sum(1 for t in traces if t.get("likert"))
+    n_compare = sum(1 for t in traces if t.get("compare_choice"))
+    return {
+        "n_users": len(people),
+        "n_registered": sum(1 for p in people if p.get("consent_at")),
+        "n_complete": n_complete,
+        "n_invited": sum(1 for p in people if p.get("status") == "invited"),
+        "n_in_progress": sum(1 for p in people if p.get("status") == "in_progress"),
+        "n_incomplete": sum(1 for p in people if p.get("status") == "incomplete"),
+        "n_excluded": sum(1 for p in people if p.get("status") == "excluded"),
+        "n_responses": len(traces),
+        "n_selections": sum(1 for t in traces if t.get("compare_choice")),
+        "n_likert": n_likert,
+        "n_compare": n_compare,
+        "tokens_in_total": int(sum(_nums(traces, "tokens_in"))),
+        "tokens_out_total": int(sum(_nums(traces, "tokens_out"))),
+        "n_target": n_target,
+        "coverage_pct": round(100 * n_complete / n_target, 1) if n_target else None,
+    }
+
+
+def alerts(state: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    t = totals(state)
+    protocol = state.get("protocol") or {}
+    if t["n_complete"] < int(protocol.get("n_target") or 0):
+        out.append(
+            f"Muestra incompleta: {t['n_complete']} / {protocol.get('n_target')} sesiones cerradas."
+        )
+    assigned = [
+        p
+        for p in state.get("participants", [])
+        if p.get("status") not in {"excluded"} and p.get("assigned")
+    ]
+    n_gold_people = sum(
+        1
+        for p in assigned
+        if int((p.get("assigned") or {}).get("current_query_index") or 0)
+        >= len((p.get("assigned") or {}).get("gold_query_ids") or [])
+        and (p.get("assigned") or {}).get("gold_query_ids")
+    )
+    if n_gold_people < t["n_complete"] and t["n_complete"]:
+        out.append("Hay sesiones cerradas sin completar el bloque gold.")
+    for method in method_stats(state):
+        if method["n_responses"] < 3:
+            out.append(f"{method['method_id']}: solo {method['n_responses']} respuesta(s).")
+    fps = {row.get("kb_fingerprint") for row in valid_traces(state) if row.get("kb_fingerprint")}
+    if len(fps) > 1:
+        out.append("Hay más de un fingerprint de KB en las trazas.")
+    live = protocol.get("kb_fingerprint")
+    if live and fps and live not in fps:
+        out.append("El fingerprint vivo de la KB no coincide con el de las trazas.")
+    if t["n_complete"] >= int(protocol.get("n_target") or 0) and t["n_complete"]:
+        out.append("Se alcanzó n objetivo: se puede cortar el reclutamiento.")
+    return out

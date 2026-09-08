@@ -1,0 +1,176 @@
+<section class="landing">
+  <app-participant-progress current="consentimiento" />
+  <div class="inner">
+    <header class="cover">
+      <div class="logos">
+        <img
+          class="logo uni"
+          src="assets/ugd-logo.jpg"
+          width="128"
+          height="128"
+          alt="Universidad Gastón Dachary"
+        />
+        <img
+          class="logo brand"
+          src="assets/elmisio-logo.png"
+          width="128"
+          height="128"
+          alt="ElMisio"
+        />
+      </div>
+      <p class="uni">Universidad Gastón Dachary</p>
+      <p class="career">Ingeniería en Informática</p>
+      <p class="kind">Trabajo Final de Carrera · Proyecto de investigación</p>
+      <h1>
+        Comparación de estrategias de reducción de tokens en ChatBots basados en
+        modelos de lenguajes extensos con RAG
+      </h1>
+      <dl class="meta">
+        <div>
+          <dt>Autores</dt>
+          <dd>Daniel Mauricio Velázquez</dd>
+          <dd>Isaac Lorenzo Terleski</dd>
+        </div>
+        <div>
+          <dt>Director</dt>
+          <dd>Ing. Oscar Sebastian Marquez</dd>
+        </div>
+        <div>
+          <dt>Año</dt>
+          <dd>2026</dd>
+        </div>
+      </dl>
+      <p class="thanks">
+        Gracias por reservar unos minutos para esta sesión. Tu tiempo nos permite
+        comparar, con el ChatBot ciudadano ElMisio, distintas formas de reducir el
+        contexto que se le manda al modelo.
+      </p>
+    </header>
+
+    <div class="card">
+      <h2>Qué vas a hacer</h2>
+      <p>
+        Vas a consultar un asistente de trámites y, en cada pregunta, leer tres
+        respuestas. Elegís cuál te sirve más y marcás dos valoraciones cortas.
+        No hace falta saber cómo se armó cada respuesta.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Consentimiento de uso</h2>
+      <ul>
+        <li>
+          Te pedimos <strong>nombre, apellido, correo y DNI</strong> para identificarte
+          y no crear un registro duplicado si ya participaste.
+        </li>
+        <li>
+          También se registran las consultas, la opción elegida y tus valoraciones.
+          Sirven al trabajo de tesis.
+        </li>
+        <li>
+          Podés abandonar cuando quieras. Si no cerrás la sesión, el caso queda
+          incompleto y se excluye del análisis.
+        </li>
+        <li>Tenés que ser mayor de 18 años y leer español.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>Reglas de la sesión</h2>
+      <ul>
+        <li>Primero te identificás (nombre, apellido, correo y DNI). En el paso siguiente confirmás nombre y DNI y completás la muestra. Después el chat.</li>
+        <li>Te vamos a indicar tres consultas, de a una. Enviá esa y no otra hasta terminar las tres.</li>
+        <li>Cuando aparezcan las respuestas, leé las tres, elegí una y marcá qué tan útil y completa te resultó.</li>
+        <li>Al final hay un resumen y un cierre breve. Sin eso la sesión no cuenta como completa.</li>
+      </ul>
+    </div>
+
+    @if (identifiedPerson(); as cur) {
+      <p class="ok">
+        Ya estás identificado como
+        <strong>{{ cur.firstName }} {{ cur.lastName }}</strong>
+        ({{ cur.email }}).
+      </p>
+      <button type="button" class="cta" (click)="continueIdentified()">Continuar</button>
+    } @else {
+      <label class="check">
+        <input type="checkbox" [(ngModel)]="accepted" name="accepted" />
+        <span>Leí el texto, soy mayor de 18 años y acepto participar.</span>
+      </label>
+
+      <div class="id-card" [class.disabled]="!accepted">
+        <div class="tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            [class.on]="mode === 'register'"
+            [disabled]="!accepted"
+            (click)="useRegister()"
+          >
+            Primera vez
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [class.on]="mode === 'login'"
+            [disabled]="!accepted"
+            (click)="useLogin()"
+          >
+            Ya participé
+          </button>
+        </div>
+        <p class="id-lead">
+          @if (mode === "register") {
+            Completá los cuatro datos. Si el correo o el DNI ya están, reusamos ese
+            registro y no creamos otro.
+          } @else {
+            Ingresá el mismo correo y DNI de la vez anterior. Si no aparecen, pasás al
+            registro con esos campos ya cargados.
+          }
+        </p>
+        <div class="id-grid">
+          @if (mode === "register") {
+            <label class="field">
+              <span>Nombre</span>
+              <input name="firstName" [(ngModel)]="form.firstName" autocomplete="given-name" />
+            </label>
+            <label class="field">
+              <span>Apellido</span>
+              <input name="lastName" [(ngModel)]="form.lastName" autocomplete="family-name" />
+            </label>
+          }
+          <label class="field">
+            <span>Correo</span>
+            <input
+              name="email"
+              type="email"
+              [(ngModel)]="form.email"
+              autocomplete="email"
+            />
+          </label>
+          <label class="field">
+            <span>DNI</span>
+            <input name="dni" [(ngModel)]="form.dni" inputmode="numeric" autocomplete="off" />
+          </label>
+        </div>
+        @if (error) {
+          <p class="err">{{ error }}</p>
+        }
+        <button
+          type="button"
+          class="cta"
+          [disabled]="!accepted || busy"
+          (click)="submit()"
+        >
+          @if (busy) {
+            Comprobando…
+          } @else if (mode === "login") {
+            Continuar con mi registro
+          } @else {
+            Registrarme y continuar
+          }
+        </button>
+      </div>
+    }
+  </div>
+</section>

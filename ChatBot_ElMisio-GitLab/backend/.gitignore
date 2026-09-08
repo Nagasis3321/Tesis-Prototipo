@@ -1,0 +1,17 @@
+.env.dev
+.env.stage
+.env.prod
+Last
+Dependencies
+__pycache__
+acerca-argentina-gob-ar.pdf
+faiss_index
+index.pkl
+index.faiss
+App/keys/
+App/keys/private.pem
+App/keys/public.pem
+dist
+elmisio_back.egg-info
+.gitlab-ci.yml
+Dockerfile

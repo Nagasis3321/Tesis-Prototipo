@@ -1,0 +1,212 @@
+{
+  "generated_at": "2026-09-08T03:14:14.229177+00:00",
+  "retrieval_mode": "kb",
+  "n_questions": 30,
+  "n_policies": 17,
+  "identity_tokens_in_mean": 2123.9,
+  "ranking": [
+    {
+      "id": "llmlingua2_then_truncate",
+      "validity": 0.767,
+      "reduction": 0.858,
+      "fact_recall": 0.885,
+      "digit_recall": 0.632,
+      "tokens_out": 300.0,
+      "score": 0.808
+    },
+    {
+      "id": "llmlingua2",
+      "validity": 0.787,
+      "reduction": 0.81,
+      "fact_recall": 0.897,
+      "digit_recall": 1.0,
+      "tokens_out": 400.0,
+      "score": 0.798
+    },
+    {
+      "id": "rerank_then_llmlingua2",
+      "validity": 0.787,
+      "reduction": 0.81,
+      "fact_recall": 0.897,
+      "digit_recall": 1.0,
+      "tokens_out": 400.0,
+      "score": 0.798
+    },
+    {
+      "id": "rerank_llmlingua2_truncate",
+      "validity": 0.742,
+      "reduction": 0.858,
+      "fact_recall": 0.874,
+      "digit_recall": 0.407,
+      "tokens_out": 300.0,
+      "score": 0.794
+    },
+    {
+      "id": "rerank_then_summarization",
+      "validity": 0.703,
+      "reduction": 0.871,
+      "fact_recall": 0.851,
+      "digit_recall": 0.405,
+      "tokens_out": 271.6,
+      "score": 0.779
+    },
+    {
+      "id": "pruning_then_truncate",
+      "validity": 0.711,
+      "reduction": 0.858,
+      "fact_recall": 0.845,
+      "digit_recall": 0.247,
+      "tokens_out": 300.0,
+      "score": 0.777
+    },
+    {
+      "id": "recomp",
+      "validity": 0.699,
+      "reduction": 0.871,
+      "fact_recall": 0.828,
+      "digit_recall": 0.397,
+      "tokens_out": 272.3,
+      "score": 0.776
+    },
+    {
+      "id": "rerank_exit_truncate",
+      "validity": 0.69,
+      "reduction": 0.858,
+      "fact_recall": 0.833,
+      "digit_recall": 0.273,
+      "tokens_out": 300.0,
+      "score": 0.765
+    },
+    {
+      "id": "rerank_pruning_truncate",
+      "validity": 0.684,
+      "reduction": 0.858,
+      "fact_recall": 0.816,
+      "digit_recall": 0.287,
+      "tokens_out": 300.0,
+      "score": 0.762
+    },
+    {
+      "id": "truncate_chars",
+      "validity": 0.676,
+      "reduction": 0.858,
+      "fact_recall": 0.805,
+      "digit_recall": 0.216,
+      "tokens_out": 300.0,
+      "score": 0.758
+    },
+    {
+      "id": "rerank_then_truncate",
+      "validity": 0.574,
+      "reduction": 0.905,
+      "fact_recall": 0.707,
+      "digit_recall": 0.163,
+      "tokens_out": 200.0,
+      "score": 0.723
+    },
+    {
+      "id": "rerank_then_pruning",
+      "validity": 0.769,
+      "reduction": 0.643,
+      "fact_recall": 0.897,
+      "digit_recall": 0.804,
+      "tokens_out": 757.1,
+      "score": 0.712
+    },
+    {
+      "id": "rerank_then_exit",
+      "validity": 0.757,
+      "reduction": 0.635,
+      "fact_recall": 0.885,
+      "digit_recall": 0.588,
+      "tokens_out": 774.8,
+      "score": 0.702
+    },
+    {
+      "id": "pruning",
+      "validity": 0.815,
+      "reduction": 0.519,
+      "fact_recall": 0.954,
+      "digit_recall": 1.0,
+      "tokens_out": 1021.2,
+      "score": 0.682
+    },
+    {
+      "id": "cpc",
+      "validity": 0.804,
+      "reduction": 0.514,
+      "fact_recall": 0.931,
+      "digit_recall": 0.482,
+      "tokens_out": 1032.0,
+      "score": 0.674
+    },
+    {
+      "id": "exit",
+      "validity": 0.767,
+      "reduction": 0.51,
+      "fact_recall": 0.885,
+      "digit_recall": 0.772,
+      "tokens_out": 1040.7,
+      "score": 0.651
+    },
+    {
+      "id": "identity",
+      "validity": 0.838,
+      "reduction": 0.0,
+      "fact_recall": 1.0,
+      "digit_recall": 1.0,
+      "tokens_out": 2123.9,
+      "score": 0.461
+    }
+  ],
+  "q01_previews": {
+    "identity": {
+      "tokens_out": 1824,
+      "validity": 0.875,
+      "fact_recall": 1.0,
+      "preview": "1. Centros de Documentación RENAPER en Misiones \n• RENAPER ANSES Posadas \no Dirección: 3 De Febrero 1940 entre La Rioja Y Córdoba, Posadas, Misiones. \no Horario: Lunes a Viernes, 8 a 14 h. \no Trámites: DNI, Pasaporte, DNI Exprés, Pasaporte Exprés. \no Pago: Tarjeta de débito/crédi"
+    },
+    "truncate_chars": {
+      "tokens_out": 300,
+      "validity": 0.875,
+      "fact_recall": 1.0,
+      "preview": "1. Centros de Documentación RENAPER en Misiones \n• RENAPER ANSES Posadas \no Dirección: 3 De Febrero 1940 entre La Rioja Y Córdoba, Posadas, Misiones. \no Horario: Lunes a Viernes, 8 a 14 h. \no Trámites: DNI, Pasaporte, DNI Exprés, Pasaporte Exprés. \no Pago: Tarjeta de débito/crédi"
+    },
+    "pruning": {
+      "tokens_out": 874,
+      "validity": 0.875,
+      "fact_recall": 1.0,
+      "preview": "1. Centros de Documentación RENAPER en Misiones • RENAPER ANSES Posadas o Dirección: 3 De Febrero 1940 entre La Rioja Y Córdoba, Posadas, Misiones. o Horario: Lunes a Viernes, 8 a 14 h. o Trámites: DNI, Pasaporte, DNI Exprés, Pasaporte Exprés. o Pago: Tarjeta de débito/crédito. •"
+    },
+    "llmlingua2": {
+      "tokens_out": 400,
+      "validity": 0.875,
+      "fact_recall": 1.0,
+      "preview": "1 Centros Documentación RENAPER en Misiones RENAPER ANSES Posadas Dirección 3 Febrero 1940 Rioja Córdoba Posadas Misiones Horario Lunes Viernes 8 14 h Trámites DNI Pasaporte DNI Exprés Pasaporte Exprés Pago Tarjeta débito crédito RENAPER ANSES Oberá Dirección Av Américas 1387 Av "
+    },
+    "rerank_then_llmlingua2": {
+      "tokens_out": 400,
+      "validity": 0.875,
+      "fact_recall": 1.0,
+      "preview": "1 Centros Documentación RENAPER en Misiones RENAPER ANSES Posadas Dirección 3 Febrero 1940 Rioja Córdoba Posadas Misiones Horario Lunes Viernes 8 14 h Trámites DNI Pasaporte DNI Exprés Pasaporte Exprés Pago Tarjeta débito crédito RENAPER ANSES Oberá Dirección Av Américas 1387 Av "
+    },
+    "rerank_then_summarization": {
+      "tokens_out": 272,
+      "validity": 0.875,
+      "fact_recall": 1.0,
+      "preview": "1. Centros de Documentación RENAPER en Misiones • RENAPER ANSES Posadas 3 De Febrero 1940 entre La Rioja Y Córdoba, Posadas, Misiones. Lunes a Viernes, 8 a 14 h. DNI, Pasaporte, DNI Exprés, Pasaporte Exprés. • RENAPER ANSES Oberá De Las Américas 1387 entre Av. Lunes a Viernes, 8 "
+    },
+    "pruning_then_truncate": {
+      "tokens_out": 300,
+      "validity": 0.875,
+      "fact_recall": 1.0,
+      "preview": "1. Centros de Documentación RENAPER en Misiones • RENAPER ANSES Posadas o Dirección: 3 De Febrero 1940 entre La Rioja Y Córdoba, Posadas, Misiones. o Horario: Lunes a Viernes, 8 a 14 h. o Trámites: DNI, Pasaporte, DNI Exprés, Pasaporte Exprés. o Pago: Tarjeta de débito/crédito. •"
+    },
+    "llmlingua2_then_truncate": {
+      "tokens_out": 300,
+      "validity": 0.875,
+      "fact_recall": 1.0,
+      "preview": "1 Centros Documentación RENAPER en Misiones RENAPER ANSES Posadas Dirección 3 Febrero 1940 Rioja Córdoba Posadas Misiones Horario Lunes Viernes 8 14 h Trámites DNI Pasaporte DNI Exprés Pasaporte Exprés Pago Tarjeta débito crédito RENAPER ANSES Oberá Dirección Av Américas 1387 Av "
+    }
+  }
+}

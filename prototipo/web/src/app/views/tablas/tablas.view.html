@@ -1,0 +1,27 @@
+<app-page-frame
+  kicker="Admin · 07"
+  title="Tablas comparativas"
+  lead="Misma grilla para el capítulo de resultados. Filtrá, paginá, reordená columnas y exportá la vista."
+  [chips]="chips()"
+  [wide]="true"
+>
+  <div actions></div>
+
+  <div class="stack">
+    <p class="note">
+      n respuestas = {{ totals().nResponses }} · n selecciones = {{ totals().nSelections }} ·
+      tokens in = {{ totals().tokensInTotal }} · tokens out = {{ totals().tokensOutTotal }}.
+    </p>
+
+    <app-data-table
+      title="Técnicas comparativas"
+      exportName="tabla-tecnicas"
+      [columns]="columns"
+      [rows]="methods()"
+      [trackBy]="trackMethod"
+      emptyNote="Todavía no hay técnicas con trazas."
+    />
+
+    <pre class="code">{{ latex() }}</pre>
+  </div>
+</app-page-frame>

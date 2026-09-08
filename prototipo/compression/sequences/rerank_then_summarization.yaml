@@ -1,0 +1,13 @@
+# C-RS — rerank y resumen extractivo (RECOMP). Evitar abstractivo.
+
+name: rerank_then_summarization
+description: >
+  Re-ranking (top_n=5) y summarization extractivo a 256 tokens.
+
+steps:
+  - method: rerank
+    params:
+      top_n: 5
+  - method: summarization
+    params:
+      max_tokens: 256

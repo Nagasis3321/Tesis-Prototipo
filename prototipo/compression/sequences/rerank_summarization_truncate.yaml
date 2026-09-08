@@ -1,0 +1,16 @@
+# C-RST — simétrico a C-RLT con resumen. El cap casi no dispara.
+
+name: rerank_summarization_truncate
+description: >
+  Rerank top_n=5, summarization 256 tokens y truncate 1200 caracteres.
+
+steps:
+  - method: rerank
+    params:
+      top_n: 5
+  - method: summarization
+    params:
+      max_tokens: 256
+  - method: truncate_chars
+    params:
+      max_chars: 1200

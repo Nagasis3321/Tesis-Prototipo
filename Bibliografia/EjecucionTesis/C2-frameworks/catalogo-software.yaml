@@ -1,0 +1,874 @@
+# Catálogo de software / repos / bibliotecas / frameworks / benchmarks
+# relevantes al prototipo RAG modular (ElMisio: FAISS+BM25, Groq API, Python).
+# Verificado 2026-08-15: HEAD HTTP 200 en url_canonica y pip (cuando aplica).
+# No sustituye process_chain ni reescribe S1/S6; S4 ElMisio queda híbrido.
+#
+# Campos: id, familia, tipo (repo|biblioteca|framework|benchmark|sdk),
+#         nombre, org, url_canonica, licencia, pip, encaje_elmisio (S3–S7).
+
+schema_version: "1.0"
+verificado: "2026-08-15"
+n_items: 65
+
+items:
+
+  # ── 1. Orquestación RAG ─────────────────────────────────────────────
+
+  - id: langchain
+    familia: orquestacion
+    tipo: framework
+    nombre: LangChain
+    org: langchain-ai
+    url_canonica: https://github.com/langchain-ai/langchain
+    urls:
+      docs: https://docs.langchain.com/
+      pypi: https://pypi.org/project/langchain/
+    licencia: MIT
+    pip: langchain
+    encaje_elmisio: "Relevar no orquestar: piezas (compressors) se adaptan a S5 sin reescribir process_chain."
+
+  - id: langgraph
+    familia: orquestacion
+    tipo: framework
+    nombre: LangGraph
+    org: langchain-ai
+    url_canonica: https://github.com/langchain-ai/langgraph
+    urls:
+      docs: https://docs.langchain.com/oss/python/langgraph/overview
+      pypi: https://pypi.org/project/langgraph/
+    licencia: MIT
+    pip: langgraph
+    encaje_elmisio: "Grafo de estados para comparar ramas S5 en paralelo; no reemplaza el router S4 de ElMisio."
+
+  - id: llama-index
+    familia: orquestacion
+    tipo: framework
+    nombre: LlamaIndex
+    org: run-llama
+    url_canonica: https://github.com/run-llama/llama_index
+    urls:
+      docs: https://developers.llamaindex.ai/python/framework/
+      pypi: https://pypi.org/project/llama-index/
+    licencia: MIT
+    pip: llama-index
+    encaje_elmisio: "Relevar (PDF C2): postprocessors S5; no se instala como orquestador ni se reindexa S3."
+
+  - id: haystack
+    familia: orquestacion
+    tipo: framework
+    nombre: Haystack
+    org: deepset-ai
+    url_canonica: https://github.com/deepset-ai/haystack
+    urls:
+      docs: https://docs.haystack.deepset.ai/
+      pypi: https://pypi.org/project/haystack-ai/
+    licencia: Apache-2.0
+    pip: haystack-ai
+    encaje_elmisio: "Pipelines con rankers/compressors enchufables en S4/S5; ElMisio ya cubre retrieve híbrido."
+
+  - id: dspy
+    familia: orquestacion
+    tipo: framework
+    nombre: DSPy
+    org: stanfordnlp
+    url_canonica: https://github.com/stanfordnlp/dspy
+    urls:
+      docs: https://dspy.ai/
+      pypi: https://pypi.org/project/dspy/
+    licencia: MIT
+    pip: dspy
+    encaje_elmisio: "Optimiza prompts/métricas S6–S7; no toca FAISS/BM25 de ElMisio ni exige pesos de Groq."
+
+  - id: semantic-kernel
+    familia: orquestacion
+    tipo: framework
+    nombre: Semantic Kernel
+    org: microsoft
+    url_canonica: https://github.com/microsoft/semantic-kernel
+    urls:
+      docs: https://learn.microsoft.com/semantic-kernel/
+      pypi: https://pypi.org/project/semantic-kernel/
+    licencia: MIT
+    pip: semantic-kernel
+    encaje_elmisio: "Orquestación de plugins LLM (S6); redundante si el prototipo ya tiene puertos Adapter."
+
+  - id: autorag
+    familia: orquestacion
+    tipo: framework
+    nombre: AutoRAG
+    org: Marker-Inc-Korea
+    url_canonica: https://github.com/Marker-Inc-Korea/AutoRAG
+    urls:
+      docs: https://marker-inc-korea.github.io/AutoRAG/
+      pypi: https://pypi.org/project/AutoRAG/
+    licencia: MIT
+    nota_licencia: "Repo actual MIT; paquete Python legado en legacy/ es Apache-2.0."
+    pip: AutoRAG
+    encaje_elmisio: "AutoML de pipelines RAG; se releva, no se usa para elegir la técnica S5 del TFC."
+
+  - id: txtai
+    familia: orquestacion
+    tipo: framework
+    nombre: txtai
+    org: neuml
+    url_canonica: https://github.com/neuml/txtai
+    urls:
+      docs: https://neuml.github.io/txtai/
+      pypi: https://pypi.org/project/txtai/
+    licencia: Apache-2.0
+    pip: txtai
+    encaje_elmisio: "Embeddings+ANN+pipelines en un solo paquete; competiría con S3/S4 ElMisio, no con S5."
+
+  - id: fastrag
+    familia: orquestacion
+    tipo: framework
+    nombre: fastRAG
+    org: IntelLabs
+    url_canonica: https://github.com/IntelLabs/fastRAG
+    urls:
+      pypi: https://pypi.org/project/fastrag/
+    licencia: Apache-2.0
+    pip: fastrag
+    nota: "Repo archivado; compatible Haystack v2; extra llmlingua."
+    encaje_elmisio: "Rankers/ColBERT/LLMLingua sobre Haystack; archivado, no es dependencia C7."
+
+  - id: verba
+    familia: orquestacion
+    tipo: framework
+    nombre: Verba
+    org: weaviate
+    url_canonica: https://github.com/weaviate/Verba
+    urls:
+      pypi: https://pypi.org/project/goldenverba/
+    licencia: BSD-3-Clause
+    pip: goldenverba
+    encaje_elmisio: "RAG chatbot de referencia Weaviate; no sustituye ElMisio ni el compare S5."
+
+  # ── 2. Compresión ───────────────────────────────────────────────────
+
+  - id: llmlingua
+    familia: compresion
+    tipo: biblioteca
+    nombre: LLMLingua / LLMLingua-2
+    org: microsoft
+    url_canonica: https://github.com/microsoft/LLMLingua
+    urls:
+      sitio: https://llmlingua.com/
+      pypi: https://pypi.org/project/llmlingua/
+      paper_llmlingua2: https://aclanthology.org/2024.findings-acl.57/
+    licencia: MIT
+    pip: llmlingua
+    encaje_elmisio: "Candidato C7 #1: ContextReducer S5 question-aware; Groq sigue caja negra."
+
+  - id: langchain-compressors
+    familia: compresion
+    tipo: biblioteca
+    nombre: LangChain document compressors
+    org: langchain-ai
+    url_canonica: https://reference.langchain.com/python/langchain-core/documents/compressor/BaseDocumentCompressor
+    urls:
+      repo: https://github.com/langchain-ai/langchain
+      blog: https://www.langchain.com/blog/improving-document-retrieval-with-contextual-compression
+      reranker_docs: https://docs.langchain.com/oss/python/integrations/document_transformers/cross_encoder_reranker
+    licencia: MIT
+    pip: langchain-core
+    encaje_elmisio: "Candidato C7 #2: BaseDocumentCompressor → puerto ContextReducer S5 sobre candidatos ElMisio."
+
+  - id: llamaindex-postprocessors
+    familia: compresion
+    tipo: biblioteca
+    nombre: LlamaIndex node postprocessors
+    org: run-llama
+    url_canonica: https://developers.llamaindex.ai/python/framework/module_guides/querying/node_postprocessors/node_postprocessors/
+    urls:
+      repo: https://github.com/run-llama/llama_index
+    licencia: MIT
+    pip: llama-index-core
+    encaje_elmisio: "Similarity/LLM rerank y SentenceTransformerRerank como analogía S5; no se monta el framework."
+
+  # ── 3. Retrieval / ANN ──────────────────────────────────────────────
+
+  - id: faiss
+    familia: retrieval_ann
+    tipo: biblioteca
+    nombre: FAISS
+    org: facebookresearch
+    url_canonica: https://github.com/facebookresearch/faiss
+    urls:
+      docs: https://faiss.ai/
+      pypi: https://pypi.org/project/faiss-cpu/
+    licencia: MIT
+    pip: faiss-cpu
+    encaje_elmisio: "Ya está en ElMisio S3/S4 (denso); no se reimplementa ni se sustituye en el experimento S5."
+
+  - id: hnswlib
+    familia: retrieval_ann
+    tipo: biblioteca
+    nombre: hnswlib
+    org: nmslib
+    url_canonica: https://github.com/nmslib/hnswlib
+    urls:
+      pypi: https://pypi.org/project/hnswlib/
+    licencia: Apache-2.0
+    pip: hnswlib
+    encaje_elmisio: "ANN HNSW alternativa a FAISS en S3; fuera de alcance si S4 ElMisio queda fijo."
+
+  - id: scann
+    familia: retrieval_ann
+    tipo: biblioteca
+    nombre: ScaNN
+    org: google-research
+    url_canonica: https://github.com/google-research/google-research/tree/master/scann
+    urls:
+      pypi: https://pypi.org/project/scann/
+      blog: https://research.google/blog/announcing-scann-efficient-vector-similarity-search/
+    licencia: Apache-2.0
+    pip: scann
+    encaje_elmisio: "ANN MIPS de Google; no reemplaza el índice FAISS institucional de ElMisio."
+
+  - id: annoy
+    familia: retrieval_ann
+    tipo: biblioteca
+    nombre: Annoy
+    org: spotify
+    url_canonica: https://github.com/spotify/annoy
+    urls:
+      pypi: https://pypi.org/project/annoy/
+    licencia: Apache-2.0
+    pip: annoy
+    encaje_elmisio: "ANN de trees; baseline histórico, irrelevante si FAISS ElMisio no se toca."
+
+  - id: milvus
+    familia: retrieval_ann
+    tipo: repo
+    nombre: Milvus
+    org: milvus-io
+    url_canonica: https://github.com/milvus-io/milvus
+    urls:
+      docs: https://milvus.io/docs
+      pypi: https://pypi.org/project/pymilvus/
+    licencia: Apache-2.0
+    pip: pymilvus
+    encaje_elmisio: "Vector DB de producción; ElMisio ya persiste FAISS local, no hay migración S3."
+
+  - id: qdrant
+    familia: retrieval_ann
+    tipo: repo
+    nombre: Qdrant
+    org: qdrant
+    url_canonica: https://github.com/qdrant/qdrant
+    urls:
+      docs: https://qdrant.tech/documentation/
+      pypi: https://pypi.org/project/qdrant-client/
+    licencia: Apache-2.0
+    pip: qdrant-client
+    encaje_elmisio: "Filtros + vectores; alternativa de store S3, no de compresión S5."
+
+  - id: weaviate
+    familia: retrieval_ann
+    tipo: repo
+    nombre: Weaviate
+    org: weaviate
+    url_canonica: https://github.com/weaviate/weaviate
+    urls:
+      docs: https://docs.weaviate.io/
+      pypi: https://pypi.org/project/weaviate-client/
+    licencia: BSD-3-Clause
+    pip: weaviate-client
+    encaje_elmisio: "Hybrid search nativo; ElMisio ya combina FAISS+BM25 en S4 sin este servidor."
+
+  - id: chroma
+    familia: retrieval_ann
+    tipo: biblioteca
+    nombre: Chroma
+    org: chroma-core
+    url_canonica: https://github.com/chroma-core/chroma
+    urls:
+      docs: https://docs.trychroma.com/
+      pypi: https://pypi.org/project/chromadb/
+    licencia: Apache-2.0
+    pip: chromadb
+    encaje_elmisio: "Store embebido de prototipo; no desplaza el índice FAISS ya poblado de ElMisio."
+
+  - id: pgvector
+    familia: retrieval_ann
+    tipo: repo
+    nombre: pgvector
+    org: pgvector
+    url_canonica: https://github.com/pgvector/pgvector
+    urls:
+      pypi: https://pypi.org/project/pgvector/
+    licencia: PostgreSQL
+    pip: pgvector
+    encaje_elmisio: "Vectores en Postgres; infra S3 distinta a la de ElMisio (archivos + FAISS)."
+
+  - id: elasticsearch
+    familia: retrieval_ann
+    tipo: repo
+    nombre: Elasticsearch
+    org: elastic
+    url_canonica: https://github.com/elastic/elasticsearch
+    urls:
+      docs: https://www.elastic.co/docs
+      pypi: https://pypi.org/project/elasticsearch/
+    licencia: Elastic-2.0 / SSPL
+    nota_licencia: "Servidor no OSI; cliente Python elasticsearch suele Apache-2.0."
+    pip: elasticsearch
+    encaje_elmisio: "BM25 de referencia industrial; ElMisio ya tiene BM25 en S4, no hace falta el cluster."
+
+  - id: opensearch
+    familia: retrieval_ann
+    tipo: repo
+    nombre: OpenSearch
+    org: opensearch-project
+    url_canonica: https://github.com/opensearch-project/OpenSearch
+    urls:
+      docs: https://docs.opensearch.org/
+      pypi: https://pypi.org/project/opensearch-py/
+    licencia: Apache-2.0
+    pip: opensearch-py
+    encaje_elmisio: "Fork Apache de ES; mismo rol BM25/híbrido S4, fuera si el retriever ElMisio queda fijo."
+
+  - id: pyserini
+    familia: retrieval_ann
+    tipo: biblioteca
+    nombre: Pyserini
+    org: castorini
+    url_canonica: https://github.com/castorini/pyserini
+    urls:
+      docs: https://github.com/castorini/pyserini#pyserini
+      pypi: https://pypi.org/project/pyserini/
+    licencia: Apache-2.0
+    pip: pyserini
+    encaje_elmisio: "IR académico (Lucene/BM25/DPR) para replicar S4; útil en gold BEIR, no en producción ElMisio."
+
+  - id: rank-bm25
+    familia: retrieval_ann
+    tipo: biblioteca
+    nombre: rank_bm25
+    org: dorianbrown
+    url_canonica: https://github.com/dorianbrown/rank_bm25
+    urls:
+      pypi: https://pypi.org/project/rank-bm25/
+    licencia: Apache-2.0
+    pip: rank-bm25
+    encaje_elmisio: "BM25 puro en Python; espejo del tramo léxico S4 de ElMisio si se audita el híbrido."
+
+  - id: ragatouille
+    familia: retrieval_ann
+    tipo: biblioteca
+    nombre: RAGatouille
+    org: AnswerDotAI
+    url_canonica: https://github.com/AnswerDotAI/RAGatouille
+    urls:
+      pypi: https://pypi.org/project/ragatouille/
+    licencia: Apache-2.0
+    pip: ragatouille
+    encaje_elmisio: "ColBERT fácil en Python; matiz C2: no sustituir FAISS; late-interaction sería otro S4."
+
+  - id: colbert
+    familia: retrieval_ann
+    tipo: repo
+    nombre: ColBERT
+    org: stanford-futuredata
+    url_canonica: https://github.com/stanford-futuredata/ColBERT
+    urls:
+      checkpoint: https://huggingface.co/colbert-ir/colbertv2.0
+    licencia: MIT
+    pip: colbert-ai
+    encaje_elmisio: "Late interaction S4; costo de índice distinto a MiniLM+FAISS; no es técnica S5."
+
+  # ── 4. Embeddings / rerank ──────────────────────────────────────────
+
+  - id: sentence-transformers
+    familia: embeddings_rerank
+    tipo: biblioteca
+    nombre: sentence-transformers
+    org: huggingface
+    url_canonica: https://github.com/huggingface/sentence-transformers
+    urls:
+      docs: https://www.sbert.net/docs/quickstart.html
+      pypi: https://pypi.org/project/sentence-transformers/
+    licencia: Apache-2.0
+    pip: sentence-transformers
+    encaje_elmisio: "Candidato C7 #3/#6: CrossEncoder = Reranker S5; bi-encoder MiniLM ya alimenta FAISS S3."
+
+  - id: flagembedding
+    familia: embeddings_rerank
+    tipo: biblioteca
+    nombre: FlagEmbedding (BGE)
+    org: FlagOpen / BAAI
+    url_canonica: https://github.com/FlagOpen/FlagEmbedding
+    urls:
+      docs: https://bge-model.com/
+      pypi: https://pypi.org/project/FlagEmbedding/
+      hf: https://huggingface.co/BAAI
+    licencia: MIT
+    pip: FlagEmbedding
+    encaje_elmisio: "bge-reranker como Reranker S5 (top_n) sin reindexar; embedder BGE implicaría otro S3."
+
+  - id: cohere-rerank
+    familia: embeddings_rerank
+    tipo: sdk
+    nombre: Cohere Rerank
+    org: cohere
+    url_canonica: https://docs.cohere.com/docs/rerank-overview
+    urls:
+      api: https://docs.cohere.com/reference/rerank
+      pypi: https://pypi.org/project/cohere/
+    licencia: propietaria (API); SDK Apache-2.0
+    pip: cohere
+    encaje_elmisio: "Rerank API S5 (nodo RR) sobre 5–7 chunks ElMisio; coste extra vs cross-encoder local."
+
+  - id: jina-ai
+    familia: embeddings_rerank
+    tipo: sdk
+    nombre: Jina Embeddings / Rerankers
+    org: jina-ai
+    url_canonica: https://huggingface.co/jinaai
+    urls:
+      repo_framework: https://github.com/jina-ai/jina
+      embeddings: https://jina.ai/embeddings/
+      rerank_api: https://jina.ai/reranker/
+    licencia: Apache-2.0 (framework jina); modelos HF según card
+    pip: jina
+    encaje_elmisio: "Embed/rerank multilingüe S3/S5; API o transformers, sin tocar Groq."
+
+  - id: nomic
+    familia: embeddings_rerank
+    tipo: sdk
+    nombre: Nomic Embed
+    org: nomic-ai
+    url_canonica: https://github.com/nomic-ai/nomic
+    urls:
+      docs: https://docs.nomic.ai/atlas/python-api/generate-embeddings
+      pypi: https://pypi.org/project/nomic/
+      hf: https://huggingface.co/nomic-ai/nomic-embed-text-v1.5
+    licencia: Apache-2.0
+    pip: nomic
+    encaje_elmisio: "Embedder S3 (Matryoshka); cambiar MiniLM reabriría el índice, no el compare S5."
+
+  # ── 5. Tokenización ─────────────────────────────────────────────────
+
+  - id: tiktoken
+    familia: tokenizacion
+    tipo: biblioteca
+    nombre: tiktoken
+    org: openai
+    url_canonica: https://github.com/openai/tiktoken
+    urls:
+      pypi: https://pypi.org/project/tiktoken/
+    licencia: MIT
+    pip: tiktoken
+    encaje_elmisio: "Conteo BPE S2/S7 (tokens_pre/post, ratio S5); alineado a costos tipo OpenAI, no al tokenizer Groq exacto."
+
+  - id: huggingface-tokenizers
+    familia: tokenizacion
+    tipo: biblioteca
+    nombre: tokenizers
+    org: huggingface
+    url_canonica: https://github.com/huggingface/tokenizers
+    urls:
+      pypi: https://pypi.org/project/tokenizers/
+    licencia: Apache-2.0
+    pip: tokenizers
+    encaje_elmisio: "Tokenizers rápidos S2 para MiniLM/BART locales; no cuenta tokens de la API Groq."
+
+  - id: sentencepiece
+    familia: tokenizacion
+    tipo: biblioteca
+    nombre: SentencePiece
+    org: google
+    url_canonica: https://github.com/google/sentencepiece
+    urls:
+      pypi: https://pypi.org/project/sentencepiece/
+    licencia: Apache-2.0
+    pip: sentencepiece
+    encaje_elmisio: "Backend SPM de muchos LLM S2; útil si se sirve un GGUF local, no para Groq caja negra."
+
+  - id: transformers
+    familia: tokenizacion
+    tipo: biblioteca
+    nombre: Hugging Face Transformers
+    org: huggingface
+    url_canonica: https://github.com/huggingface/transformers
+    urls:
+      docs: https://huggingface.co/docs/transformers
+      pypi: https://pypi.org/project/transformers/
+      summarization: https://huggingface.co/docs/transformers/tasks/summarization
+    licencia: Apache-2.0
+    pip: transformers
+    encaje_elmisio: "Candidato C7 #4: BART summarization S5 + tokenizers AutoTokenizer para métricas S2."
+
+  # ── 6. Evaluación ───────────────────────────────────────────────────
+
+  - id: ragas
+    familia: evaluacion
+    tipo: biblioteca
+    nombre: RAGAS
+    org: vibrantlabsai (antes explodinggradients)
+    url_canonica: https://github.com/explodinggradients/ragas
+    urls:
+      org_actual: https://github.com/vibrantlabsai/ragas
+      docs: https://docs.ragas.io/en/stable/
+      pypi: https://pypi.org/project/ragas/
+    licencia: Apache-2.0
+    pip: ragas
+    encaje_elmisio: "Candidato C7 #5: Observer S7 (faithfulness, context precision) sobre respuesta Groq + chunks S5."
+
+  - id: ares
+    familia: evaluacion
+    tipo: biblioteca
+    nombre: ARES
+    org: stanford-futuredata
+    url_canonica: https://github.com/stanford-futuredata/ARES
+    urls:
+      docs: https://ares-ai.vercel.app/
+      pypi: https://pypi.org/project/ares-ai/
+      paper: https://doi.org/10.18653/v1/2024.naacl-long.20
+    licencia: Apache-2.0
+    pip: ares-ai
+    encaje_elmisio: "Jueces + PPI S7; relevado, no C7 (pide fine-tune de jueces)."
+
+  - id: ragchecker
+    familia: evaluacion
+    tipo: biblioteca
+    nombre: RAGChecker
+    org: amazon-science
+    url_canonica: https://github.com/amazon-science/RAGChecker
+    urls:
+      pypi: https://pypi.org/project/ragchecker/
+      paper: https://arxiv.org/abs/2408.08067
+    licencia: Apache-2.0
+    pip: ragchecker
+    encaje_elmisio: "Métricas claim-level S7 (retriever vs generator); diagnostica si S5 tiró evidencia."
+
+  - id: trulens
+    familia: evaluacion
+    tipo: framework
+    nombre: TruLens
+    org: truera (Snowflake)
+    url_canonica: https://github.com/truera/trulens
+    urls:
+      docs: https://www.trulens.org/
+      pypi: https://pypi.org/project/trulens/
+    licencia: MIT
+    pip: trulens
+    encaje_elmisio: "Tracing + feedback RAG triad S7; no comprime contexto, observa S4–S6."
+
+  - id: deepeval
+    familia: evaluacion
+    tipo: biblioteca
+    nombre: DeepEval
+    org: confident-ai
+    url_canonica: https://github.com/confident-ai/deepeval
+    urls:
+      docs: https://docs.confident-ai.com/
+      pypi: https://pypi.org/project/deepeval/
+    licencia: Apache-2.0
+    pip: deepeval
+    encaje_elmisio: "Métricas LLM-as-judge S7 (incluye GEval); juez vía API, compatible con caja negra Groq."
+
+  - id: arize-phoenix
+    familia: evaluacion
+    tipo: framework
+    nombre: Arize Phoenix
+    org: Arize-ai
+    url_canonica: https://github.com/Arize-ai/phoenix
+    urls:
+      docs: https://docs.arize.com/phoenix
+      pypi: https://pypi.org/project/arize-phoenix/
+    licencia: Elastic-2.0 (servidor); Apache-2.0 (phoenix-evals / client)
+    pip: arize-phoenix
+    encaje_elmisio: "Trazas y evals S7 locales; no altera S5; licencia servidor no OSI."
+
+  - id: langfuse
+    familia: evaluacion
+    tipo: framework
+    nombre: Langfuse
+    org: langfuse
+    url_canonica: https://github.com/langfuse/langfuse
+    urls:
+      docs: https://langfuse.com/docs
+      pypi: https://pypi.org/project/langfuse/
+    licencia: MIT
+    pip: langfuse
+    encaje_elmisio: "Observabilidad S6/S7 (tokens, latencia Groq); no es métrica de compresión S5."
+
+  - id: g-eval
+    familia: evaluacion
+    tipo: repo
+    nombre: G-Eval
+    org: nlpyang / Microsoft Azure AI
+    url_canonica: https://github.com/nlpyang/geval
+    urls:
+      paper_acl: https://aclanthology.org/2023.emnlp-main.153/
+      preprint: https://arxiv.org/abs/2303.16634
+      lib_deepeval: https://github.com/confident-ai/deepeval
+    licencia: MIT (repo nlpyang/geval)
+    pip: null
+    nota: "Paper EMNLP 2023; código oficial nlpyang/geval; implementación de producto en deepeval.metrics.GEval."
+    encaje_elmisio: "Juez CoT S7 (fluency/consistency) sobre respuestas ElMisio; no mide ahorro de tokens."
+
+  # ── 7. LLM serving / API ────────────────────────────────────────────
+
+  - id: groq-sdk
+    familia: llm_serving
+    tipo: sdk
+    nombre: Groq Python SDK
+    org: groq
+    url_canonica: https://github.com/groq/groq-python
+    urls:
+      docs: https://console.groq.com/docs/libraries
+      pypi: https://pypi.org/project/groq/
+    licencia: Apache-2.0
+    pip: groq
+    encaje_elmisio: "Cliente oficial S6 ya usado por ElMisio (Llama vía API caja negra)."
+
+  - id: vllm
+    familia: llm_serving
+    tipo: biblioteca
+    nombre: vLLM
+    org: vllm-project
+    url_canonica: https://github.com/vllm-project/vllm
+    urls:
+      docs: https://docs.vllm.ai/
+      pypi: https://pypi.org/project/vllm/
+    licencia: Apache-2.0
+    pip: vllm
+    encaje_elmisio: "Serving local S6 con PagedAttention; alternativa a Groq si se midiera T_inf on-prem."
+
+  - id: llama-cpp
+    familia: llm_serving
+    tipo: repo
+    nombre: llama.cpp
+    org: ggml-org
+    url_canonica: https://github.com/ggml-org/llama.cpp
+    urls:
+      pypi: https://pypi.org/project/llama-cpp-python/
+    licencia: MIT
+    pip: llama-cpp-python
+    encaje_elmisio: "Inferencia GGUF local S6; no es el stack ElMisio (Groq), sí un contralor de latencia."
+
+  - id: ollama
+    familia: llm_serving
+    tipo: repo
+    nombre: Ollama
+    org: ollama
+    url_canonica: https://github.com/ollama/ollama
+    urls:
+      docs: https://docs.ollama.com/
+      pypi: https://pypi.org/project/ollama/
+    licencia: MIT
+    pip: ollama
+    encaje_elmisio: "API local OpenAI-compatible S6; útil para ablación sin Groq, no para el experimento institucional."
+
+  - id: litellm
+    familia: llm_serving
+    tipo: biblioteca
+    nombre: LiteLLM
+    org: BerriAI
+    url_canonica: https://github.com/BerriAI/litellm
+    urls:
+      docs: https://docs.litellm.ai/
+      pypi: https://pypi.org/project/litellm/
+    licencia: MIT
+    pip: litellm
+    encaje_elmisio: "Proxy unificado S6 (Groq/OpenAI/vLLM); RAGChecker ya lo usa internamente."
+
+  - id: openai-python
+    familia: llm_serving
+    tipo: sdk
+    nombre: OpenAI Python
+    org: openai
+    url_canonica: https://github.com/openai/openai-python
+    urls:
+      docs: https://platform.openai.com/docs
+      pypi: https://pypi.org/project/openai/
+    licencia: Apache-2.0
+    pip: openai
+    encaje_elmisio: "Cliente Chat Completions S6; Groq es compatible de forma; jueces S7 suelen ir por esta API."
+
+  # ── 8. Ingesta PDF ──────────────────────────────────────────────────
+
+  - id: pypdf
+    familia: ingesta_pdf
+    tipo: biblioteca
+    nombre: pypdf
+    org: py-pdf
+    url_canonica: https://github.com/py-pdf/pypdf
+    urls:
+      docs: https://pypdf.readthedocs.io/
+      pypi: https://pypi.org/project/pypdf/
+    licencia: BSD-3-Clause
+    pip: pypdf
+    encaje_elmisio: "Extractor de texto S3 para los 8 PDFs C4; baseline barato vs OCR pesado."
+
+  - id: pymupdf
+    familia: ingesta_pdf
+    tipo: biblioteca
+    nombre: PyMuPDF
+    org: pymupdf
+    url_canonica: https://github.com/pymupdf/PyMuPDF
+    urls:
+      docs: https://pymupdf.readthedocs.io/
+      pypi: https://pypi.org/project/pymupdf/
+    licencia: AGPL-3.0 (opción comercial)
+    pip: pymupdf
+    encaje_elmisio: "Layout/tablas S3 en trámites PDF ElMisio; AGPL condiciona redistribución del backend."
+
+  - id: unstructured
+    familia: ingesta_pdf
+    tipo: biblioteca
+    nombre: Unstructured
+    org: Unstructured-IO
+    url_canonica: https://github.com/Unstructured-IO/unstructured
+    urls:
+      docs: https://docs.unstructured.io/
+      pypi: https://pypi.org/project/unstructured/
+    licencia: Apache-2.0
+    pip: unstructured
+    encaje_elmisio: "Particionado semántico S3 (títulos, listas) antes de chunking; no cambia S5."
+
+  - id: docling
+    familia: ingesta_pdf
+    tipo: biblioteca
+    nombre: Docling
+    org: docling-project (IBM / DS4SD)
+    url_canonica: https://github.com/docling-project/docling
+    urls:
+      alias: https://github.com/DS4SD/docling
+      docs: https://docling-project.github.io/docling/
+      pypi: https://pypi.org/project/docling/
+    licencia: MIT
+    pip: docling
+    encaje_elmisio: "PDF→Markdown/JSON S3 con tablas; mejora chunks ElMisio sin tocar retrieve/compress."
+
+  - id: llamaparse
+    familia: ingesta_pdf
+    tipo: sdk
+    nombre: LlamaParse
+    org: run-llama
+    url_canonica: https://github.com/run-llama/llama_parse
+    urls:
+      docs: https://developers.llamaindex.ai/python/cloud/llamaparse/
+      pypi: https://pypi.org/project/llama-parse/
+      sdk_nuevo: https://github.com/run-llama/llama-cloud-py
+    licencia: MIT
+    pip: llama-parse
+    nota: "PyPI llama-parse deprecado (migración a llama-cloud>=1.0 hacia 2026-05-01)."
+    encaje_elmisio: "OCR/parse cloud S3 de PDFs institucionales; API key aparte de Groq."
+
+  - id: marker
+    familia: ingesta_pdf
+    tipo: biblioteca
+    nombre: Marker
+    org: datalab-to
+    url_canonica: https://github.com/datalab-to/marker
+    urls:
+      alias: https://github.com/VikParuchuri/marker
+      pypi: https://pypi.org/project/marker-pdf/
+    licencia: Apache-2.0
+    nota_licencia: "PyPI v2 declara Apache-2.0; versiones previas del repo usaban GPL-3.0-or-later."
+    pip: marker-pdf
+    encaje_elmisio: "PDF→Markdown/chunks S3 de alta fidelidad; candidato si pypdf pierde tablas de trámites."
+
+  # ── 9. Benchmarks / datasets ────────────────────────────────────────
+
+  - id: beir
+    familia: benchmarks
+    tipo: benchmark
+    nombre: BEIR
+    org: beir-cellar
+    url_canonica: https://github.com/beir-cellar/beir
+    urls:
+      pypi: https://pypi.org/project/beir/
+    licencia: Apache-2.0
+    pip: beir
+    encaje_elmisio: "IR heterogéneo para auditar S4 (no S5); gold distinto a los 8 PDFs C4 ElMisio."
+
+  - id: mteb
+    familia: benchmarks
+    tipo: benchmark
+    nombre: MTEB
+    org: embeddings-benchmark
+    url_canonica: https://github.com/embeddings-benchmark/mteb
+    urls:
+      leaderboard: https://huggingface.co/spaces/mteb/leaderboard
+      pypi: https://pypi.org/project/mteb/
+    licencia: Apache-2.0
+    pip: mteb
+    encaje_elmisio: "Compara embedders S3 (MiniLM vs BGE); no evalúa compresión de contexto S5."
+
+  - id: hotpotqa
+    familia: benchmarks
+    tipo: benchmark
+    nombre: HotpotQA
+    org: hotpotqa
+    url_canonica: https://github.com/hotpotqa/hotpot
+    urls:
+      sitio: https://hotpotqa.github.io/
+    licencia: CC BY-SA 4.0
+    pip: null
+    encaje_elmisio: "QA multi-hop: mide integración S4/S6, no el recorte de tokens S5 sobre trámites."
+
+  - id: natural-questions
+    familia: benchmarks
+    tipo: benchmark
+    nombre: Natural Questions
+    org: google-research-datasets
+    url_canonica: https://github.com/google-research-datasets/natural-questions
+    urls:
+      paper: https://ai.google.com/research/NaturalQuestions
+    licencia: CC BY-SA 3.0
+    pip: null
+    encaje_elmisio: "QA open-domain Wikipedia; contraste académico vs KB administrativa ElMisio (S7 externo)."
+
+  - id: ms-marco
+    familia: benchmarks
+    tipo: benchmark
+    nombre: MS MARCO
+    org: microsoft
+    url_canonica: https://github.com/microsoft/MSMARCO-Passage-Ranking
+    urls:
+      sitio: https://microsoft.github.io/msmarco/
+    licencia: MIT (código del repo); dataset para investigación no comercial
+    pip: null
+    encaje_elmisio: "Passage ranking: entrena/evalúa rerankers S4/S5 (MiniLM MS MARCO) usados en C7."
+
+  - id: kilt
+    familia: benchmarks
+    tipo: benchmark
+    nombre: KILT
+    org: facebookresearch
+    url_canonica: https://github.com/facebookresearch/KILT
+    urls:
+      sitio: https://ai.meta.com/blog/kilt/
+    licencia: MIT
+    pip: null
+    encaje_elmisio: "Knowledge-intensive tasks con Wikipedia snapshot; marco S3/S4, no corpus C4."
+
+  - id: rgb-rag
+    familia: benchmarks
+    tipo: benchmark
+    nombre: RGB (Retrieval-Augmented Generation Benchmark)
+    org: chen700564
+    url_canonica: https://github.com/chen700564/RGB
+    urls:
+      paper: https://arxiv.org/abs/2309.01431
+      doi: https://doi.org/10.1609/aaai.v38i16.29728
+    licencia: no declarada en README (código de investigación AAAI 2024)
+    pip: null
+    encaje_elmisio: "Ruido/rechazo/contrafactual S7: analogía a PDFs ElMisio con evidencia contradictoria."
+
+  - id: crud-rag
+    familia: benchmarks
+    tipo: benchmark
+    nombre: CRUD-RAG
+    org: IAAR-Shanghai
+    url_canonica: https://github.com/IAAR-Shanghai/CRUD_RAG
+    urls:
+      paper: https://arxiv.org/abs/2401.17043
+    licencia: no declarada en README (código de investigación)
+    pip: null
+    encaje_elmisio: "Escenarios Create/Read/Update/Delete S7; chino/noticias, no reemplaza gold de trámites C4."

@@ -1,0 +1,52 @@
+# Seis políticas congeladas para el experimento del TFC.
+# Criterio: anclas obligatorias + familias distintas + datos de campaign_s5
+# (30 preguntas, retrieve léxico sobre PDFs resumidos ElMisio, 2026-09-08).
+
+schema: tesis.s5.freeze.v1
+n: 6
+retrieval: kb_pdf_pages
+nota: >
+  No se apila truncate_chars encima de un compressor que ya tiene presupuesto
+  de tokens: en la campaña el cap de 1200 chars bajó digit_recall (p. ej.
+  pruning 1.00 → pruning_then_truncate 0.25). C-RT a 800 chars se descarta
+  por validez 0.57.
+
+policies:
+  - id: identity
+    rol: control_C0
+    por_que: techo de cobertura; fact_recall 1.00; ~2124 tokens
+
+  - id: truncate_chars
+    rol: baseline_producto
+    por_que: >
+      corte ciego ElMisio (1200 chars). Reduce ~86 % pero digit_recall 0.22
+      y validez 0.68. Sirve para mostrar el costo de calidad del producto.
+
+  - id: llmlingua2
+    rol: sola_prompt
+    por_que: >
+      400 tokens, validez 0.79, fact 0.90, digit_recall 1.00. Mejor sola
+      de la familia prompt.
+
+  - id: pruning
+    rol: sola_oracion
+    por_que: >
+      keep_ratio 0.5, validez 0.82 (la más alta salvo identity), fact 0.95,
+      digit_recall 1.00. No inventa plazos.
+
+  - id: rerank_then_llmlingua2
+    rol: combo_C-RL
+    por_que: >
+      orden canónico filtrar docs → comprimir tokens. Empíricamente empató
+      a llmlingua2 (mismo presupuesto 400). Es la hipótesis de publicación.
+
+  - id: rerank_then_summarization
+    rol: combo_C-RS
+    por_que: >
+      rerank + RECOMP extractivo (~272 tokens). Cubre la familia summarize
+      sin abstractivo. fact 0.85; dígitos 0.41 (peor que Lingua/pruning).
+
+fuera:
+  - rerank_then_truncate: cap 800 chars; validez 0.57; dígitos 0.16
+  - compact, cpc, exit sola: dominadas por pruning
+  - cascadas 4 pasos y sobrecompresión: paso 1

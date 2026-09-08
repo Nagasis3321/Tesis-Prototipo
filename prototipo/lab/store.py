@@ -1,0 +1,232 @@
+"""Persistencia relacional del laboratorio (PostgreSQL en VPS, SQLite en tests)."""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+from copy import deepcopy
+from pathlib import Path
+from typing import Any, Optional
+
+from sqlalchemy.orm import Session
+
+from prototipo.data.db.engine import database_url, dialect_name, make_engine, make_session_factory, ping_engine
+from prototipo.data.db.mapper import load_state, persist_state, table_counts
+from prototipo.data.db.migrate import ensure_columns
+from prototipo.data.db.models import Base, LabAuditLog, LabProtocol
+from prototipo.data.ledger import bump_revision, ensure_ledger
+from prototipo.lab.seed import demo_state, empty_state
+
+_lock = threading.RLock()
+_store: Optional["LabStore"] = None
+
+
+class LabStore:
+    def __init__(self, path: Optional[Path] = None, url: Optional[str] = None) -> None:
+        self.url = url or database_url(path)
+        self.dialect = dialect_name(self.url)
+        self.engine = make_engine(self.url)
+        self._factory = make_session_factory(self.engine)
+        Base.metadata.create_all(self.engine)
+        ensure_columns(self.engine)
+        self._bootstrap()
+
+    def close(self) -> None:
+        self.engine.dispose()
+
+    def ping(self) -> bool:
+        return ping_engine(self.engine)
+
+    def snapshot(self) -> dict[str, Any]:
+        with _lock:
+            with self._factory() as session:
+                return load_state(session)
+
+    def mutate(self, fn) -> dict[str, Any]:
+        with _lock:
+            with self._factory() as session:
+                current = load_state(session)
+                next_state = fn(deepcopy(current))
+                if next_state is None:
+                    next_state = current
+                ensure_ledger(next_state)
+                bump_revision(next_state)
+                persist_state(session, next_state, previous=current)
+                session.commit()
+                self._notify(next_state)
+                return deepcopy(next_state)
+
+    def replace(self, state: dict[str, Any]) -> dict[str, Any]:
+        with _lock:
+            copied = deepcopy(state)
+            ensure_ledger(copied)
+            with self._factory() as session:
+                persist_state(session, copied, previous=load_state(session))
+                session.commit()
+            self._notify(copied)
+            return deepcopy(copied)
+
+    def audit_rows(
+        self,
+        limit: int = 100,
+        entity: Optional[str] = None,
+        ip: Optional[str] = None,
+        actor: Optional[str] = None,
+        action: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
+        with self._factory() as session:
+            query = session.query(LabAuditLog).order_by(LabAuditLog.id.desc())
+            if entity:
+                query = query.filter(LabAuditLog.entity == entity)
+            if ip:
+                query = query.filter(LabAuditLog.ip == ip)
+            if actor:
+                query = query.filter(LabAuditLog.actor == actor)
+            if action:
+                query = query.filter(LabAuditLog.action == action)
+            rows = query.limit(max(1, min(int(limit), 1000))).all()
+            return [_audit_out(row) for row in rows]
+
+    def append_audit(self, **kwargs: Any) -> dict[str, Any]:
+        from prototipo.data.db.audit import write_audit
+
+        with _lock:
+            with self._factory() as session:
+                row = write_audit(session, **kwargs)
+                session.commit()
+                return _audit_out(row)
+
+    def blocked_ips(self) -> list[dict[str, Any]]:
+        from prototipo.data.db.security import list_blocked
+
+        with self._factory() as session:
+            return list_blocked(session)
+
+    def ip_is_blocked(self, ip: str) -> bool:
+        from prototipo.data.db.security import is_blocked
+
+        with self._factory() as session:
+            return is_blocked(session, ip)
+
+    def block_ip(self, ip: str, *, reason: str = "", actor: str = "") -> dict[str, Any]:
+        from prototipo.data.db.security import block_ip
+
+        with _lock:
+            with self._factory() as session:
+                row = block_ip(session, ip, reason=reason, actor=actor)
+                session.commit()
+                return row
+
+    def unblock_ip(self, ip: str) -> Optional[dict[str, Any]]:
+        from prototipo.data.db.security import unblock_ip
+
+        with _lock:
+            with self._factory() as session:
+                row = unblock_ip(session, ip)
+                session.commit()
+                return row
+
+    def counts(self) -> dict[str, int]:
+        with self._factory() as session:
+            return table_counts(session)
+
+    def _bootstrap(self) -> None:
+        with self._factory() as session:
+            proto = session.get(LabProtocol, 1)
+            if proto is None:
+                persist_state(session, empty_state(), previous=None)
+                session.commit()
+            imported = False
+            if os.environ.get("TESIS_LAB_IMPORT_JSON", "").strip():
+                imported = self._import_legacy_json(session)
+            if imported:
+                session.commit()
+            if os.environ.get("TESIS_LAB_SEED", "").strip().lower() == "demo":
+                state = load_state(session)
+                if not state.get("participants"):
+                    persist_state(session, demo_state(), previous=state)
+                    session.commit()
+
+    def _import_legacy_json(self, session: Session) -> bool:
+        raw_path = os.environ.get("TESIS_LAB_IMPORT_JSON", "").strip()
+        if not raw_path:
+            return False
+        path = Path(raw_path)
+        if not path.is_file():
+            return False
+        state = load_state(session)
+        if state.get("traces") or any(
+            p.get("status") not in {None, "invited"} for p in (state.get("participants") or [])
+        ):
+            return False
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return False
+        if not isinstance(payload, dict):
+            return False
+        merged = empty_state()
+        merged.update(payload)
+        persist_state(session, merged, previous=state)
+        bak = path.with_suffix(path.suffix + ".imported")
+        try:
+            path.replace(bak)
+        except OSError:
+            pass
+        return True
+
+    def _notify(self, state: dict[str, Any]) -> None:
+        try:
+            from prototipo.data.agent import notify_durable_write
+
+            notify_durable_write(state)
+        except Exception:
+            return
+
+
+def _audit_out(row: LabAuditLog) -> dict[str, Any]:
+    at = row.at.isoformat().replace("+00:00", "Z") if row.at else ""
+    return {
+        "id": row.id,
+        "at": at,
+        "action": row.action,
+        "entity": row.entity,
+        "entity_id": row.entity_id,
+        "participant_id": row.participant_id,
+        "actor": getattr(row, "actor", "") or "",
+        "actor_kind": getattr(row, "actor_kind", "") or "",
+        "ip": getattr(row, "ip", "") or "",
+        "user_agent": getattr(row, "user_agent", "") or "",
+        "request_path": getattr(row, "request_path", "") or "",
+        "request_method": getattr(row, "request_method", "") or "",
+        "summary": row.summary,
+        "before": row.before_json,
+        "after": row.after_json,
+        "extra": row.extra,
+    }
+
+
+def get_store() -> LabStore:
+    global _store
+    with _lock:
+        if _store is None:
+            _store = LabStore()
+        return _store
+
+
+def reset_store(path: Optional[Path] = None, url: Optional[str] = None) -> LabStore:
+    """Tests: motor nuevo (SQLite memoria/archivo o URL) y cache del gestor en blanco."""
+    global _store
+    with _lock:
+        try:
+            from prototipo.data.agent import reset_data_agent
+
+            reset_data_agent()
+        except Exception:
+            pass
+        if _store is not None:
+            _store.close()
+            _store = None
+        _store = LabStore(path=path, url=url)
+        return _store

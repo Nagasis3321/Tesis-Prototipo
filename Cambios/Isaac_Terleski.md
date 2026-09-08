@@ -1,0 +1,686 @@
+# Log de desarrollo — Isaac Lorenzo Terleski
+
+Append-only. Plantilla: [`_plantilla-entrada.md`](_plantilla-entrada.md).
+
+---
+
+## 2026-08-12 — Creación de estructura shared + proceso Cambios
+- Autor: Isaac
+- Ámbito: shared | docs
+- Qué se hizo:
+  - Se documentó la colaboración en `README.md` (raíz) y la carpeta `Cambios/`.
+  - Se activó el proceso normativo `shared/processes/final-readme-cambios.md` (3.er agente).
+  - Se actualizaron `shared/AGENTS.md`, `shared/index.yaml` y `shared/state/current.yaml`.
+  - Se añadió plantilla `shared/templates/cambio-desarrollo.md`.
+- Por qué:
+  - Que Isaac, Mauricio y agentes futuros tengan una sola guía para levantar ElMisio y auditar avances sin perder contexto entre sesiones.
+- Archivos tocados:
+  - `README.md`
+  - `Cambios/README.md`
+  - `Cambios/Isaac_Terleski.md`
+  - `Cambios/Mauricio_Velazquez.md`
+  - `Cambios/_plantilla-entrada.md`
+  - `shared/processes/final-readme-cambios.md`
+  - `shared/AGENTS.md`
+  - `shared/index.yaml`
+  - `shared/state/current.yaml`
+  - `shared/templates/cambio-desarrollo.md`
+  - `shared/processes/README.md`
+- Cómo verificar:
+  - Abrir `README.md` y seguir secciones Back/Front.
+  - Confirmar que `shared/processes/final-readme-cambios.md` ya no es placeholder.
+  - Ver entrada espejo en `Cambios/Mauricio_Velazquez.md`.
+- Estado: hecho
+
+## 2026-08-12 — Informe ElMisio + registro en shared
+- Autor: Isaac
+- Ámbito: shared | docs | docker
+- Qué se hizo:
+  - Se generó el informe de estado de ElMisio (front+back) y se persistió en `shared/elmisio/estado-actual.md`.
+  - Se indexó el recurso en `shared/index.yaml` y `shared/AGENTS.md`.
+  - Se confirmó Docker en rojo (compose no unificado) y riesgos de `.env` / keys / remotes GitLab.
+- Por qué:
+  - Dejar un recurso común para agentes y para Mauricio sin reanalizar el código en cada sesión.
+- Archivos tocados:
+  - `shared/elmisio/estado-actual.md`
+  - `shared/index.yaml`
+  - `shared/AGENTS.md`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - Abrir `shared/elmisio/estado-actual.md` (secciones Docker y riesgos).
+  - Buscar `elmisio-estado-actual` en `shared/index.yaml`.
+- Estado: hecho
+
+## 2026-08-12 — Seguimiento pendiente/realizado desde cronograma
+- Autor: Isaac
+- Ámbito: shared | docs
+- Qué se hizo:
+  - Se creó `shared/seguimiento/` con `pendiente.yaml`, `realizado.yaml` y `board.md`.
+  - Pendientes iniciales = 13 actividades del cronograma + infra (Docker, .env.example, GitHub, roles).
+  - Orden operativo fijado: investigación → métodos/bibliotecas → implementación ElMisio.
+  - C1 marcado `en_progreso` (evidencia en `Bibliografia/Anteproyecto/`).
+  - Proceso normativo `shared/processes/seguimiento-pendiente-realizado.md` + plantilla de movimiento.
+  - Actualizados `AGENTS.md`, `index.yaml`, `state/current.yaml` y cierre README+Cambios.
+- Por qué:
+  - Tener un registro vivo de lo pendiente y lo hecho para responder “qué falta” sin reinterpretar el PDF.
+- Archivos tocados:
+  - `shared/seguimiento/*`
+  - `shared/processes/seguimiento-pendiente-realizado.md`
+  - `shared/templates/mover-seguimiento.md`
+  - `shared/AGENTS.md`
+  - `shared/index.yaml`
+  - `shared/state/current.yaml`
+  - `shared/README.md`
+  - `shared/processes/final-readme-cambios.md`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - Abrir `shared/seguimiento/board.md` y confirmar foco C1.
+  - Preguntar a un agente “qué falta” y que cite `pendiente.yaml`.
+- Estado: hecho
+
+## 2026-08-15 — Núcleo modular prototipo S1–S7
+- Autor: Isaac
+- Ámbito: experimento | docs | shared
+- Qué se hizo:
+  - Se creó `prototipo/` con puertos por etapa del diagrama (S1–S7), Identity, Pipeline, Registry, Decorator y Observer.
+  - Adapters ElMisio (retriever híbrido, truncate, plantilla, Groq, gate) sin tocar `POST /answer/` ni `process_chain`.
+  - Receta de adopción de bibliotecas (LLMLingua / LangChain compressor) y mapa familia S5 → puerto.
+  - Contratos HTTP de tesis (`/experiment/run`) no montados en ElMisio.
+- Por qué:
+  - Poder enchufar técnicas y libs de reducción de contexto con la misma estructura, sin un `process_chain` nuevo por cada paper.
+- Archivos tocados:
+  - `prototipo/` (core, patterns, adapters, http, tests, docs, diagramas, configs)
+  - `Bibliografia/Anteproyecto/diagramas/pipeline-puertos-software.mmd`
+  - `README.md`
+  - `shared/index.yaml`
+  - `shared/AGENTS.md`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - Desde `d:\Tesis`: `py -3 -m pytest prototipo/tests -q` (8 passed).
+  - Abrir `prototipo/README.md` y `prototipo/docs/receta-adopcion-biblioteca.md`.
+  - Confirmar que `App/routers/chatbot.py` sigue llamando `process_chain`.
+- Estado: hecho
+
+## 2026-08-15 — Módulo de definición de técnica de compresión
+- Autor: Isaac
+- Ámbito: experimento
+- Qué se hizo:
+  - Se añadió `prototipo/compression/`: catálogo externo de métodos (`catalog/methods.yaml`) y secuencias nombradas (`sequences/rerank_then_truncate.yaml`).
+  - Cada técnica se envuelve en `TechniqueDecorator`, que adapta el mensaje del usuario y los params del paso; las técnicas son stubs (no comprimen).
+  - `run_compression_sequence(nombre, mensaje, candidatos)` ejecuta la cadena y devuelve `ReducedContext`.
+- Por qué:
+  - Definir métodos y el orden de llamadas fuera del código, para poder cambiar la secuencia experimental sin reescribir el pipeline.
+- Archivos tocados:
+  - `prototipo/compression/`
+  - `prototipo/tests/test_compression_module.py`
+  - `prototipo/core/exceptions.py`
+  - `prototipo/README.md`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - Desde `d:\Tesis`: `py -3 -m pytest prototipo/tests/test_compression_module.py -q`
+  - Abrir `prototipo/compression/sequences/rerank_then_truncate.yaml` y confirmar que `name` coincide con el archivo.
+- Estado: hecho
+
+## 2026-08-15 — S1 caja negra: IncomingUserPayload → UserMessage
+- Autor: Isaac
+- Ámbito: experimento | docs
+- Qué se hizo:
+  - Se generalizó el módulo S1 (recibir mensaje del usuario): deja de acoplarse a `PipelineContext` / ElMisio.
+  - Contrato de entrada genérico `IncomingUserPayload` (acepta el shape del frontend ElMisio `question` y el genérico `text` + `history`).
+  - Contrato de salida `UserMessage` (mensaje + historial). `Query` queda como alias.
+  - `IdentityQuerySource` usa el historial del payload; `ElMisioQuerySource` solo pega al store si el historial viene vacío.
+  - El mismo `UserMessage` se concatena en S6 con distintos `ReducedContext`, y lo consume `compression/` vía `as_user_message`.
+- Por qué:
+  - Que el mensaje de usuario sea una caja negra reutilizable frente a técnicas de compresión distintas, sin reescribir S1 por cada método.
+- Archivos tocados:
+  - `prototipo/core/context.py`
+  - `prototipo/core/ports/__init__.py`
+  - `prototipo/core/identity.py`
+  - `prototipo/core/pipeline.py`
+  - `prototipo/core/__init__.py`
+  - `prototipo/adapters/elmisio/query_source.py`
+  - `prototipo/adapters/elmisio/prompt_builder.py`
+  - `prototipo/adapters/elmisio/facade.py`
+  - `prototipo/http/api.py`
+  - `prototipo/tests/test_s1_user_message.py`
+  - `prototipo/README.md`
+  - `prototipo/docs/familias-s5-a-puertos.md`
+  - `prototipo/diagramas/s1-caja-negra.mmd`
+  - `prototipo/diagramas/puertos-s1-s7.mmd`
+  - `shared/index.yaml`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - Desde `d:\Tesis`: `py -3 -m pytest prototipo/tests -q` (21 passed).
+  - Confirmar que `QuerySource.load` recibe `IncomingUserPayload` y no `PipelineContext`.
+  - README raíz sin cambios (onboarding ElMisio intacto; `POST /answer/` sigue igual).
+- Estado: hecho
+
+## 2026-08-15 — Revisión e integración S1 + catálogo + decorator
+- Autor: Isaac
+- Ámbito: experimento | docs | shared
+- Qué se hizo:
+  - Se revisó el trabajo paralelo de tres agentes (S1 caja negra, módulo de definición de técnicas, TechniqueDecorator) y se unificó el flujo.
+  - `SequenceContextReducer` enchufa una secuencia YAML al pipeline S5 sin que el orquestador conozca técnicas.
+  - S1 normaliza `user_id` / `conversation_id` (string JSON y payload anidado).
+  - El decorator aísla chunks al escribir el estado; el nombre de la secuencia debe coincidir con el archivo.
+  - Observers de S7 ya no tiran abajo el run si uno falla.
+- Por qué:
+  - Los tres módulos compilaban por separado (22 tests) pero no formaban un camino único mensaje → secuencia → prompt.
+- Archivos tocados:
+  - `prototipo/compression/reducer.py`
+  - `prototipo/compression/decorator.py`
+  - `prototipo/compression/state.py`
+  - `prototipo/compression/sequence.py`
+  - `prototipo/compression/__init__.py`
+  - `prototipo/core/context.py`
+  - `prototipo/core/pipeline.py`
+  - `prototipo/core/registry.py`
+  - `prototipo/core/events.py`
+  - `prototipo/core/exceptions.py`
+  - `prototipo/http/api.py`
+  - `prototipo/tests/test_integration_s1_compression.py`
+  - `prototipo/tests/test_s1_user_message.py`
+  - `prototipo/README.md`
+  - `shared/index.yaml`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - Desde `d:\Tesis`: `py -3 -m pytest prototipo/tests -q` (28 passed).
+  - `pipeline.run({"question": "...", "conversation_id": "4"})` con `compression_sequence: rerank_then_truncate`.
+  - README raíz sin cambios (`POST /answer/` intacto).
+- Estado: hecho
+
+## 2026-08-15 — Evaluación comparativa: generador + orquestador + respuesta UI
+- Autor: Isaac
+- Ámbito: experimento | docs | shared
+- Qué se hizo:
+  - Tres módulos nuevos: `generation` (≤3 técnicas en paralelo vía decorator), `orchestration` (una llamada API por contexto etiquetado), `response` (ficha de usuario con Likert, tokens, ARES/Adaptive-RAG/RAGAS pending).
+  - Contratos compartidos en `prototipo/core/trials.py`.
+  - Flujo E2E y `POST /experiment/compare` (no montado en ElMisio).
+- Por qué:
+  - Poder comparar hasta 3 técnicas sobre el mismo mensaje sin reescribir `process_chain`.
+- Archivos tocados:
+  - `prototipo/core/trials.py`
+  - `prototipo/core/exceptions.py`
+  - `prototipo/generation/`
+  - `prototipo/orchestration/`
+  - `prototipo/response/`
+  - `prototipo/http/api.py`
+  - `prototipo/tests/test_compare_flow.py`
+  - `prototipo/README.md`
+  - `shared/index.yaml`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - Desde `d:\Tesis`: `py -3 -m pytest prototipo/tests -q` (50 passed).
+  - `build_user_facing_response_from_orchestrator({"question": "..."}, ["identity", "truncate_chars"], candidates=[...])`.
+  - README raíz sin cambios (`POST /answer/` intacto).
+- Estado: hecho
+
+## 2026-08-15 — Capa EjecucionTesis (base C1/C2, hitos no cerrados)
+- Autor: Isaac
+- Ámbito: docs | shared
+- Qué se hizo:
+  - Se armó `Bibliografia/EjecucionTesis/` con glosario S1–S7, C1-marco, C2-frameworks, técnicas/combinaciones e inventario de evaluación.
+  - C1 y C2 **no** se movieron a realizado (faltan fichas y firma de inclusión/descarte).
+- Por qué:
+  - Tener una base operativa para el TFC sin reinterpretar el PDF ni adelantar C5/C7.
+- Archivos tocados:
+  - `Bibliografia/EjecucionTesis/`
+  - `shared/index.yaml`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - Abrir `Bibliografia/EjecucionTesis/README.md` y el glosario.
+  - Confirmar C1 `en_progreso` en `shared/seguimiento/pendiente.yaml`.
+- Estado: hecho
+
+## 2026-08-15 — C1 marco ampliado (145 citas distintas)
+- Autor: Isaac
+- Ámbito: docs
+- Qué se hizo:
+  - Se expandió `Bibliografia/EjecucionTesis/C1-marco/` a un catálogo de **145 ids únicos** (papers, surveys, repos, bibliotecas, frameworks, tesis y TFC similares).
+  - C1 **no** se cerró: siguen faltando fichas largas de keys del PDF original.
+- Por qué:
+  - El núcleo de 12 no alcanzaba como mapa de relevancia; el TFC necesita estado del arte (compresión hard/soft, RAG, eval) y trabajos similares institucionales.
+- Archivos tocados:
+  - `Bibliografia/EjecucionTesis/C1-marco/catalogo.yaml`
+  - `Bibliografia/EjecucionTesis/C1-marco/catalogo.md`
+  - `Bibliografia/EjecucionTesis/C1-marco/tesis-y-trabajos-similares.md`
+  - `Bibliografia/EjecucionTesis/C1-marco/README.md`
+  - `Bibliografia/EjecucionTesis/indice.yaml`
+  - `shared/seguimiento/pendiente.yaml` (evidencia_parcial)
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - Abrir `C1-marco/catalogo.md` y confirmar `total: 145` en `catalogo.yaml`.
+  - C1 sigue `en_progreso` en `pendiente.yaml`.
+- Estado: hecho
+
+## 2026-08-15 — C1 fusión oleada papers/tesis/software
+- Autor: Isaac
+- Ámbito: docs
+- Qué se hizo:
+  - Se fusionaron citas nuevas verificadas (compresión, KV-cache, RAG, tesis LATAM/España/EU, software HEAD 200) en el catálogo C1: **211 ids**.
+  - C2 ya tiene `catalogo-software.yaml` (65 ítems). C1 no se cerró.
+- Por qué:
+  - Evitar dos listas paralelas; el marco tiene que incluir tesis similares y libs además del núcleo de papers.
+- Archivos tocados:
+  - `Bibliografia/EjecucionTesis/C1-marco/catalogo.yaml`
+  - `Bibliografia/EjecucionTesis/C1-marco/catalogo.md`
+  - `Bibliografia/EjecucionTesis/C1-marco/tesis-y-trabajos-similares.md`
+  - `Bibliografia/EjecucionTesis/C2-frameworks/catalogo-software.yaml`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - `total: 211` en `C1-marco/catalogo.yaml`; `n_items: 65` en `C2-frameworks/catalogo-software.yaml`.
+- Estado: hecho
+
+## 2026-08-15 — C1 huecos + citas comparativas S5
+- Autor: Isaac
+- Ámbito: docs
+- Qué se hizo:
+  - Se documentó qué falta de verdad (fichas + ausencia de TFC hermano) vs volumen ya cubierto.
+  - Se añadieron citas comparativas de compresión: Wang EMNLP 2024, Verma survey, AttnComp, IterCOMP, repo Selective Context. Catálogo a **221 ids**.
+  - C1 **no** se cerró.
+- Por qué:
+  - El hueco no era “faltan papers”; faltaba distinguir similares (comparan compresores) de chatbots RAG y completar el mapa S5.
+- Archivos tocados:
+  - `Bibliografia/EjecucionTesis/C1-marco/huecos-bibliografia.md`
+  - `Bibliografia/EjecucionTesis/C1-marco/catalogo.yaml`
+  - `Bibliografia/EjecucionTesis/C1-marco/catalogo.md`
+  - `Bibliografia/EjecucionTesis/C1-marco/tesis-y-trabajos-similares.md`
+  - `Bibliografia/EjecucionTesis/C1-marco/README.md`
+  - `shared/seguimiento/pendiente.yaml`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - `total: 221` en `C1-marco/catalogo.yaml`.
+  - Abrir `C1-marco/huecos-bibliografia.md`.
+  - C1 sigue `en_progreso`.
+- Estado: hecho
+
+## 2026-08-15 — Análisis de opciones S5 (16 cadenas)
+- Autor: Isaac
+- Ámbito: docs
+- Qué se hizo:
+  - Se documentaron 6 técnicas solas, **16 combinaciones** en cadena y 5 cascadas/campañas, con hipótesis de tokens, calidad y tiempo.
+  - No se cerró C3 ni se tocó código del prototipo.
+- Por qué:
+  - Las 8 recetas previas no cubrían el espacio de diseño ni el cruce tokens/calidad/latencia pedido para decidir el compare ≤3.
+- Archivos tocados:
+  - `Bibliografia/EjecucionTesis/tecnicas-y-combinaciones/analisis-opciones-s5.md`
+  - `Bibliografia/EjecucionTesis/tecnicas-y-combinaciones/opciones-s5.yaml`
+  - `Bibliografia/EjecucionTesis/tecnicas-y-combinaciones/README.md`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - Abrir `analisis-opciones-s5.md` y confirmar 16 filas en la tabla de cadenas.
+  - C3 sigue pendiente: esto es mapa, no decisión entra/no entra.
+- Estado: hecho
+
+## 2026-08-15 — Carpeta Combinaciones tecnicas Reduccion de tokens
+- Autor: Isaac
+- Ámbito: docs
+- Qué se hizo:
+  - Se reconstruyó la comparación S5 en `Bibliografia/EjecucionTesis/Combinaciones tecnicas Reduccion de tokens/`: índice general (16× título/motivo/flujo/tabla), una carpeta por combinación, y `00-shared/` para no repetir implementación.
+  - No se tocó código del prototipo ni se cerró C3.
+- Por qué:
+  - Hacía falta un mapa navegable (no una sola tabla) con flujos y costos, y un apartado de reuso entre recetas.
+- Archivos tocados:
+  - `Bibliografia/EjecucionTesis/Combinaciones tecnicas Reduccion de tokens/`
+  - `Bibliografia/EjecucionTesis/README.md`
+  - `Bibliografia/EjecucionTesis/indice.yaml`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - Abrir `Combinaciones tecnicas Reduccion de tokens/README.md` y `00-general-combinaciones.md`.
+  - Confirmar 16 carpetas `01-`…`16-` y `00-shared/matriz-reuso.md`.
+- Estado: hecho
+
+## 2026-09-04 — Esqueleto S1–S4 ElMisio + candado pytest local
+- Autor: Isaac
+- Ámbito: experimento
+- Qué se hizo:
+  - Se cableó S1–S4 del prototipo sobre ElMisio sin tocar `POST /answer/`: `ConversationSource`, `run_until_s4`, bootstrap FAISS/BM25 sin Groq, catálogo S5 con ids stub.
+  - Suite perdurable `elmisio_s4` (goldens de trámites + fingerprint de KB) para detectar regresiones antes de trabajar S5.
+- Por qué:
+  - Isaac y Mauricio necesitan un candado local, posterior a un cambio, que demuestre que mensaje/conversación/retrieval siguen andando.
+- Archivos tocados:
+  - `prototipo/core/pipeline.py`
+  - `prototipo/core/turn.py`
+  - `prototipo/adapters/elmisio/retrieval_stack.py`
+  - `prototipo/adapters/elmisio/conversation.py`
+  - `prototipo/adapters/elmisio/retriever.py`
+  - `prototipo/tests/test_elmisio_s1_s4.py`
+  - `prototipo/tests/goldens/`
+  - `prototipo/README.md`
+  - `README.md`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - `py -3 -m pytest prototipo/tests -q -m "not elmisio_s4"`
+  - Con venv ElMisio: `py -3 -m pytest prototipo/tests/test_elmisio_s1_s4.py -m elmisio_s4`
+- Estado: hecho
+
+## 2026-09-04 — Skill de cierre: tests acumulados de fases
+- Autor: Isaac
+- Ámbito: experimento | docs
+- Qué se hizo:
+  - Skill `cierre-tests-fases`: al terminar un proceso de `prototipo/` corre **toda** `prototipo/tests` (viejos + nuevos). Inventario en `suite.md`; script `scripts/run_suite.py`.
+  - Se enganchó en `shared/AGENTS.md` (proceso C de cierre).
+- Por qué:
+  - Que S5+ no deje de correr el candado S1–S4 ni el núcleo Identity.
+- Archivos tocados:
+  - `.cursor/skills/cierre-tests-fases/`
+  - `shared/AGENTS.md`
+  - `prototipo/README.md`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - `py -3 .cursor/skills/cierre-tests-fases/scripts/run_suite.py`
+- Estado: hecho
+
+## 2026-09-04 — Docker prototipo: API + Angular testers
+- Autor: Isaac
+- Ámbito: experimento | docker
+- Qué se hizo:
+  - FastAPI `prototipo.http.app` (`/chat`, `/phases`) y frontend Angular en `prototipo/web/`.
+  - Compose `prototipo/deploy/docker-compose.yml` (api + web). ElMisio React/`/answer/` no se toca.
+- Por qué:
+  - Mismo entorno para Isaac, Mauricio y testers, sin el venv copiado de otra PC.
+- Archivos tocados:
+  - `prototipo/http/app.py`
+  - `prototipo/web/`
+  - `prototipo/deploy/`
+  - `.dockerignore`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - `docker compose -f prototipo/deploy/docker-compose.yml up --build`
+  - Abrir http://localhost:4200
+- Estado: hecho
+
+## 2026-09-04 — Contrato v1 S1–S4 + chat Angular (antes de Docker)
+- Autor: Isaac
+- Ámbito: experimento | front | back | docker
+- Qué se hizo:
+  - Contrato HTTP `/v1/chat`: S1–S4 locales, `prompt_built=false` por defecto.
+  - `GET /v1/libraries` lista libs actuales y previstas (S5 reducción, S6, S7).
+  - Frontend Angular estilo chatbot (burbujas, Enter, nueva charla, fuentes).
+  - Front y back solo se hablan por JSON (`api.types.ts` ↔ `http/contracts.py`).
+- Por qué:
+  - Verificar cajas negras y fases 1–4 antes de construir las imágenes Docker.
+- Archivos tocados:
+  - `prototipo/http/contracts.py`
+  - `prototipo/http/chat.py`
+  - `prototipo/http/libraries.py`
+  - `prototipo/http/app.py`
+  - `prototipo/web/src/app/`
+  - `prototipo/tests/test_http_app.py`
+  - `prototipo/tests/test_libraries_inventory.py`
+  - `prototipo/deploy/README.md`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - `py -3 -m pytest prototipo/tests -q --tb=short`
+- Estado: hecho
+
+## 2026-09-04 — KB ElMisio embebida en la imagen API
+- Autor: Isaac
+- Ámbito: experimento | docker
+- Qué se hizo:
+  - La imagen `api` copia `base_conocimiento_resumido/` (PDFs de trámites) y `App/faiss_index/`.
+  - Se quitaron los bind-mounts: el contenedor no depende del disco del host.
+  - El build falla si faltan los documentos (`python -m prototipo.http.knowledge`).
+  - `GET /v1/knowledge` lista categorías y PDFs.
+- Por qué:
+  - La fuente de verdad de ElMisio tiene que viajar con el backend (VPS/testers).
+- Archivos tocados:
+  - `prototipo/http/knowledge.py`
+  - `prototipo/http/runtime.py`
+  - `prototipo/http/app.py`
+  - `prototipo/deploy/api.Dockerfile`
+  - `prototipo/deploy/docker-compose.yml`
+  - `.dockerignore`
+  - `prototipo/tests/test_knowledge_elmisio.py`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - `py -3 -m pytest prototipo/tests/test_knowledge_elmisio.py -q`
+  - Tras el build: `GET http://localhost:8000/v1/knowledge`
+- Estado: hecho
+
+## 2026-09-05 — Motores S5 offline y 16 secuencias YAML
+- Autor: Isaac
+- Ámbito: experimento
+- Qué se hizo:
+  - Las 11 técnicas del catálogo dejaron de ser stubs: comprimen con motores extractivos offline (sin Docker ni pesos).
+  - Se agregó `prototipo/compression/offline/` (texto, truncate, rerank, pruning, RECOMP, LLMLingua-2/LongLLMLingua aproximados, CompAct, EXIT, CPC).
+  - Se cablearon las 16 combinaciones C-RT … C-R3LT como YAML en `prototipo/compression/sequences/`.
+  - LLMLingua-2 acepta `backend=library` (adapter existente); el default es `offline`.
+  - Tests nuevos: `test_s5_techniques.py`, `test_s5_sequences.py`. No se enganchó C6 (retrieve ElMisio una vez).
+- Por qué:
+  - El compare y las cadenas YAML tenían que producir contextos distintos para medir tokens; los stubs no comprimían.
+- Archivos tocados:
+  - `prototipo/compression/offline/`
+  - `prototipo/compression/techniques/`
+  - `prototipo/compression/catalog/methods.yaml`
+  - `prototipo/compression/sequences/`
+  - `prototipo/tests/test_s5_techniques.py`
+  - `prototipo/tests/test_s5_sequences.py`
+  - `prototipo/README.md`
+  - `.cursor/skills/cierre-tests-fases/suite.md`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - `py -3 -m pytest prototipo/tests -q --tb=short` (cwd `d:\Tesis`). Sin Docker.
+  - Núcleo + S5: 108 passed. `elmisio_s4` (13) falla en este entorno por falta de `langchain_huggingface` (deps del backend, no regresión S5).
+- Estado: hecho
+
+## 2026-09-05 — Módulos S5 con contrato compartido y NOTES de tesis
+- Autor: Isaac
+- Ámbito: experimento
+- Qué se hizo:
+  - Contrato único `TechniqueInput`/`TechniqueOutput` + metadata `s5_*` (`compression/contract.py`, `modules/LENGUAJE.md`).
+  - Una carpeta por técnica en `compression/modules/` (motor + NOTES.md a nivel TFC). Fachadas del catálogo sin cambiar de firma.
+  - Diez agentes profundizaron identity, truncate, rerank, pruning, RECOMP/summarization, LLMLingua-2, LongLLMLingua, CompAct, EXIT y CPC (ancla, gap vs paper, tests).
+  - LongLLMLingua compone `RerankEngine` + `LLMLingua2Engine` (no duplica algoritmos).
+- Por qué:
+  - Modularidad y un idioma compartido para encadenar YAML y comparar ramas sin 16 implementaciones.
+- Archivos tocados:
+  - `prototipo/compression/contract.py`
+  - `prototipo/compression/modules/`
+  - `prototipo/compression/techniques/`
+  - `prototipo/tests/test_s5_*.py`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - `py -3 -m pytest prototipo/tests -q --tb=short` → 194 passed. 13 errors `elmisio_s4` por entorno (sin `langchain_huggingface`).
+- Estado: hecho
+
+## 2026-09-05 — Comentarios de proceso técnico en motores S5
+- Autor: Isaac
+- Ámbito: experimento
+- Qué se hizo:
+  - Se documentó el proceso de cada técnica en el motor (`apply`) y en la fachada del catálogo, ordenado por unidad y criterio: chunk (identity, truncate, rerank), oración (pruning, RECOMP, CompAct, EXIT, CPC), token/prompt (LLMLingua-2, LongLLMLingua).
+  - Cada comentario nombra pasos del paper, GAP offline y qué no es esa técnica (p. ej. CPC ≠ pruning; EXIT puntúa la ventana; CompAct itera).
+  - Se alineó el vocabulario compartido de `offline/units.py` y los scorers de `offline/text.py` (`overlap_score` vs `bow_cosine`).
+- Por qué:
+  - Que el código de S5 se lea como la técnica (split → score → criterio de parada → rebuild), no como un script genérico de recorte.
+- Archivos tocados:
+  - `prototipo/compression/modules/*/engine.py`
+  - `prototipo/compression/techniques/*.py`
+  - `prototipo/compression/offline/units.py`
+  - `prototipo/compression/offline/text.py`
+  - `prototipo/compression/technique.py`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - `py -3 -m pytest prototipo/tests -q --tb=short` (cwd `d:\Tesis`) → 199 passed, 13 errors `elmisio_s4` por entorno (sin `langchain_huggingface`). Comentarios: no cambian la lógica.
+- Estado: hecho
+
+## 2026-09-05 — Front Angular: chat + comparación ciega ≤3
+- Autor: Isaac
+- Ámbito: front
+- Qué se hizo:
+  - Angular con chat (selector de técnica o conjunto) y comparación ciega: misma pregunta, hasta 3 respuestas A/B/C.
+  - API `GET /v1/catalog`, `POST /v1/compare` y `POST /v1/compare/choice`.
+- Por qué:
+  - Preparar la UI para mostrar hasta 3 respuestas a la misma consulta, cada una con una técnica distinta.
+- Archivos tocados:
+  - `prototipo/web/src/app/`
+  - `prototipo/http/catalog.py`
+  - `prototipo/http/compare.py`
+  - `prototipo/http/app.py`
+  - `prototipo/tests/test_http_compare.py`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - UI: http://localhost:4200 · API: http://127.0.0.1:8000/v1/catalog
+  - `py -3 -m pytest prototipo/tests -q --tb=short` → 199 passed, 13 errors `elmisio_s4` por entorno.
+- Estado: hecho
+
+## 2026-09-06 — Identidad del tester: nombre, DNI y reingreso
+- Autor: Isaac
+- Ámbito: front | back
+- Qué se hizo:
+  - El consentimiento deja claro que se piden nombre, apellido, correo y DNI.
+  - `POST /v1/lab/identify` busca por correo+DNI antes de crear: si ya existe, reusa el registro; el login desconocido no da de alta.
+  - La ficha queda solo para datos de muestra; si el perfil ya está, el reingreso va al chat.
+- Por qué:
+  - Evitar duplicar testers y permitir retomar la sesión sin volver a registrarse.
+- Archivos tocados:
+  - `prototipo/lab/service.py`
+  - `prototipo/lab/seed.py`
+  - `prototipo/lab/stats.py`
+  - `prototipo/http/lab.py`
+  - `prototipo/http/contracts.py`
+  - `prototipo/tests/test_lab_http.py`
+  - `prototipo/web/src/app/lab.store.ts`
+  - `prototipo/web/src/app/lab.types.ts`
+  - `prototipo/web/src/app/views/consentimiento/`
+  - `prototipo/web/src/app/views/ficha/`
+  - `prototipo/web/src/app/views/usuarios/usuarios.view.html`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - UI: http://127.0.0.1:4300/participante/consentimiento
+  - `py -3 -m pytest prototipo/tests -q --tb=short` (cwd `d:\Tesis`) → 265 passed, 13 errors `elmisio_s4` por entorno (sin `langchain_huggingface`).
+- Estado: hecho
+
+## 2026-09-07 — Saludo no vuelca la base de trámites
+- Autor: Isaac
+- Ámbito: back
+- Qué se hizo:
+  - Un “Hola” (y charla corta) ya no dispara retrieve ni pega PDFs en las opciones A/B/C.
+  - El chat responde breve como ElMisio y pide el trámite. Las consultas reales siguen igual.
+- Por qué:
+  - El retrieve semántico de un saludo devolvía documentos al azar y el modelo los listaba enteros.
+- Archivos tocados:
+  - `prototipo/core/chitchat.py`
+  - `prototipo/core/identity.py`
+  - `prototipo/http/compare.py`
+  - `prototipo/http/chat.py`
+  - `prototipo/http/llm.py`
+  - `prototipo/tests/test_chitchat.py`
+  - `prototipo/tests/test_http_compare.py`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - En el chat, mandar `Hola`: respuesta corta de ElMisio, sin volcado de municipalidad/EMSA/RENAPER.
+  - `py -3 -m pytest prototipo/tests -q --tb=short` (cwd `d:\Tesis`) → 271 passed, 13 errors `elmisio_s4` por entorno.
+- Estado: hecho
+
+## 2026-09-07 — Agente gestor de datos (Redis + ledger partido)
+- Autor: Isaac
+- Ámbito: back | docker | docs
+- Qué se hizo:
+  - Se agregó `DataManagerAgent` (`prototipo/data/`): cache caliente Redis/memoria, ledger durable partido (compare, técnicas, cupos por cliente, consultas frecuentes) e insights derivados.
+  - El mapa ciego A/B/C y los stats del lab dejan de vivir solo en dicts RAM; `bundle`/`session` reusan stats cacheadas por revisión.
+  - Compare cachea respuestas repetidas `(consulta, técnica, KB)` para no regenerar gold entre testers.
+  - HTTP admin: `GET /v1/lab/data`, `/insights`, `/compare`, `/quotas`, `/frequent`.
+  - Docker del prototipo levanta Redis (`TESIS_REDIS_URL`); sin Redis el fallback es memoria (tests).
+- Por qué:
+  - Acelerar lecturas frecuentes, separar el almacenamiento de la comparación de técnicas y facilitar el análisis (pairwise, cupos, consultas calientes) sin reconsultar todo el JSON.
+- Archivos tocados:
+  - `prototipo/data/*`
+  - `prototipo/lab/store.py`, `service.py`, `seed.py`, `export.py`
+  - `prototipo/http/compare.py`, `chat.py`, `lab.py`, `libraries.py`, `runtime.py`
+  - `prototipo/core/registry.py`
+  - `prototipo/deploy/docker-compose.yml`, `requirements-s-phases.txt`, `README.md`
+  - `prototipo/tests/test_data_agent.py`, `test_observers.py`, `conftest.py`
+  - `prototipo/diagramas/data-gestor.mmd`
+  - `README.md`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - `py -3 -m pytest prototipo/tests -q --tb=short --basetemp=d:\Tesis\.pytest-tmp`
+  - `GET /v1/lab/data` (admin JWT) después de un compare+choice.
+- Estado: hecho
+
+## 2026-09-07 — Persistencia SQL del laboratorio (Postgres + auditoría)
+- Autor: Isaac
+- Ámbito: back | docker | docs
+- Qué se hizo:
+  - Se reemplazó `lab_state.json` como fuente de verdad por tablas SQL (`lab_participants`, `lab_traces`, `lab_compare_runs`/`arms`, cupos, frecuentes, `lab_audit_log`).
+  - VPS/Docker: PostgreSQL 15 + Redis. Tests: SQLite con el mismo ORM.
+  - Cada mutate deja bitácora insert/update/delete. Admin: `GET /v1/lab/data/tables` y `/data/audit`.
+- Por qué:
+  - 100 testers × 10 preguntas y el control exacto de qué se escribió no caben en un JSON único.
+- Archivos tocados:
+  - `prototipo/data/db/*`
+  - `prototipo/lab/store.py`
+  - `prototipo/http/app.py`, `lab.py`, `contracts.py`
+  - `prototipo/deploy/docker-compose.yml`
+  - `prototipo/tests/test_lab_db.py`, `test_data_agent.py`, `conftest.py`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - `py -3 -m pytest prototipo/tests/test_lab_db.py prototipo/tests/test_lab_http.py prototipo/tests/test_data_agent.py -q --tb=short --basetemp=d:\Tesis\.pytest-tmp`
+- Estado: hecho
+
+## 2026-09-08 — Campaña S5: descarte lógico, scorer trámite y 6 políticas
+- Autor: Isaac
+- Ámbito: experimento | back | docs
+- Qué se hizo:
+  - Paso 1: descarte lógico de técnicas/combinaciones no candidatas (órdenes invertidos, xRAG, compact, sobrecompresión).
+  - Scorer `tramite` (params; default overlap intacto) en pruning/recomp/exit/cpc/llmlingua2/rerank.
+  - Cadenas EXIT `rerank_then_exit` y `rerank_exit_truncate` (18 YAML).
+  - Test masivo 30 preguntas × 17 políticas sobre PDFs reales de ElMisio (retrieve léxico, sin MiniLM).
+  - Corte final de 6 políticas en `freeze_six.yaml`.
+- Por qué:
+  - La cátedra pidió un conjunto acotado y representativo; había que medir antes de congelar.
+- Archivos tocados:
+  - `prototipo/compression/offline/text.py`
+  - `prototipo/compression/modules/*/engine.py` (scorer)
+  - `prototipo/compression/sequences/rerank_then_exit.yaml`
+  - `prototipo/compression/sequences/rerank_exit_truncate.yaml`
+  - `prototipo/evaluation/campaign_s5/`
+  - `prototipo/tests/test_s5_tramite_scorer.py`
+  - `prototipo/tests/test_campaign_s5.py`
+  - `prototipo/tests/test_kb_lexical.py`
+  - `prototipo/tests/test_s5_sequences.py`
+- Cómo verificar:
+  - `py -3 -m prototipo.evaluation.campaign_s5.run_campaign`
+  - `py -3 -m pytest prototipo/tests -q --tb=short --basetemp=d:\Tesis\.pytest-tmp`
+- Estado: hecho
+
+## 2026-09-08 — Ficha de evaluación por técnica (tiempo, costo, vale-la-pena)
+- Autor: Isaac
+- Ámbito: experimento | back
+- Qué se hizo:
+  - Cada técnica deja validez, reducción, hechos, dígitos, tokens recibidos/recortados, costo USD (Claude y Groq) y tiempos desde t=0: retrieve, S5 aislado, envío al LLM y respuesta.
+  - Compare y laboratorio persisten esas columnas. La campaña S5 agrega `worth_it` y `conclusions`.
+- Por qué:
+  - Hace falta poder discutir si comprimir vale la pena (calidad vs tiempo vs precio), no solo el ratio de tokens.
+- Archivos tocados:
+  - `prototipo/evaluation/cost_model.py`
+  - `prototipo/evaluation/technique_eval.py`
+  - `prototipo/evaluation/campaign_s5/run_campaign.py`
+  - `prototipo/orchestration/orchestrator.py`
+  - `prototipo/http/compare.py`
+  - `prototipo/lab/seed.py`, `export.py`, `service.py`
+  - `prototipo/tests/test_technique_eval.py`
+- Cómo verificar:
+  - `py -3 -m pytest prototipo/tests/test_technique_eval.py prototipo/tests/test_campaign_s5.py prototipo/tests/test_api_orchestrator.py -q --tb=short --basetemp=d:\Tesis\.pytest-tmp`
+- Estado: hecho
+
+## 2026-09-08 — Glosario canónico de métricas (concepto y homónimos)
+- Autor: Isaac
+- Ámbito: docs | experimento
+- Qué se hizo:
+  - Fuente de significado `prototipo/evaluation/METRICAS.md`: concepto, fórmula, unidad y lo que no es cada campo.
+  - Inventario de claves trabado por test contra el dataclass y los alias de campaña/lab.
+  - Codebook del laboratorio apunta al glosario y advierte el homónimo `tokens_out`.
+- Por qué:
+  - Al escribir resultados no hay que reinterpretar columnas (validez ≠ Likert, tokens_out campaña ≠ completion, costo USD ≠ reduce_ms).
+- Archivos tocados:
+  - `prototipo/evaluation/METRICAS.md`
+  - `prototipo/evaluation/metric_catalog.py`
+  - `prototipo/evaluation/campaign_s5/README.md`
+  - `prototipo/README.md`
+  - `prototipo/lab/seed.py`
+  - `prototipo/tests/test_metric_glossary.py`
+- Cómo verificar:
+  - `py -3 -m pytest prototipo/tests/test_metric_glossary.py -q --tb=short`
+- Estado: hecho

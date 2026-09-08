@@ -1,0 +1,10 @@
+flowchart TD
+  IN["6 chunks S4"]
+  R["rerank"]
+  P["pruning"]
+  T["truncate"]
+  OUT["a Groq"]
+  IN --> R
+  R --> P
+  P --> T
+  T --> OUT

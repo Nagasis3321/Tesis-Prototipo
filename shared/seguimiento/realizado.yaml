@@ -1,0 +1,58 @@
+# Registro de trabajo REALIZADO (append-only a nivel de ítems)
+# Cada entrada se mueve desde pendiente.yaml al completarse.
+# No reescribir entradas viejas; solo agregar.
+
+schema_version: "1.0"
+actualizado: "2026-08-12"
+
+items:
+  - id: SETUP-1
+    origen: infra_colaboracion
+    titulo: Capa shared (PML) + recurso Anteproyecto
+    completado: "2026-08-12"
+    autor: Isaac
+    macro_fase: null
+    resumen: >
+      Extracción estructurada del anteproyecto (objetivos, proceso, tablas,
+      stack, roles) y protocolo AGENTS.md / index.yaml.
+    evidencia:
+      - shared/AGENTS.md
+      - shared/anteproyecto/
+      - shared/index.yaml
+    movido_desde: "creación inicial (no estaba en pendiente)"
+
+  - id: SETUP-2
+    origen: infra_colaboracion
+    titulo: Informe de estado ElMisio
+    completado: "2026-08-12"
+    autor: Isaac
+    resumen: >
+      Arquitectura, levantamiento, Docker ROJO, riesgos Git y planes
+      GitHub/Docker documentados.
+    evidencia:
+      - shared/elmisio/estado-actual.md
+
+  - id: SETUP-3
+    origen: infra_colaboracion
+    titulo: README colaboración + Cambios/ + proceso normativo
+    completado: "2026-08-12"
+    autor: Isaac
+    resumen: >
+      Guía de levantamiento, logs Isaac/Mauricio y proceso obligatorio
+      final-readme-cambios.
+    evidencia:
+      - README.md
+      - Cambios/
+      - shared/processes/final-readme-cambios.md
+
+  - id: SETUP-4
+    origen: infra_colaboracion
+    titulo: Sistema de seguimiento pendiente/realizado
+    completado: "2026-08-12"
+    autor: Isaac
+    resumen: >
+      Board y YAML de pendiente/realizado basados en el cronograma;
+      orden: investigación → métodos/bibliotecas → implementación ElMisio.
+    evidencia:
+      - shared/seguimiento/
+      - shared/processes/seguimiento-pendiente-realizado.md

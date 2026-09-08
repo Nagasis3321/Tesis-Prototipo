@@ -1,0 +1,194 @@
+# Políticas a medir en el test masivo S5. ids estables.
+# scorer=tramite donde el motor lo acepte; si aún no existe, se ignora.
+
+policies:
+  # --- Anclas ---
+  - id: identity
+    kind: technique
+    method_id: identity
+    role: anchor
+    family: control
+
+  - id: truncate_chars
+    kind: technique
+    method_id: truncate_chars
+    role: anchor
+    family: truncate
+    params:
+      max_chars: 1200
+
+  # --- Solas ---
+  - id: pruning
+    kind: technique
+    method_id: pruning
+    role: candidate
+    family: prune
+    params:
+      keep_ratio: 0.5
+      scorer: tramite
+
+  - id: llmlingua2
+    kind: technique
+    method_id: llmlingua2
+    role: candidate
+    family: prompt
+    params:
+      target_tokens: 400
+      scorer: tramite
+      backend: offline
+
+  - id: recomp
+    kind: technique
+    method_id: recomp
+    role: candidate
+    family: summarize
+    params:
+      max_tokens: 256
+      scorer: tramite
+
+  - id: exit
+    kind: technique
+    method_id: exit
+    role: candidate
+    family: prune
+    params:
+      keep_ratio: 0.5
+      window: 1
+      scorer: tramite
+
+  - id: cpc
+    kind: technique
+    method_id: cpc
+    role: candidate
+    family: prune
+    params:
+      keep_ratio: 0.5
+
+  # --- Combinaciones existentes (sequence = filename en compression/sequences/) ---
+  - id: rerank_then_truncate
+    kind: sequence
+    method_id: rerank_then_truncate
+    role: candidate
+    family: combo
+    steps:
+      - method: rerank
+        params: {top_n: 5, scorer: tramite}
+      - method: truncate_chars
+        params: {max_chars: 800}
+
+  - id: rerank_then_llmlingua2
+    kind: sequence
+    method_id: rerank_then_llmlingua2
+    role: candidate
+    family: combo
+    steps:
+      - method: rerank
+        params: {top_n: 7, scorer: tramite}
+      - method: llmlingua2
+        params: {target_tokens: 400, backend: offline, scorer: tramite}
+
+  - id: rerank_then_pruning
+    kind: sequence
+    method_id: rerank_then_pruning
+    role: candidate
+    family: combo
+    steps:
+      - method: rerank
+        params: {top_n: 5, scorer: tramite}
+      - method: pruning
+        params: {keep_ratio: 0.5, scorer: tramite}
+
+  - id: rerank_then_summarization
+    kind: sequence
+    method_id: rerank_then_summarization
+    role: candidate
+    family: combo
+    steps:
+      - method: rerank
+        params: {top_n: 5, scorer: tramite}
+      - method: summarization
+        params: {max_tokens: 256, scorer: tramite}
+
+  - id: pruning_then_truncate
+    kind: sequence
+    method_id: pruning_then_truncate
+    role: candidate
+    family: combo
+    steps:
+      - method: pruning
+        params: {keep_ratio: 0.5, scorer: tramite}
+      - method: truncate_chars
+        params: {max_chars: 1200}
+
+  - id: rerank_pruning_truncate
+    kind: sequence
+    method_id: rerank_pruning_truncate
+    role: candidate
+    family: combo
+    steps:
+      - method: rerank
+        params: {top_n: 5, scorer: tramite}
+      - method: pruning
+        params: {keep_ratio: 0.5, scorer: tramite}
+      - method: truncate_chars
+        params: {max_chars: 1200}
+
+  - id: rerank_llmlingua2_truncate
+    kind: sequence
+    method_id: rerank_llmlingua2_truncate
+    role: candidate
+    family: combo
+    steps:
+      - method: rerank
+        params: {top_n: 5, scorer: tramite}
+      - method: llmlingua2
+        params: {target_tokens: 400, backend: offline, scorer: tramite}
+      - method: truncate_chars
+        params: {max_chars: 1200}
+
+  - id: llmlingua2_then_truncate
+    kind: sequence
+    method_id: llmlingua2_then_truncate
+    role: candidate
+    family: combo
+    steps:
+      - method: llmlingua2
+        params: {target_tokens: 400, backend: offline, scorer: tramite}
+      - method: truncate_chars
+        params: {max_chars: 1200}
+
+  # --- Combinaciones nuevas: inline (si aparece el YAML, el runner prefiere sequence) ---
+  - id: rerank_then_exit
+    kind: inline
+    method_id: rerank_then_exit
+    role: candidate
+    family: combo
+    steps:
+      - method: rerank
+        params:
+          top_n: 5
+          scorer: tramite
+      - method: exit
+        params:
+          keep_ratio: 0.5
+          window: 1
+          scorer: tramite
+
+  - id: rerank_exit_truncate
+    kind: inline
+    method_id: rerank_exit_truncate
+    role: candidate
+    family: combo
+    steps:
+      - method: rerank
+        params:
+          top_n: 5
+          scorer: tramite
+      - method: exit
+        params:
+          keep_ratio: 0.5
+          window: 1
+          scorer: tramite
+      - method: truncate_chars
+        params:
+          max_chars: 1200

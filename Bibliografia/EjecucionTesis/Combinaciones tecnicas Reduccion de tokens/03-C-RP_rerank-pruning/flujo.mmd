@@ -1,0 +1,8 @@
+flowchart TD
+  IN["6 chunks S4"]
+  R["rerank top_n=5"]
+  P["pruning keep 0.5"]
+  OUT["spans a Groq"]
+  IN --> R
+  R --> P
+  P --> OUT

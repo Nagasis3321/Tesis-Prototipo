@@ -1,0 +1,951 @@
+# 30 preguntas estratificadas por las 9 carpetas reales de KB ElMisio.
+# seed_chunks: 1–2 relevantes + ruido S4 (otro organismo + FAQ chatbot).
+
+- id: Q01
+  category: Registro nacional de las personas
+  difficulty: baja
+  question: "¿Cómo tramito el DNI en RENAPER Posadas?"
+  must_keep:
+    - dni
+    - renaper
+    - sarmiento
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Inscripción y renovación de DNI en el centro RENAPER de Posadas. La sede
+        atiende de lunes a viernes de 8 a 14 en calle Sarmiento 2150, barrio
+        Villa Sarita. Debe llevar DNI anterior o partida de nacimiento, foto 4x4
+        fondo celeste y comprobante de turno. El arancel del DNI card es de
+        $3500 y se paga en boleta de Banco Nación o Pago Fácil. El trámite
+        demora 15 días hábiles. No se atiende sin turno previo. Teléfono de
+        mesa de entrada 0376 444-1180. Menores de 14 años deben ir con padre,
+        madre o tutor y DNI de ambos. Extraños al registro no se inscriben en
+        esta ventanilla.
+    - id: relevant_b
+      text: >-
+        RENAPER Posadas también toma trámites de DNI por extravío. Hay que
+        denunciar en la comisaría, llevar la denuncia y solicitar un nuevo
+        ejemplar. El horario de denuncia preventiva en el mismo predio es de
+        8 a 13. El código de seguimiento se envía por SMS al 138.
+    - id: noise_a
+      text: >-
+        La Agencia Tributaria de Misiones (ATM) habilita la clave fiscal en
+        atmisiones.gob.ar. No se tramita DNI. Ingresos Brutos, impuesto
+        inmobiliario y sellos se pagan por home banking o en sucursales del
+        Banco Macro. La oficina de Posadas está en Bolívar 1976, de 7:30 a 12:30.
+    - id: noise_b
+      text: >-
+        Preguntas frecuentes del ChatBot ElMisio. Cómo crear un usuario, cómo
+        recuperar la contraseña y cuáles son los términos y condiciones del
+        portal ciudadano. ElMisio no reemplaza la ventanilla presencial ni
+        emite turnos por sí mismo.
+
+- id: Q02
+  category: Registro nacional de las personas
+  difficulty: media
+  question: "¿Qué necesito para sacar el pasaporte en RENAPER?"
+  must_keep:
+    - pasaporte
+    - dni
+    - renaper
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Pasaporte argentino en RENAPER Misiones. Requisitos: DNI vigente en
+        mano, foto 4x4 tomada en el centro y pago del arancel de $45000 en
+        boleta oficial. La sede de Posadas (Sarmiento 2150) toma pasaportes
+        de lunes a viernes de 8 a 12. El trámite tarda 20 días hábiles y se
+        retira con DNI. Menores: autorización de ambos progenitores y partidas.
+        No se acepta DNI vencido ni fotocopia. Turno en argentina.gob.ar/renaper.
+        Si el DNI está en trámite, hay que esperar el ejemplar nuevo.
+    - id: noise_a
+      text: >-
+        Hospital Escuela de Agudos Ramón Madariaga. Los turnos de clínica
+        médica se sacan por ALEGRAMED. Guardia las 24 horas en Av. Marconi 3736.
+        No se tramita pasaporte ni DNI en el hospital.
+    - id: noise_b
+      text: >-
+        El ChatBot ElMisio responde consultas de trámites provinciales. Si no
+        encuentra el dato, pide que reformules la pregunta. No guarda claves
+        bancarias ni fotos de DNI.
+    - id: noise_c
+      text: >-
+        Energía de Misiones S.A. (EMSA) informa cortes programados en el 0800
+        y en energiademisiones.com.ar. Oficinas comerciales de 7 a 13.
+
+- id: Q03
+  category: Registro nacional de las personas
+  difficulty: baja
+  question: "¿Cuál es el horario y la sede de RENAPER en Posadas?"
+  must_keep:
+    - horario
+    - renaper
+    - 14
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Centro de documentación RENAPER Posadas, calle Sarmiento 2150. Horario
+        de atención al público: lunes a viernes de 8 a 14, feriados cerrado.
+        Ventanilla de consulta de trámites hasta las 13:30. Sábados no hay
+        atención. El ingreso es por turno digital; cupos extras a las 8:15
+        según disponibilidad. Estacionamiento sobre Sarmiento. Línea de
+        colectivos 8, 12 y 15. En enero el horario se recorta a 8 a 12 por
+        receso.
+    - id: noise_a
+      text: >-
+        Municipalidad de Posadas, Dirección de Licencias. La oficina de
+        conducir atiende de lunes a viernes de 7 a 13 en calle Buenos Aires
+        1950. Examen teórico martes y jueves 9:00. No es RENAPER.
+    - id: noise_b
+      text: >-
+        FAQ ElMisio: el asistente funciona las 24 horas. No emite certificados
+        oficiales. Los horarios que cita provienen de la base de conocimiento
+        de trámites de Misiones.
+    - id: noise_c
+      text: >-
+        Policía de Misiones, certificado de domicilio. Comisaría seccional
+        según barrio, de 8 a 20. Llevar DNI y dos testigos.
+
+- id: Q04
+  category: Agencia tributaria de Misiones
+  difficulty: baja
+  question: "¿Cómo obtengo la clave fiscal de ATM Misiones?"
+  must_keep:
+    - clave
+    - fiscal
+    - atm
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Clave fiscal de la Agencia Tributaria de Misiones (ATM). Se tramita
+        en atmisiones.gob.ar, sección Clave Fiscal, o de forma presencial en
+        Bolívar 1976, Posadas, lunes a viernes de 7:30 a 12:30. Requisitos:
+        CUIT/CUIL, DNI y mail personal. La clave se activa en 24 horas y
+        sirve para Ingresos Brutos, impuesto inmobiliario y sellos. Nivel 3
+        exige biometría en sucursal. No compartir la clave. Mesa de ayuda
+        0376 444-9000 interno 120. Si olvidás la clave, el recupero pide el
+        mail registrado y un código de 6 dígitos.
+    - id: noise_a
+      text: >-
+        RENAPER no emite clave fiscal. El DNI se tramita en Sarmiento 2150
+        de 8 a 14. Pasaporte y DNI card son otro organismo nacional.
+    - id: noise_b
+      text: >-
+        ElMisio es un chatbot de trámites. No genera claves fiscales ni
+        contraseñas de home banking. Ante duda de seguridad, cerrá la sesión.
+    - id: noise_c
+      text: >-
+        Boleto estudiantil gratuito: 80 pasajes mensuales para universitarios.
+        Centros de Atención al Usuario lunes a sábados de 8 a 17.
+
+- id: Q05
+  category: Agencia tributaria de Misiones
+  difficulty: media
+  question: "¿Cómo consulto la situación fiscal en ATM con clave fiscal?"
+  must_keep:
+    - situacion
+    - fiscal
+    - atmisiones
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Consulta de situación fiscal en ATM. Entrá a atmisiones.gob.ar, ingresá
+        con clave fiscal y elegí Consultas / Situación fiscal. Allí figuran
+        deudas de Ingresos Brutos, impuesto inmobiliario y planes de pago.
+        El comprobante se descarga en PDF. Si hay intimación, el plazo es de
+        15 días hábiles. Oficina presencial Bolívar 1976, ventanilla 4, de
+        7:30 a 12:30. El sistema corta a las 23:00. CUIT inválido pide
+        recarga del padrón. Teléfono 0376 444-9000.
+    - id: relevant_b
+      text: >-
+        Ingresos Brutos convenio multilateral se declara el día 20 de cada
+        mes. El formulario CM03 se adjunta en la misma clave fiscal de ATM.
+    - id: noise_a
+      text: >-
+        Hospital Madariaga: turnos por ALEGRAMED, Av. Marconi 3736. No hay
+        consulta fiscal en el hospital.
+    - id: noise_b
+      text: >-
+        FAQ del ChatBot: si ElMisio no entiende “situación fiscal”, probá
+        “deuda ATM” o “Ingresos Brutos”. No pide tu clave.
+
+- id: Q06
+  category: Agencia tributaria de Misiones
+  difficulty: media
+  question: "¿Dónde pago el impuesto inmobiliario de ATM?"
+  must_keep:
+    - inmobiliario
+    - atm
+    - 10
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Impuesto inmobiliario provincial (ATM). Vence el día 10 de cada mes
+        o el hábil siguiente. Medios de pago: home banking (Macro, Nación,
+        Credicoop), Pago Fácil, Rapipago y caja de Bolívar 1976 de 7:30 a
+        12:00. La boleta se imprime desde atmisiones.gob.ar con clave fiscal
+        o con la partida provincial de 12 dígitos. Descuento del 10% por
+        pago anual en febrero. Recargo diario 0,1% después del vencimiento.
+        Consultas en 0376 444-9000 interno 210.
+    - id: noise_a
+      text: >-
+        EMSA factura el servicio eléctrico. El vencimiento de la luz no es
+        el impuesto inmobiliario. Oficinas comerciales de 7 a 13. Pago en
+        energiademisiones.com.ar o Pago Fácil.
+    - id: noise_b
+      text: >-
+        ElMisio explica trámites. No cobra impuestos ni emite boletas. Si
+        el enlace de ATM no abre, usá el sitio oficial en un navegador.
+    - id: noise_c
+      text: >-
+        Calendario de vacunación: vacuna antigripal de abril a junio en
+        vacunatorios públicos. No relacionado con rentas.
+
+- id: Q07
+  category: Boleto estudiantil gratuito
+  difficulty: baja
+  question: "¿Cómo tramito el boleto estudiantil gratuito en Posadas?"
+  must_keep:
+    - boleto
+    - estudiantil
+    - 80
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Boleto Estudiantil Estatal Gratuito (BEEG) de Misiones. Universitarios
+        tienen 80 pasajes mensuales; secundarios, 40. Se gestiona en los
+        Centros de Atención al Usuario (CAU) de Posadas, lunes a sábados de
+        8 a 17, o por WhatsApp 3765 022276. Documentos: DNI original,
+        constancia de inscripción del cuatrimestre y foto carnet. La tarjeta
+        se retira a las 72 horas. No se cobra arancel. Si la tarjeta se pierde,
+        el duplicado tarda 5 días hábiles y se bloquea la anterior. El cupo
+        se recarga el día 1 de cada mes a las 00:00.
+    - id: noise_a
+      text: >-
+        Policía de Misiones: certificado de domicilio. No habilita el boleto
+        estudiantil. Llevar DNI y dos testigos mayores a la seccional.
+    - id: noise_b
+      text: >-
+        Preguntas frecuentes ElMisio: el bot no carga pasajes ni recarga
+        SUBE. Solo informa requisitos del boleto provincial.
+    - id: noise_c
+      text: >-
+        ATM clave fiscal en atmisiones.gob.ar. Oficina Bolívar 1976 de 7:30
+        a 12:30. Impuesto inmobiliario vence el día 10.
+
+- id: Q08
+  category: Boleto estudiantil gratuito
+  difficulty: baja
+  question: "¿Cuántos pasajes mensuales da el boleto universitario?"
+  must_keep:
+    - 80
+    - pasajes
+    - universitario
+  seed_chunks:
+    - id: relevant
+      text: >-
+        El boleto estudiantil universitario de Misiones otorga 80 pasajes
+        mensuales en líneas urbanas de Posadas y el área metropolitana.
+        Terciarios también reciben 80. Secundarios 40; primarios 20. El
+        saldo no se acumula al mes siguiente. El viaje interurbano a Garupá
+        descuenta 2 pasajes. Controladores pueden pedir DNI y constancia.
+        CAU lunes a sábados 8 a 17. WhatsApp 3765 022276. Si el mes tiene
+        receso académico, el cupo sigue siendo 80 y se recarga el día 1.
+    - id: noise_a
+      text: >-
+        RENAPER Posadas, Sarmiento 2150, 8 a 14. DNI card $3500. No entrega
+        pasajes de colectivo.
+    - id: noise_b
+      text: >-
+        ElMisio: si preguntás “cuántos pasajes”, el bot cita el cupo del
+        BEEG. No reserva asientos ni vende boletos de larga distancia.
+    - id: noise_c
+      text: >-
+        Hospital Madariaga, Av. Marconi 3736. Turnos ALEGRAMED. Guardia 24 h.
+
+- id: Q09
+  category: Boleto estudiantil gratuito
+  difficulty: media
+  question: "¿Dónde y en qué horario renuevo el boleto estudiantil?"
+  must_keep:
+    - cau
+    - 17
+    - boleto
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Renovación del boleto estudiantil en el CAU de Posadas (terminal de
+        ómnibus, módulo 2) y en el CAU del shopping. Horario: lunes a sábados
+        de 8 a 17, domingo cerrado. Llevar DNI, constancia nueva de alumno
+        regular y la tarjeta anterior. La renovación anual vence el 31 de
+        marzo. WhatsApp 3765 022276 para turno de renovación. Si el CAU está
+        saturado, habilitan mesa extra de 8 a 12 en la Plaza 9 de Julio.
+    - id: noise_a
+      text: >-
+        EMSA oficina comercial Posadas, Av. López Torres 3480, lunes a
+        viernes de 7 a 13. Pago de factura y denuncia de medidor. No renueva
+        boleto.
+    - id: noise_b
+      text: >-
+        FAQ ElMisio: el chatbot no saca turno en el CAU. Informa horarios
+        publicados en la base de conocimiento.
+    - id: noise_c
+      text: >-
+        Vacunas del calendario nacional: BCG, pentavalente, triple viral.
+        Vacunatorio del Parque de la Salud de 8 a 16.
+
+- id: Q10
+  category: Energia de Misiones SA
+  difficulty: baja
+  question: "¿Cuál es el horario de la oficina comercial de EMSA en Posadas?"
+  must_keep:
+    - emsa
+    - horario
+    - 13
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Oficina comercial de Energía de Misiones S.A. (EMSA) en Posadas:
+        Av. López Torres 3480, barrio Itaembé Miní. Horario de atención:
+        lunes a viernes de 7 a 13, sábados y feriados cerrado. Caja de
+        pagos hasta las 12:30. Reclamos de facturación ventanilla 3. Se
+        exige número de medidor o DNI del titular. Web energiademisiones.com.ar
+        y 0800-555-3672. En enero el horario de verano es 7 a 12. Estacionamiento
+        interno por calle lateral. Línea de colectivo 15.
+    - id: noise_a
+      text: >-
+        Agencia Tributaria de Misiones, Bolívar 1976, 7:30 a 12:30. Impuesto
+        inmobiliario vence el 10. No es la oficina de EMSA.
+    - id: noise_b
+      text: >-
+        ElMisio responde horarios de organismos. Si EMSA cambia el receso,
+        el dato se actualiza en la base. El bot no cobra facturas.
+    - id: noise_c
+      text: >-
+        RENAPER Sarmiento 2150, lunes a viernes 8 a 14. DNI y pasaporte.
+
+- id: Q11
+  category: Energia de Misiones SA
+  difficulty: media
+  question: "¿Cómo denuncio un corte de luz ante EMSA?"
+  must_keep:
+    - corte
+    - emsa
+    - 0800
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Denuncia de corte de luz EMSA. Llamá al 0800-555-3672 las 24 horas
+        o usá WhatsApp 3764 580100 indicando número de medidor, domicilio
+        y si hay vecinos afectados. También en energiademisiones.com.ar,
+        sección Reclamos. El número de ticket empieza con EM- y vence a las
+        48 horas si no hay visita. Cortes programados se anuncian 24 horas
+        antes. Si hay cables caídos, no toques y marcá 911 además de EMSA.
+        Oficina comercial López Torres 3480, 7 a 13, no toma emergencias
+        de red.
+    - id: noise_a
+      text: >-
+        Policía de Misiones: emergencias 911. Certificado de domicilio en
+        seccional, 8 a 20. No repara tendido eléctrico.
+    - id: noise_b
+      text: >-
+        FAQ ElMisio: el bot no abre reclamos en EMSA. Te indica el 0800 y
+        la web. No pidas que “mande un técnico”.
+    - id: noise_c
+      text: >-
+        Boleto estudiantil: 80 pasajes, CAU 8 a 17, WhatsApp 3765 022276.
+
+- id: Q12
+  category: Energia de Misiones SA
+  difficulty: baja
+  question: "¿Dónde pago la factura de EMSA?"
+  must_keep:
+    - factura
+    - emsa
+    - pago
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Pago de factura EMSA. Canales: Pago Fácil, Rapipago, Provincia Net,
+        home banking (Macro, Nación, Galicia) y caja de la oficina comercial
+        de López Torres 3480 de 7 a 12:30. También en energiademisiones.com.ar
+        con el código de 20 dígitos de la boleta. El vencimiento figura en
+        rojo; el segundo vencimiento suma 2%. Débito automático se adhiere
+        en ventanilla 2 con CBU. Factura digital al mail del titular en 48
+        horas. Consultas 0800-555-3672.
+    - id: noise_a
+      text: >-
+        ATM impuesto inmobiliario vence el 10. Pago en atmisiones.gob.ar.
+        No es la factura de luz de EMSA.
+    - id: noise_b
+      text: >-
+        ElMisio no procesa pagos. Si pegás el código de barras, el bot no
+        lo cobra: usá Pago Fácil o la web de EMSA.
+    - id: noise_c
+      text: >-
+        Hospital Madariaga: turnos ALEGRAMED. Av. Marconi 3736. No cobra luz.
+
+- id: Q13
+  category: Hospital Madariaga
+  difficulty: baja
+  question: "¿Cómo saco un turno en el Hospital Madariaga?"
+  must_keep:
+    - madariaga
+    - turno
+    - alegramed
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Hospital Escuela de Agudos Dr. Ramón Madariaga, Av. Marconi 3736,
+        Posadas. Turnos de consultorio externo por la app y web ALEGRAMED
+        (alegramed.com.ar) con DNI y fecha de nacimiento. Clínica médica:
+        solo DNI. Especialista: DNI más derivación vigente de 30 días.
+        Horario de admisión presencial lunes a viernes de 6:30 a 18:00.
+        Guardia las 24 horas por guardia central. Teléfono de turnos
+        0376 444-7700. No se dan turnos por ElMisio. Si ALEGRAMED está
+        saturado, la mesa 1 habilita cupos residuales a las 6:30.
+    - id: noise_a
+      text: >-
+        Municipalidad de Posadas, licencia de conducir. Buenos Aires 1950,
+        7 a 13. Examen teórico martes y jueves 9:00. No da turnos médicos.
+    - id: noise_b
+      text: >-
+        FAQ ElMisio: el chatbot explica cómo usar ALEGRAMED pero no reserva
+        el turno. Nunca pidas el DNI completo en el chat.
+    - id: noise_c
+      text: >-
+        EMSA López Torres 3480, 7 a 13. 0800-555-3672. Factura de luz.
+
+- id: Q14
+  category: Hospital Madariaga
+  difficulty: media
+  question: "¿Qué documentos pide ALEGRAMED para un turno de especialista?"
+  must_keep:
+    - alegramed
+    - derivacion
+    - dni
+  seed_chunks:
+    - id: relevant
+      text: >-
+        ALEGRAMED para especialista en el Madariaga. Cargá DNI, una
+        derivación firmada por médico de cabecera (máximo 30 días) y, si
+        es cirugía o imagen, el pedido en PDF. Sin derivación el sistema
+        bloquea cardiología, neurología y traumatología. El turno queda
+        en “pendiente de auditoría” 48 horas. Hospital en Av. Marconi 3736.
+        Admisión 6:30 a 18:00. Traé DNI original el día del turno. Si
+        falta la derivación, se deriva a clínica médica el mismo día
+        según cupo.
+    - id: noise_a
+      text: >-
+        RENAPER: DNI y pasaporte en Sarmiento 2150, 8 a 14. No audita
+        derivaciones médicas.
+    - id: noise_b
+      text: >-
+        ElMisio no sube PDFs a ALEGRAMED. Te recuerda DNI y derivación.
+        No guardes estudios en el chat.
+    - id: noise_c
+      text: >-
+        Boleto estudiantil 80 pasajes. CAU 8 a 17. WhatsApp 3765 022276.
+
+- id: Q15
+  category: Hospital Madariaga
+  difficulty: baja
+  question: "¿La guardia del Hospital Madariaga atiende las 24 horas?"
+  must_keep:
+    - guardia
+    - madariaga
+    - 24
+  seed_chunks:
+    - id: relevant
+      text: >-
+        La guardia central del Hospital Madariaga atiende las 24 horas, los
+        365 días, en Av. Marconi 3736. Ingreso por calle lateral señalizada
+        “Guardia”. Prioridad por triage. Pediatría de guardia en el mismo
+        predio, acceso B. No hace falta ALEGRAMED para guardia. Llevar DNI
+        si es posible. Teléfono 0376 444-7700 interno 100. Consultorios
+        externos no son guardia: esos sí van por ALEGRAMED de 6:30 a 18:00.
+    - id: noise_a
+      text: >-
+        Policía de Misiones, emergencias 911. Comisarías de 8 a 20 para
+        trámites. No reemplaza la guardia hospitalaria.
+    - id: noise_b
+      text: >-
+        FAQ ElMisio: si hay emergencia vital, el bot indica 107 o ir a
+        guardia. No da diagnósticos.
+    - id: noise_c
+      text: >-
+        ATM Bolívar 1976, 7:30 a 12:30. Clave fiscal en atmisiones.gob.ar.
+
+- id: Q16
+  category: Informacion general del ChatBot
+  difficulty: baja
+  question: "¿Qué es ElMisio?"
+  must_keep:
+    - elmisio
+    - chatbot
+    - tramites
+  seed_chunks:
+    - id: relevant
+      text: >-
+        ElMisio es el chatbot oficial de trámites de la Provincia de Misiones.
+        Responde sobre organismos cargados en su base: RENAPER, ATM, EMSA,
+        Hospital Madariaga, boleto estudiantil, Municipalidad de Posadas,
+        Policía de Misiones y calendarios de vacunación. No reemplaza la
+        ventanilla, no cobra tasas y no reserva turnos. Funciona las 24
+        horas en la web del chat. Los datos salen de PDFs resumidos de cada
+        organismo. Si no hay información, ElMisio lo dice y sugiere el
+        teléfono o la web oficial. No pide claves bancarias ni fotos de DNI.
+    - id: noise_a
+      text: >-
+        Oficina comercial EMSA, López Torres 3480, 7 a 13. 0800-555-3672.
+        Pago de factura y reclamos de medidor.
+    - id: noise_b
+      text: >-
+        Términos y condiciones del portal: ElMisio puede registrar la
+        pregunta para mejorar respuestas. No comparte el chat con terceros
+        comerciales. Versión del asistente 2.1.
+    - id: noise_c
+      text: >-
+        RENAPER Sarmiento 2150, 8 a 14. DNI $3500. Pasaporte $45000.
+
+- id: Q17
+  category: Informacion general del ChatBot
+  difficulty: media
+  question: "¿Qué trámites cubre el chatbot ElMisio?"
+  must_keep:
+    - elmisio
+    - tramites
+    - organismos
+  seed_chunks:
+    - id: relevant
+      text: >-
+        ElMisio cubre trámites de nueve carpetas: Agencia Tributaria de
+        Misiones, Boleto estudiantil gratuito, Energía de Misiones SA,
+        Hospital Madariaga, Información general del ChatBot, Municipalidad
+        de Posadas, Policía de Misiones, Registro nacional de las personas
+        y Salud pública (calendarios de vacunación). No cubre ANSES nacional
+        salvo menciones, ni turnos de hospitales privados, ni la AFIP
+        nacional. Si el trámite es municipal de otro pueblo, ElMisio avisa
+        que la base es de Posadas y organismos provinciales.
+    - id: noise_a
+      text: >-
+        Licencia de conducir en Municipalidad de Posadas, Buenos Aires 1950,
+        7 a 13. Curso teórico martes y jueves 9:00. Costo de otorgamiento
+        $18000.
+    - id: noise_b
+      text: >-
+        Cómo usar ElMisio: escribí el organismo y el trámite en una frase.
+        Evitá pegar capturas. Si falló, repetí con el nombre corto (ATM,
+        EMSA, RENAPER).
+    - id: noise_c
+      text: >-
+        Vacuna antigripal: personal de salud, mayores de 65, embarazadas.
+        Vacunatorios de 8 a 16 de abril a junio.
+
+- id: Q18
+  category: Informacion general del ChatBot
+  difficulty: baja
+  question: "¿ElMisio pide clave fiscal o datos bancarios?"
+  must_keep:
+    - elmisio
+    - clave
+    - no
+  seed_chunks:
+    - id: relevant
+      text: >-
+        ElMisio no pide clave fiscal de ATM, ni CBU, ni contraseñas de
+        home banking, ni fotos del DNI. Si alguien en el chat solicita esos
+        datos, no los envíes: no es el flujo oficial. El bot solo informa
+        requisitos y horarios publicados. La clave fiscal se crea en
+        atmisiones.gob.ar, nunca dentro de ElMisio. Ante un enlace sospechoso,
+        cerrá la conversación y entrá al sitio del organismo escribiendo
+        la dirección a mano.
+    - id: noise_a
+      text: >-
+        ATM: clave fiscal en atmisiones.gob.ar o Bolívar 1976 de 7:30 a
+        12:30. CUIT, DNI y mail. Nivel 3 con biometría.
+    - id: noise_b
+      text: >-
+        FAQ de seguridad del ChatBot: sesiones se cierran a los 20 minutos
+        de inactividad. No hay cobro por usar ElMisio.
+    - id: noise_c
+      text: >-
+        Madariaga ALEGRAMED, Av. Marconi 3736. Guardia 24 h. Turnos 6:30 a 18.
+
+- id: Q19
+  category: Municipalidad de Posadas
+  difficulty: baja
+  question: "¿Qué requisitos pide la Municipalidad de Posadas para la licencia de conducir?"
+  must_keep:
+    - licencia
+    - posadas
+    - 18
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Licencia de conducir en la Municipalidad de Posadas. Dirección de
+        Licencias, calle Buenos Aires 1950, lunes a viernes de 7 a 13.
+        Requisitos primera vez: DNI, foto 4x4, CBU no, certificado de
+        domicilio, examen médico municipal ($4500), curso teórico martes y
+        jueves 9:00, examen práctico en el predio de Itaembé Guazú. Edad
+        mínima 18 años para auto; 21 para profesional. Otorgamiento $18000.
+        Renovación 30 días antes del vencimiento. Turno en posadas.gob.ar
+        o por mesa 1. No se acepta licencia vencida de otra provincia sin
+        legalización.
+    - id: noise_a
+      text: >-
+        RENAPER DNI en Sarmiento 2150, 8 a 14. El DNI es requisito de la
+        licencia pero RENAPER no toma el examen de conducir.
+    - id: noise_b
+      text: >-
+        ElMisio informa requisitos municipales. No inscribe el turno de
+        examen práctico. Usá posadas.gob.ar.
+    - id: noise_c
+      text: >-
+        EMSA 7 a 13, López Torres 3480. 0800-555-3672. energiademisiones.com.ar.
+
+- id: Q20
+  category: Municipalidad de Posadas
+  difficulty: media
+  question: "¿Dónde saco el certificado de residencia en la Municipalidad de Posadas?"
+  must_keep:
+    - residencia
+    - municipalidad
+    - posadas
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Certificado de residencia municipal de Posadas. Se pide en el
+        Centro de Atención Vecinal (CAV) de calle Félix de Azara 1890 o
+        en el municipio de Buenos Aires 1900, lunes a viernes de 7 a 13.
+        Llevar DNI, un servicio a tu nombre (luz EMSA o agua) y dos
+        testigos con DNI. Arancel $1200. Se retira en el día si el padrón
+        coincide. Sirve para escuelas y algunos trámites policiales, no
+        reemplaza el certificado de domicilio de la Policía de Misiones.
+        Teléfono 0376 444-2200 interno 340.
+    - id: noise_a
+      text: >-
+        Policía de Misiones, certificado de domicilio en la seccional del
+        barrio, 8 a 20. Dos testigos. Ese es el certificado policial, no
+        el de residencia municipal.
+    - id: noise_b
+      text: >-
+        FAQ ElMisio: “residencia” y “domicilio” son trámites distintos.
+        El bot pregunta el organismo si el texto es ambiguo.
+    - id: noise_c
+      text: >-
+        Boleto estudiantil CAU 8 a 17. 80 pasajes universitarios. 3765 022276.
+
+- id: Q21
+  category: Municipalidad de Posadas
+  difficulty: media
+  question: "¿Cómo habilito un local comercial en Posadas?"
+  must_keep:
+    - habilitacion
+    - comercial
+    - posadas
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Habilitación comercial en la Municipalidad de Posadas. Dirección de
+        Comercio, planta baja de Buenos Aires 1900, 7 a 13. Requisitos:
+        DNI del titular, CUIT, contrato de locación, plano de bomberos,
+        libre deuda de TGI y tasa de comercio. Inspección en 10 días
+        hábiles. Arancel según rubro (kiosco $25000, gastronómico $80000).
+        El expediente se sigue con el número HCOM- y DNI. Ingresos Brutos
+        de ATM es otro trámite, previo o en paralelo. Consultas 0376 444-2200
+        interno 180.
+    - id: noise_a
+      text: >-
+        ATM Ingresos Brutos: alta con clave fiscal en atmisiones.gob.ar.
+        No habilita el local ante el municipio. Oficina Bolívar 1976.
+    - id: noise_b
+      text: >-
+        ElMisio no carga expedientes HCOM. Informa la lista de papeles.
+        Bomberos se gestiona aparte.
+    - id: noise_c
+      text: >-
+        Hospital Madariaga ALEGRAMED. Av. Marconi 3736. Guardia 24 horas.
+
+- id: Q22
+  category: Policia de Misiones
+  difficulty: baja
+  question: "¿Cómo saco un certificado de domicilio en la Policía de Misiones?"
+  must_keep:
+    - certificado
+    - domicilio
+    - policia
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Certificado de domicilio de la Policía de Misiones. Se tramita en
+        la comisaría seccional del barrio (no en la jefatura). Horario de
+        trámites 8 a 20, todos los días. Requisitos: DNI del solicitante,
+        dos testigos mayores de 18 con DNI que acrediten 2 años de
+        conocimiento, y un servicio o contrato. Arancel $800 en estampilla
+        policial. El certificado se firma el mismo día si hay oficial de
+        guardia. Sirve para escuelas, RENAPER y municipio. Emergencias
+        911; mesa de denuncias es otro mostrador. En Posadas, seccional
+        1ra. está en Ayacucho 1890.
+    - id: noise_a
+      text: >-
+        Residencia municipal en Félix de Azara 1890, 7 a 13, arancel $1200.
+        No es el certificado policial de domicilio.
+    - id: noise_b
+      text: >-
+        ElMisio no cita testigos ni llena el formulario policial. Te dice
+        seccional y papeles. Nunca pidas el 911 al bot para un certificado.
+    - id: noise_c
+      text: >-
+        EMSA oficina 7 a 13. Factura y 0800-555-3672. López Torres 3480.
+
+- id: Q23
+  category: Policia de Misiones
+  difficulty: media
+  question: "¿Qué necesito para hacer una denuncia en la Policía de Misiones?"
+  must_keep:
+    - denuncia
+    - policia
+    - dni
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Denuncia penal o extravío en Policía de Misiones. Mostrador de
+        denuncias de la seccional, las 24 horas para hechos graves; de 8
+        a 20 para extravío de DNI o celular. Llevar DNI. Si el DNI se
+        perdió, el oficial carga identidad con otro documento y testigo.
+        La denuncia de extravío es gratis y se imprime para RENAPER. Hechos
+        de robo: describir bienes y hora. 911 si el hecho es en curso.
+        Jefatura de Policía en Av. Uruguay 3300 no toma denuncias barriales.
+    - id: noise_a
+      text: >-
+        RENAPER pide la denuncia de extravío para reponer el DNI. Sede
+        Sarmiento 2150, 8 a 14, arancel $3500. La denuncia se hace antes
+        en la seccional.
+    - id: noise_b
+      text: >-
+        FAQ ElMisio: el bot no toma denuncias. Si hay violencia o delito
+        en curso, llamá al 911.
+    - id: noise_c
+      text: >-
+        Boleto estudiantil 80 pasajes. CAU terminal, 8 a 17. 3765 022276.
+
+- id: Q24
+  category: Policia de Misiones
+  difficulty: media
+  question: "¿Dónde pido el certificado de antecedentes en Misiones?"
+  must_keep:
+    - antecedentes
+    - policia
+    - 3300
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Certificado de antecedentes / buena conducta de la Policía de
+        Misiones. Se pide en Jefatura, Av. Uruguay 3300, Posadas, lunes a
+        viernes de 8 a 13. DNI, partida si es menor emancipado, y pago de
+        $1500 en estampilla. Tarda 5 días hábiles. También hay mesa en
+        Oberá y Eldorado. No se hace en la seccional barrial. El certificado
+        vence a los 90 días. Turno por mail antecedentes@policiamisiones.gob.ar
+        o mesa 2. Huellas si el trámite es para portación o empleo público.
+    - id: noise_a
+      text: >-
+        Municipalidad de Posadas, licencia de conducir, Buenos Aires 1950.
+        El examen médico no es el certificado de antecedentes policiales.
+    - id: noise_b
+      text: >-
+        ElMisio no emite antecedentes. Informa Jefatura Uruguay 3300 y el
+        plazo de 5 días.
+    - id: noise_c
+      text: >-
+        ATM clave fiscal, Bolívar 1976, 7:30 a 12:30. atmisiones.gob.ar.
+
+- id: Q25
+  category: Salud publica (Calendarios de vacunacion)
+  difficulty: baja
+  question: "¿Cuáles son las vacunas del calendario de vacunación en Misiones?"
+  must_keep:
+    - vacuna
+    - calendario
+    - gripe
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Calendario nacional de vacunación vigente en Misiones. Recién
+        nacidos: BCG y hepatitis B. 2, 4 y 6 meses: pentavalente, polio,
+        rotavirus y neumococo. 12 meses: triple viral y hepatitis A. 5
+        años: triple bacteriana y polio. Adolescentes: VPH y meningococo.
+        Adultos: doble bacteriana cada 10 años. Antigripal anual de abril
+        a junio para personal de salud, embarazadas, 65 años o más y
+        grupos de riesgo. Vacunatorios públicos de 8 a 16, sin turno.
+        Parque de la Salud y CAPS barriales. Llevar DNI y carnet. Las
+        vacunas del calendario son gratuitas.
+    - id: noise_a
+      text: >-
+        Hospital Madariaga da turnos por ALEGRAMED. La vacunación de
+        calendario no se saca por ALEGRAMED: va al vacunatorio del CAPS.
+      score: 0.1
+    - id: noise_b
+      text: >-
+        ElMisio cita el calendario publicado. No indica si “te falta una
+        dosis” sin el carnet. No prescribe.
+    - id: noise_c
+      text: >-
+        EMSA 7 a 13. 0800-555-3672. No vacuna. López Torres 3480.
+
+- id: Q26
+  category: Salud publica (Calendarios de vacunacion)
+  difficulty: media
+  question: "¿Quiénes deben aplicarse la vacuna antigripal en Misiones?"
+  must_keep:
+    - antigripal
+    - 65
+    - embarazadas
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Vacuna antigripal en Misiones, campaña abril–junio. Grupos: personal
+        de salud, embarazadas en cualquier trimestre, puérperas, niñas y
+        niños de 6 a 24 meses, personas de 65 años o más, y de 2 a 64 con
+        factores de riesgo (asma, diabetes, obesidad) con receta o carnet.
+        Dosis gratuita en vacunatorios de 8 a 16. Segunda dosis en menores
+        que se vacunan por primera vez, a los 28 días. No se aplica si hay
+        fiebre mayor a 38. Llevar DNI. Consultas al 0800 de Salud Pública
+        provincial.
+    - id: noise_a
+      text: >-
+        Boleto estudiantil: 80 pasajes, CAU 8 a 17. No es un vacunatorio.
+        WhatsApp 3765 022276.
+    - id: noise_b
+      text: >-
+        FAQ ElMisio: el bot lista grupos de la antigripal. No da turnos
+        de vacunatorio.
+    - id: noise_c
+      text: >-
+        RENAPER Sarmiento 2150, 8 a 14. DNI y pasaporte. No vacuna.
+
+- id: Q27
+  category: Salud publica (Calendarios de vacunacion)
+  difficulty: baja
+  question: "¿Necesito turno para vacunar a un nene en el calendario?"
+  must_keep:
+    - turno
+    - vacuna
+    - caps
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Vacunación de calendario en Misiones: no hace falta turno en los
+        CAPS ni en el Parque de la Salud. Horario 8 a 16, lunes a viernes.
+        Llevar DNI del niño o partida y el carnet de vacunación. Si el
+        carnet se perdió, el vacunatorio reconstruye con el registro
+        nominal. Sábados hay posta en el Hospital de Pediatría, 8 a 12.
+        ALEGRAMED no gestiona estas dosis. La BCG del recién nacido se
+        aplica en la maternidad antes del alta.
+    - id: noise_a
+      text: >-
+        Turnos del Madariaga sí van por ALEGRAMED, 6:30 a 18:00, Av.
+        Marconi 3736. Eso es consultorio, no el vacunatorio de calendario.
+    - id: noise_b
+      text: >-
+        ElMisio aclara que calendario ≠ turno hospitalario. Si mezclás
+        “turno vacuna Madariaga”, el bot separa CAPS y ALEGRAMED.
+    - id: noise_c
+      text: >-
+        Municipalidad, licencia Buenos Aires 1950, 7 a 13. Examen 9:00
+        martes y jueves.
+
+- id: Q28
+  category: Registro nacional de las personas
+  difficulty: media
+  question: "¿Cuánto sale el arancel del DNI en RENAPER Posadas?"
+  must_keep:
+    - 3500
+    - dni
+    - arancel
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Arancel del DNI card en RENAPER Posadas: $3500, pago en boleta de
+        Banco Nación o Pago Fácil antes de la toma de trámite. El pasaporte
+        es $45000, otro ítem. No hay exención general; solo casos de
+        vulnerabilidad con nota de desarrollo social. Sede Sarmiento 2150,
+        8 a 14. El comprobante se presenta en ventanilla 2. Si pagás de
+        más, el reintegro tarda 30 días. No se paga en efectivo en mesa
+        de entrada.
+    - id: relevant_b
+      text: >-
+        Follow-up frecuente: el DNI anterior no se reintegra. El ejemplar
+        nuevo llega en 15 días hábiles al domicilio o se retira en sede.
+    - id: noise_a
+      text: >-
+        Licencia de conducir municipal $18000 más examen médico $4500.
+        Buenos Aires 1950. No es el arancel de RENAPER.
+    - id: noise_b
+      text: >-
+        ElMisio cita aranceles de la base. Pueden desactualizarse: confirmá
+        en argentina.gob.ar/renaper el día del trámite.
+    - id: noise_c
+      text: >-
+        ATM inmobiliario vence el 10. Descuento 10% pago anual en febrero.
+
+- id: Q29
+  category: Boleto estudiantil gratuito
+  difficulty: baja
+  question: "¿A qué hora atiende el CAU del boleto estudiantil?"
+  must_keep:
+    - cau
+    - 8
+    - 17
+  seed_chunks:
+    - id: relevant
+      text: >-
+        El Centro de Atención al Usuario (CAU) del boleto estudiantil
+        atiende lunes a sábados de 8 a 17. Domingo y feriados nacional
+        cerrado. Sede principal: terminal de ómnibus de Posadas, módulo 2.
+        WhatsApp 3765 022276 confirma si hay mesa extra. Llevar DNI y
+        constancia. Último número 16:30. En receso de invierno el sábado
+        cierra a las 13. 80 pasajes universitarios; 40 secundarios. El
+        segundo CAU del shopping abre la misma franja 8 a 17.
+    - id: noise_a
+      text: >-
+        Oficina EMSA 7 a 13, no 8 a 17. López Torres 3480. 0800-555-3672.
+    - id: noise_b
+      text: >-
+        FAQ ElMisio: “horario CAU” vs “horario EMSA” son organismos
+        distintos. El bot no mezcla las franjas.
+    - id: noise_c
+      text: >-
+        RENAPER 8 a 14 Sarmiento 2150. DNI $3500. No es el CAU.
+
+- id: Q30
+  category: Energia de Misiones SA
+  difficulty: baja
+  question: "¿Cuál es el teléfono de EMSA para reclamos?"
+  must_keep:
+    - 0800
+    - emsa
+    - 3672
+  seed_chunks:
+    - id: relevant
+      text: >-
+        Teléfono de reclamos EMSA: 0800-555-3672, las 24 horas, gratuito
+        desde fija y celular. WhatsApp de cortes 3764 580100. Web
+        energiademisiones.com.ar / Reclamos. Oficina comercial López
+        Torres 3480 solo de 7 a 13, no cubre emergencias de red. El
+        0800 pide número de medidor de 8 dígitos. Ticket EM- válido 48
+        horas. Ante cables caídos, 911 además del 0800. Si el 0800 está
+        saturado, el WhatsApp registra el mismo ticket EM- en minutos.
+    - id: noise_a
+      text: >-
+        WhatsApp del boleto estudiantil 3765 022276. No es EMSA. CAU 8 a 17.
+    - id: noise_b
+      text: >-
+        ElMisio puede citar el 0800 de EMSA. No llama por vos. Verificá
+        que el número tenga 3672 al final.
+    - id: noise_c
+      text: >-
+        Madariaga turnos 0376 444-7700. ALEGRAMED. Guardia 24 h Marconi 3736.
+    - id: noise_d
+      text: >-
+        ATM mesa de ayuda 0376 444-9000. Clave fiscal y deudas. Bolívar 1976.

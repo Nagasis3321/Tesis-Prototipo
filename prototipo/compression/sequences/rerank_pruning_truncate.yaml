@@ -1,0 +1,16 @@
+# C-RPT — filtrar, podar y respetar el cap de producto.
+
+name: rerank_pruning_truncate
+description: >
+  Rerank top_n=5, pruning 0.5 y truncate 1200 caracteres.
+
+steps:
+  - method: rerank
+    params:
+      top_n: 5
+  - method: pruning
+    params:
+      keep_ratio: 0.5
+  - method: truncate_chars
+    params:
+      max_chars: 1200

@@ -1,0 +1,23 @@
+# Override para VPS / corte real (sin bind mount ni puertos DB/Redis públicos).
+# Uso:
+#   docker compose -f prototipo/deploy/docker-compose.yml \
+#     -f prototipo/deploy/docker-compose.vps.yml up -d --build
+#
+# Secretos: solo prototipo/.env en el servidor (nunca en git).
+
+services:
+  api:
+    volumes: []
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  postgres:
+    ports:
+      - "127.0.0.1:5433:5432"
+
+  redis:
+    ports: []
+
+  web:
+    ports:
+      - "80:80"

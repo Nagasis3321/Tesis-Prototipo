@@ -1,0 +1,333 @@
+:host {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  container-type: size;
+  --color-bg: var(--load-sky-ink, #14181f);
+  --color-grounds: #1a3d66;
+  --color-coffee: rgb(108 182 255 / 0.88);
+  --color-water: rgb(108 182 255 / 0.18);
+  --color-lid: #1e3a5f;
+  --color-accent: #4a7eb8;
+  --color-carafe: rgb(168 212 255 / 0.22);
+  --color-filter: #1e3a5f;
+  --color-shading: rgb(0 0 0 / 0.18);
+  --color-highlight: rgb(168 212 255 / 0.14);
+}
+
+.wrapper {
+  position: relative;
+  width: min(22rem, 86cqw, 78cqh);
+  height: min(24rem, 90cqh, 92cqw);
+  background: var(--color-bg);
+  display: flex;
+  overflow: hidden;
+  border-radius: 1.35rem;
+}
+
+.holder {
+  position: absolute;
+  top: 25%;
+  right: 100%;
+  bottom: 25%;
+  left: auto;
+  width: 20%;
+  background: var(--color-lid);
+  border-right: 0;
+  border-radius: 100% 0 0 100% / 20% 0 0 20%;
+}
+
+.holder::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: 10%;
+  right: 0;
+  bottom: 10%;
+  left: 37%;
+  background: var(--color-bg);
+  border-radius: 100% 0 0 100% / 20% 0 0 20%;
+}
+
+.press {
+  margin: auto;
+  width: min(15vh, 38cqh, 42%);
+  max-width: 40%;
+  position: absolute;
+  top: 48%;
+  left: 54%;
+  transform: translate(-50%, -20%);
+  animation: pour 10s infinite;
+  transform-origin: 50% 20%;
+}
+
+.press::after {
+  content: "";
+  display: block;
+  padding-top: 180%;
+}
+
+.carafe {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  height: 80%;
+  background: var(--color-carafe);
+  border-radius: 0 0 4% 4%;
+  box-shadow: inset -4rem 0 var(--color-highlight);
+  z-index: 0;
+}
+
+.drop {
+  width: 30%;
+  background: var(--color-coffee);
+  position: absolute;
+  left: 95%;
+  top: 4%;
+  border-radius: 0 100% 100% 100%;
+  transform: rotate(-45deg);
+  animation: drop 10s infinite;
+  transform-origin: left top;
+  z-index: 1;
+}
+
+.drop::after {
+  content: "";
+  display: block;
+  padding-top: 100%;
+}
+
+.spout {
+  position: absolute;
+  top: 4%;
+  right: auto;
+  bottom: auto;
+  left: 100%;
+  width: 0;
+  height: 0;
+  padding-bottom: 140%;
+  padding-left: 14%;
+  overflow: hidden;
+}
+
+.spout::after {
+  content: "";
+  display: block;
+  width: 0;
+  height: 0;
+  margin-left: -500px;
+  border-bottom: 500px solid transparent;
+  border-left: 500px solid var(--color-carafe);
+}
+
+.contents {
+  position: absolute;
+  top: 0;
+  right: 5%;
+  bottom: 5%;
+  left: 5%;
+  box-sizing: border-box;
+  background: rgb(168 212 255 / 0.05);
+  border-radius: 0 0 1rem 1rem;
+  z-index: -1;
+  overflow: hidden;
+}
+
+.lid {
+  position: absolute;
+  right: 0;
+  left: 0;
+  background: var(--color-lid);
+  border-top-right-radius: 20% 50%;
+  border-top-left-radius: 20% 50%;
+  height: 20%;
+  z-index: 10;
+  box-shadow: inset -3rem 0 var(--color-shading);
+}
+
+.lid::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: auto;
+  right: -2.5%;
+  bottom: 0;
+  left: -2.5%;
+  background: var(--color-lid);
+  height: 20%;
+  border-radius: 0.25rem;
+  box-shadow: inset -4rem -1rem var(--color-shading);
+}
+
+.plunger {
+  position: absolute;
+  top: 0;
+  right: 5%;
+  bottom: 15%;
+  left: 5%;
+  transform: translateY(-60%);
+  animation: plunge 10s infinite;
+}
+
+.shaft {
+  width: 6%;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  margin-left: -3%;
+  bottom: 0;
+  background: var(--color-accent);
+  box-shadow: inset -0.25rem 0.75rem var(--color-shading);
+}
+
+.knob {
+  display: block;
+  position: absolute;
+  bottom: 98%;
+  width: 400%;
+  border-radius: 100%;
+  left: -150%;
+  background: var(--color-lid);
+  box-shadow: inset -0.5rem 0 var(--color-shading);
+}
+
+.knob::after {
+  content: "";
+  display: block;
+  padding-top: 100%;
+}
+
+.filter {
+  position: absolute;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--color-accent);
+  height: 5%;
+  border: 0.3rem solid var(--color-filter);
+  border-top: 0;
+  border-bottom-right-radius: 1rem;
+  border-bottom-left-radius: 1rem;
+  box-sizing: border-box;
+}
+
+.grounds {
+  position: absolute;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--color-grounds);
+  height: 20%;
+  transform: scaleY(0);
+  border-radius: 0 0 4% 4%;
+  transform-origin: bottom center;
+  animation: fill-grounds 10s infinite;
+  animation-fill-mode: forwards;
+}
+
+.water {
+  position: absolute;
+  top: 2.5%;
+  right: 0;
+  bottom: 0;
+  left: -100%;
+  background: var(--color-water);
+  transform: scaleY(0);
+  transform-origin: bottom center;
+  animation: fill-water 10s infinite;
+  animation-fill-mode: forwards;
+  z-index: 2;
+}
+
+@keyframes fill-grounds {
+  10%,
+  80% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  5%,
+  100% {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+}
+
+@keyframes fill-water {
+  0%,
+  10% {
+    transform: scaleY(0);
+  }
+  30% {
+    transform: scaleY(1);
+    transform-origin: bottom right;
+  }
+  40%,
+  50% {
+    transform: scaleY(1) scaleX(1) rotate(0deg);
+    background-color: var(--color-coffee);
+    transform-origin: top right;
+  }
+  70%,
+  100% {
+    transform: rotate(-90deg);
+    transform-origin: top right;
+    background-color: var(--color-coffee);
+  }
+}
+
+@keyframes plunge {
+  0%,
+  32%,
+  100% {
+    transform: translateY(-72%);
+  }
+  47%,
+  80% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes pour {
+  50%,
+  100% {
+    transform: translate(-50%, -20%) rotate(0deg);
+  }
+  75%,
+  80% {
+    transform: translate(-28%, 6%) rotate(72deg);
+  }
+}
+
+@keyframes drop {
+  0%,
+  50% {
+    transform: rotate(-45deg) scale(0);
+  }
+  70% {
+    transform: rotate(-45deg) scale(1.2);
+  }
+  72% {
+    transform: rotate(-45deg) scale(1);
+  }
+  80%,
+  100% {
+    transform: rotate(-45deg) scale(1) translate(8rem, 8rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press,
+  .drop,
+  .water,
+  .grounds,
+  .plunger {
+    animation: none !important;
+  }
+}

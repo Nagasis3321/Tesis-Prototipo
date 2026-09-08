@@ -1,0 +1,20 @@
+include README.md
+include requirements.in
+include requirements.txt
+include private.pem
+include public.pem
+include .env.dev
+include .env.prod
+include .env.stage
+include start-dev.sh
+include start-prod-ci.sh
+include start-stage-ci.sh
+include main.py
+include chek_en.py
+recursive-include App/templates *
+recursive-include App/static *
+recursive-include App/keys *.pem
+recursive-include data
+recursive-include base_conocimiento
+recursive-include base_conocimiento_original
+recursive-include base_conocimiento_resumido

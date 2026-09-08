@@ -1,0 +1,8 @@
+flowchart TD
+  IN["6 chunks S4"]
+  S["resumen 256 tok"]
+  T["truncate casi no corta"]
+  OUT["a Groq"]
+  IN --> S
+  S --> T
+  T --> OUT

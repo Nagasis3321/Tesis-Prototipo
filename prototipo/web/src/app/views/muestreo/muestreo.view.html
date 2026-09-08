@@ -1,0 +1,45 @@
+<app-page-frame
+  kicker="Admin · 03"
+  title="Muestreo y protocolo"
+  lead="Todos los testers hacen el mismo instrumento: 3 consultas gold, elección ciega A/B/C y dos ítems Likert (utilidad y completitud) sobre la elegida."
+  [chips]="chips()"
+>
+  <div actions>
+    <button type="button" class="btn" [disabled]="form.frozen" (click)="save()">Guardar</button>
+    <button type="button" class="btn btn-accent" [disabled]="form.frozen" (click)="freeze()">Congelar</button>
+  </div>
+
+  <form class="stack">
+    <p class="note">
+      Campaña humana fija: identity (techo), truncate_chars (producto) y rerank_then_truncate (hipótesis).
+      El orden A/B/C se baraja por participante. El resto de recetas se mide en lab, no con testers.
+    </p>
+    <div class="grid-2">
+      <label class="field">
+        <span>Versión</span>
+        <input name="version" [(ngModel)]="form.version" [disabled]="form.frozen" />
+      </label>
+      <label class="field">
+        <span>Semilla</span>
+        <input name="seed" [(ngModel)]="form.seed" [disabled]="form.frozen" />
+      </label>
+      <label class="field">
+        <span>n objetivo</span>
+        <input name="nTarget" type="number" [(ngModel)]="form.nTarget" [disabled]="form.frozen" />
+      </label>
+      <label class="field">
+        <span>Gold por sesión</span>
+        <input name="goldPerSession" type="number" [(ngModel)]="form.goldPerSession" [disabled]="form.frozen" />
+      </label>
+    </div>
+    <label class="field">
+      <span>Inclusión</span>
+      <textarea name="inclusion" [(ngModel)]="form.inclusion" [disabled]="form.frozen"></textarea>
+    </label>
+    <label class="field">
+      <span>Exclusión</span>
+      <textarea name="exclusion" [(ngModel)]="form.exclusion" [disabled]="form.frozen"></textarea>
+    </label>
+    <p class="note">{{ form.frozen ? "Protocolo congelado." : "Todavía se puede editar." }}</p>
+  </form>
+</app-page-frame>

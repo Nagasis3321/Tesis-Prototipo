@@ -1,0 +1,300 @@
+:host {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  container-type: size;
+}
+
+@property --skate-y {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --arm-front {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 24deg;
+}
+
+@property --arm-back {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 164deg;
+}
+
+@property --leg-front {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 40deg;
+}
+
+@property --leg-back {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 120deg;
+}
+
+@property --board-r {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+@property --body-r {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 12deg;
+}
+
+@property --body-y {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: -65%;
+}
+
+@property --body-x {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: -85%;
+}
+
+.loading {
+  --arm-front: 24deg;
+  --arm-front-end: -48deg;
+  --arm-back: 164deg;
+  --arm-back-end: -50deg;
+  --leg-front: 40deg;
+  --leg-front-end: 30deg;
+  --leg-back: 120deg;
+  --leg-back-end: -36deg;
+  --board-r: 0deg;
+  --board-x: 0px;
+  --body-r: 12deg;
+  --body-y: -65%;
+  --body-x: -85%;
+  --skate-x: 0px;
+  --skate-y: 0px;
+  --color: var(--load-sky, #6cb6ff);
+  --line-top-x: 0%;
+  --line-bottom-x: 0%;
+  position: relative;
+  transform: scale(min(calc(100cqw / 9rem), calc(100cqh / 8rem), 2.8));
+  transform-origin: center;
+  animation: hop 2.6s ease-in-out infinite;
+}
+
+.skate {
+  position: relative;
+  width: 40px;
+  height: 46px;
+  transform: translate(var(--skate-x), var(--skate-y));
+}
+
+.body {
+  background: var(--color);
+  height: 15px;
+  width: 7px;
+  border-radius: 4px;
+  transform-origin: 4px 11px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(var(--body-x), var(--body-y)) rotate(var(--body-r));
+}
+
+.body::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  bottom: 16px;
+  left: 0;
+  position: absolute;
+  background: var(--color);
+  transform: translateY(-0.5px);
+}
+
+.arm,
+.arm::before,
+.leg,
+.leg::before {
+  content: "";
+  width: 11px;
+  height: 4px;
+  top: 0;
+  left: 2px;
+  border-radius: 2px;
+  transform-origin: 2px 2px;
+  position: absolute;
+  background: var(--color);
+  transform: rotate(var(--r, 0deg));
+}
+
+.arm::before {
+  left: 8px;
+}
+
+.arm.front {
+  --r: var(--arm-front);
+}
+
+.arm.front::before {
+  --r: var(--arm-front-end);
+}
+
+.arm.back {
+  --r: var(--arm-back);
+}
+
+.arm.back::before {
+  --r: var(--arm-back-end);
+}
+
+.leg {
+  top: 11px;
+}
+
+.leg::before {
+  top: 0;
+  left: 8px;
+}
+
+.leg.front {
+  --r: var(--leg-front);
+}
+
+.leg.front::before {
+  --r: var(--leg-front-end);
+}
+
+.leg.back {
+  left: 1px;
+  --r: var(--leg-back);
+}
+
+.leg.back::before {
+  --r: var(--leg-back-end);
+}
+
+.board {
+  position: absolute;
+  left: 2px;
+  bottom: -1px;
+  transform: translateX(var(--board-x)) rotate(var(--board-r));
+  transform-origin: 7px 5.5px;
+}
+
+.board svg {
+  display: block;
+  width: 34px;
+  height: 8px;
+  fill: var(--color);
+}
+
+.line {
+  height: 3px;
+  border-radius: 1px;
+  overflow: hidden;
+  position: absolute;
+  right: 105%;
+  top: 18px;
+  width: 16px;
+  transform: scaleY(0.75);
+}
+
+.line::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color);
+  animation: dash-top 1s linear infinite;
+}
+
+.line.bottom {
+  width: 13px;
+  top: 24px;
+}
+
+.line.bottom::before {
+  animation-name: dash-bottom;
+}
+
+@keyframes dash-top {
+  0% {
+    transform: translateX(0%);
+  }
+  49% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(200%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+@keyframes dash-bottom {
+  0% {
+    transform: translateX(0%);
+  }
+  49% {
+    transform: translateX(-200%);
+  }
+  50% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+@keyframes hop {
+  0%,
+  62%,
+  100% {
+    --skate-y: 0px;
+    --arm-front: 24deg;
+    --arm-back: 164deg;
+    --leg-front: 40deg;
+    --leg-back: 120deg;
+    --board-r: 0deg;
+    --body-r: 12deg;
+    --body-y: -65%;
+    --body-x: -85%;
+  }
+  72% {
+    --skate-y: -18px;
+    --arm-front: 40deg;
+    --arm-back: 172deg;
+    --leg-front: -8deg;
+    --leg-back: 103deg;
+    --board-r: -28deg;
+    --body-r: 7deg;
+    --body-y: -88%;
+    --body-x: -140%;
+  }
+  82% {
+    --skate-y: 0px;
+    --arm-front: 24deg;
+    --arm-back: 164deg;
+    --leg-front: 22deg;
+    --leg-back: 142deg;
+    --board-r: 3deg;
+    --body-r: 18deg;
+    --body-y: -56%;
+    --body-x: -60%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading,
+  .line::before {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,15 @@
+from prototipo.http.knowledge import MIN_CATEGORIES, MIN_PDFS, probe_knowledge_base
+
+
+def test_elmisio_resumido_documents_are_present():
+    report = probe_knowledge_base()
+    assert report["ok"] is True, report
+    assert report["documents"] >= MIN_PDFS
+    assert len(report["categories"]) >= MIN_CATEGORIES
+    assert report["faiss_files"] > 0
+    names = {row["name"] for row in report["categories"]}
+    assert "Registro nacional de las personas" in names
+    assert "Boleto estudiantil gratuito" in names
+    for row in report["categories"]:
+        assert row["count"] >= 1
+        assert all(name.lower().endswith(".pdf") for name in row["pdfs"])

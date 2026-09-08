@@ -1,0 +1,85 @@
+@if (open) {
+  <div class="overlay">
+    <div class="dialog" role="dialog" aria-labelledby="cmp-title" aria-modal="true">
+      <header>
+        <div>
+          <p class="kicker">Elegí a ciegas</p>
+          <h2 id="cmp-title">¿Cuál te sirve más para el trámite?</h2>
+          <p class="question">{{ question }}</p>
+        </div>
+      </header>
+
+      @if (loading && !answers.length) {
+        <div class="status loading">
+          <app-loading-scene />
+        </div>
+      } @else if (!answers.length) {
+        <div class="status">
+          @if (error) {
+            <p class="err">{{ error }}</p>
+          } @else {
+            <p class="lead">Todavía no hay respuestas.</p>
+          }
+          <button type="button" class="go" [disabled]="!question.trim()" (click)="generate.emit()">
+            Reintentar
+          </button>
+        </div>
+      } @else {
+        <p class="lead">Leé con calma. Los datos destacados (organismo, fecha, horario) están marcados. Tocá una opción.</p>
+        <div class="options" [class.duo]="answers.length === 2" [class.triple]="answers.length >= 3">
+          @for (item of answers; track item.label) {
+            <article
+              class="option"
+              [class.on]="picked === item.label"
+              [class.dim]="picked && picked !== item.label"
+              [attr.data-tone]="tone(item.label)"
+            >
+              <button type="button" class="pick" (click)="pick(item.label)">
+                <span class="badge">{{ item.label }}</span>
+                <span class="hint">{{ picked === item.label ? "Elegida" : "Elegir esta" }}</span>
+              </button>
+              <div class="body">
+                <app-answer-rich-text [text]="item.answer" />
+              </div>
+            </article>
+          }
+        </div>
+
+        @if (picked) {
+          <section class="rate" aria-label="Valoración de la respuesta elegida">
+            <p class="rate-lead">Sobre la opción {{ picked }}, dos marcas rápidas. No hay respuesta correcta.</p>
+            <div class="scales">
+              <div class="scale">
+                <p>¿Te sirve para hacer el trámite?</p>
+                <div class="ends">
+                  <span>Poco</span>
+                  @for (n of [1, 2, 3, 4, 5]; track n) {
+                    <button type="button" [class.on]="utilidad === n" (click)="setScore('utilidad', n)">
+                      {{ n }}
+                    </button>
+                  }
+                  <span>Mucho</span>
+                </div>
+              </div>
+              <div class="scale">
+                <p>¿Trae lo necesario (requisitos, lugar, horario)?</p>
+                <div class="ends">
+                  <span>Falta</span>
+                  @for (n of [1, 2, 3, 4, 5]; track n) {
+                    <button type="button" [class.on]="completitud === n" (click)="setScore('completitud', n)">
+                      {{ n }}
+                    </button>
+                  }
+                  <span>Completa</span>
+                </div>
+              </div>
+            </div>
+            <button type="button" class="go" [disabled]="!canConfirm()" (click)="submit()">
+              Continuar con esta respuesta
+            </button>
+          </section>
+        }
+      }
+    </div>
+  </div>
+}

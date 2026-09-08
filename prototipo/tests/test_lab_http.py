@@ -1,0 +1,403 @@
+"""HTTP del laboratorio: consentimiento, trazas, stats y export. Sin ElMisio."""
+
+from pathlib import Path
+
+import pytest
+
+fastapi = pytest.importorskip("fastapi")
+from fastapi.testclient import TestClient
+
+from prototipo.http.app import app
+from prototipo.lab.store import reset_store
+
+
+@pytest.fixture
+def client(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("TESIS_LAB_SEED", raising=False)
+    monkeypatch.setenv("TESIS_ADMIN_USER", "admin")
+    monkeypatch.setenv("TESIS_ADMIN_PASSWORD", "test-admin-pass")
+    monkeypatch.setenv("TESIS_JWT_SECRET", "test-jwt-secret-32chars-minimum")
+    from prototipo.lab.auth import login, reset_auth_state
+
+    reset_auth_state()
+    path = tmp_path / "lab.json"
+    reset_store(path)
+    tokens = login("admin", "test-admin-pass")
+    api = TestClient(app)
+    api.headers.update({"Authorization": f"Bearer {tokens['access_token']}"})
+    return api
+
+
+def test_lab_bundle_starts_empty(client):
+    body = client.get("/v1/lab/bundle").json()
+    assert body["totals"]["n_users"] == 0
+    assert body["state"]["gold"]
+    assert body["methods"] == []
+
+
+def test_lab_flow_consent_chat_likert_stats(client):
+    invited = client.post("/v1/lab/participants").json()
+    pid = invited["state"]["current_id"]
+    assert pid
+    client.post("/v1/lab/consent", json={"participant_id": pid})
+    client.post(
+        "/v1/lab/profile",
+        json={
+            "participant_id": pid,
+            "first_name": "Lucía",
+            "last_name": "Ferreira",
+            "dni": "40111222",
+            "role": "Estudiante",
+            "age_range": "18-24",
+        },
+    )
+    assigned = client.post("/v1/lab/assign", json={"participant_id": pid}).json()
+    method = assigned["state"]["participants"][0]["assigned"]["method_ids"][0]
+    chat = client.post(
+        "/v1/chat",
+        json={
+            "message": "¿Cómo tramito el DNI en RENAPER?",
+            "history": [],
+            "method_id": method,
+            "participant_id": pid,
+        },
+    )
+    assert chat.status_code == 200
+    likert = client.post(
+        "/v1/lab/likert",
+        json={
+            "participant_id": pid,
+            "utilidad": 4,
+            "claridad": 4,
+            "completitud": 3,
+            "confianza": 4,
+            "overall": 4,
+        },
+    )
+    assert likert.status_code == 200
+    stats = client.get("/v1/lab/stats").json()
+    assert stats["totals"]["n_responses"] >= 1
+    assert stats["totals"]["n_registered"] == 1
+    assert any(row["n_likert"] >= 1 for row in stats["methods"])
+    csv_body = client.get("/v1/lab/export/tecnicas.csv")
+    assert csv_body.status_code == 200
+    assert "n_responses" in csv_body.text
+    tex = client.get("/v1/lab/export/tabla.tex")
+    assert "tab:tecnicas" in tex.text
+
+
+def test_lab_compare_choice_records_trace(client):
+    invited = client.post("/v1/lab/participants").json()
+    pid = invited["state"]["current_id"]
+    client.post("/v1/lab/consent", json={"participant_id": pid})
+    compared = client.post(
+        "/v1/compare",
+        json={
+            "message": "¿Cómo tramito el DNI en RENAPER?",
+            "history": [],
+            "techniques": ["identity", "truncate_chars"],
+            "participant_id": pid,
+        },
+    )
+    assert compared.status_code == 200
+    cid = compared.json()["conversation_id"]
+    choice = client.post(
+        "/v1/compare/choice",
+        json={"conversation_id": cid, "choice": "A", "participant_id": pid},
+    )
+    assert choice.status_code == 200
+    bundle = client.get("/v1/lab/bundle").json()
+    traces = bundle["state"]["traces"]
+    assert len(traces) == 2
+    assert {row["method_id"] for row in traces} == {"identity", "truncate_chars"}
+    assert all(isinstance(row["latency_ms"], int) for row in traces)
+    picked = next(row for row in traces if row.get("compare_choice") == "A")
+    assert picked["participant_id"] == pid
+    assert picked["method_id"] == "identity"
+    assert picked["query"]
+    assert picked.get("answer")
+
+
+def test_lab_assign_is_unified_compare_and_likert_shares_trace(client):
+    invited = client.post("/v1/lab/participants").json()
+    pid = invited["state"]["current_id"]
+    client.post("/v1/lab/consent", json={"participant_id": pid})
+    assigned = client.post("/v1/lab/assign", json={"participant_id": pid}).json()
+    block = assigned["state"]["participants"][0]["assigned"]
+    methods = block["method_ids"]
+    assert block["protocol"] == "compare"
+    assert len(methods) == 3
+    assert set(methods) == {"identity", "truncate_chars", "rerank_then_truncate"}
+    compared = client.post(
+        "/v1/compare",
+        json={
+            "message": "¿Cómo tramito el DNI en RENAPER?",
+            "history": [],
+            "techniques": methods,
+            "participant_id": pid,
+        },
+    )
+    assert compared.status_code == 200
+    cid = compared.json()["conversation_id"]
+    choice = client.post(
+        "/v1/compare/choice",
+        json={"conversation_id": cid, "choice": "A", "participant_id": pid},
+    )
+    assert choice.status_code == 200
+    likert = client.post(
+        "/v1/lab/likert",
+        json={"participant_id": pid, "utilidad": 5, "completitud": 3},
+    )
+    assert likert.status_code == 200
+    traces = likert.json()["state"]["traces"]
+    assert len(traces) == 3
+    rated = next(row for row in traces if row.get("likert"))
+    assert rated["compare_choice"] == "A"
+    assert rated["likert"]["utilidad"] == 5
+    assert rated["likert"]["completitud"] == 3
+    assert rated["likert"]["overall"] == 4
+    assert rated["eval_kind"] == "compare"
+    assert all(isinstance(row["latency_ms"], int) for row in traces)
+    stats = client.get("/v1/lab/stats").json()
+    assert stats["totals"]["n_likert"] >= 1
+    assert stats["totals"]["n_compare"] >= 1
+    assert stats["totals"]["n_selections"] >= 1
+
+
+def test_lab_identify_reuses_existing_email_or_dni(client):
+    first = client.post(
+        "/v1/lab/identify",
+        json={
+            "email": "ana@ugd.edu.ar",
+            "dni": "30.111.222",
+            "first_name": "Ana",
+            "last_name": "Pérez",
+            "create": True,
+        },
+    )
+    assert first.status_code == 200
+    body = first.json()
+    assert body["created"] is True
+    assert body["found"] is False
+    pid = body["state"]["current_id"]
+    assert len(body["state"]["participants"]) == 1
+
+    again = client.post(
+        "/v1/lab/identify",
+        json={
+            "email": "ANA@ugd.edu.ar",
+            "dni": "30111222",
+            "first_name": "Ana",
+            "last_name": "Pérez",
+            "create": True,
+        },
+    )
+    assert again.status_code == 200
+    reused = again.json()
+    assert reused["found"] is True
+    assert reused["created"] is False
+    assert reused["state"]["current_id"] == pid
+    assert len(reused["state"]["participants"]) == 1
+
+
+def test_lab_identify_login_unknown_does_not_create(client):
+    miss = client.post(
+        "/v1/lab/identify",
+        json={"email": "nadie@ugd.edu.ar", "dni": "11111111", "create": False},
+    )
+    assert miss.status_code == 200
+    body = miss.json()
+    assert body["found"] is False
+    assert body["created"] is False
+    assert body["state"]["participants"] == []
+
+
+def test_lab_identify_login_requires_email_and_dni(client):
+    created = client.post(
+        "/v1/lab/identify",
+        json={
+            "email": "ana@ugd.edu.ar",
+            "dni": "30111222",
+            "first_name": "Ana",
+            "last_name": "Pérez",
+            "create": True,
+        },
+    ).json()
+    pid = created["state"]["current_id"]
+
+    ok = client.post(
+        "/v1/lab/identify",
+        json={"email": "ANA@ugd.edu.ar", "dni": "30.111.222", "create": False},
+    )
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["found"] is True
+    assert body["created"] is False
+    assert body["state"]["current_id"] == pid
+
+    wrong = client.post(
+        "/v1/lab/identify",
+        json={"email": "ana@ugd.edu.ar", "dni": "99999999", "create": False},
+    )
+    assert wrong.status_code == 200
+    missed = wrong.json()
+    assert missed["found"] is False
+    assert missed["created"] is False
+    assert missed["state"]["participants"] == []
+    stored = client.get("/v1/lab/bundle").json()
+    assert len(stored["state"]["participants"]) == 1
+
+
+def test_lab_profile_requires_name_and_dni(client):
+    invited = client.post("/v1/lab/participants").json()
+    pid = invited["state"]["current_id"]
+    client.post("/v1/lab/consent", json={"participant_id": pid})
+    missing = client.post(
+        "/v1/lab/profile",
+        json={"participant_id": pid, "role": "Estudiante", "age_range": "18-24"},
+    )
+    assert missing.status_code == 400
+
+    ok = client.post(
+        "/v1/lab/profile",
+        json={
+            "participant_id": pid,
+            "first_name": "Lucía",
+            "last_name": "Ferreira",
+            "dni": "40.111.222",
+            "age_range": "25-34",
+            "role": "Estudiante",
+            "scope": "Posadas",
+            "study_link": "Independiente",
+            "tramite_experience": "Varios",
+            "chatbot_experience": "Alguna vez",
+            "device": "Notebook",
+        },
+    )
+    assert ok.status_code == 200
+    person = ok.json()["state"]["participants"][0]
+    assert person["first_name"] == "Lucía"
+    assert person["last_name"] == "Ferreira"
+    assert person["dni"] == "40111222"
+    assert person["profile"]["scope"] == "Posadas"
+    assert person["profile"]["study_link"] == "Independiente"
+    assert person["profile"]["tramite_experience"] == "Varios"
+    users = client.get("/v1/lab/stats").json()["users"]
+    assert users[0]["dni"] == "40111222"
+    assert users[0]["first_name"] == "Lucía"
+
+
+def test_lab_profile_rejects_duplicate_dni(client):
+    first = client.post(
+        "/v1/lab/identify",
+        json={
+            "email": "ana@ugd.edu.ar",
+            "dni": "30111222",
+            "first_name": "Ana",
+            "last_name": "Pérez",
+            "create": True,
+        },
+    ).json()
+    assert first["created"] is True
+    second = client.post(
+        "/v1/lab/identify",
+        json={
+            "email": "lucia@ugd.edu.ar",
+            "dni": "40111222",
+            "first_name": "Lucía",
+            "last_name": "Ferreira",
+            "create": True,
+        },
+    ).json()
+    pid = second["state"]["current_id"]
+    clash = client.post(
+        "/v1/lab/profile",
+        json={
+            "participant_id": pid,
+            "first_name": "Lucía",
+            "dni": "30111222",
+        },
+    )
+    assert clash.status_code == 409
+
+
+def test_lab_exclude_and_invite(client):
+    first = client.post("/v1/lab/participants").json()
+    pid = first["state"]["current_id"]
+    client.post(f"/v1/lab/participants/{pid}/exclude", json={"reason": "Prueba"})
+    stats = client.get("/v1/lab/stats").json()
+    assert stats["totals"]["n_users"] == 1
+    assert stats["users"][0]["status"] == "excluded"
+
+
+def test_compare_persists_s5_metrics_and_metrics_endpoints(client):
+    invited = client.post("/v1/lab/participants").json()
+    pid = invited["state"]["current_id"]
+    client.post("/v1/lab/consent", json={"participant_id": pid})
+    compared = client.post(
+        "/v1/compare",
+        json={
+            "message": "¿Cómo tramito el DNI en RENAPER?",
+            "history": [],
+            "techniques": ["identity", "truncate_chars"],
+            "participant_id": pid,
+        },
+    )
+    assert compared.status_code == 200
+    bundle = client.get("/v1/lab/bundle").json()
+    traces = bundle["state"]["traces"]
+    assert len(traces) == 2
+    assert all("reduce_ms" in row for row in traces)
+    assert all(row.get("tokens_received") is not None for row in traces)
+    overview = client.get("/v1/lab/metrics").json()
+    assert "techniques" in overview
+    assert "participants" in overview
+    assert any(row["method_id"] in {"identity", "truncate_chars"} for row in overview["techniques"])
+    particular = client.get(f"/v1/lab/metrics/participants/{pid}").json()
+    assert particular["participant"]["id"] == pid
+    assert len(particular["traces"]) == 2
+    listed = client.get("/v1/lab/traces", params={"participant_id": pid}).json()
+    assert listed["n"] == 2
+    session = client.get("/v1/lab/session/metrics", params={"participant_id": pid}).json()
+    assert session["participant_id"] == pid
+    assert session["particular"]["traces"]
+    assert session["general"]["techniques"]
+
+
+def test_session_metrics_without_admin_token(tmp_path, monkeypatch):
+    monkeypatch.delenv("TESIS_LAB_SEED", raising=False)
+    monkeypatch.setenv("TESIS_ADMIN_USER", "admin")
+    monkeypatch.setenv("TESIS_ADMIN_PASSWORD", "test-admin-pass")
+    monkeypatch.setenv("TESIS_JWT_SECRET", "test-jwt-secret-32chars-minimum")
+    from prototipo.lab.auth import login, reset_auth_state
+
+    reset_auth_state()
+    reset_store(tmp_path / "lab.json")
+    tokens = login("admin", "test-admin-pass")
+    authed = TestClient(app)
+    authed.headers.update({"Authorization": f"Bearer {tokens['access_token']}"})
+    invited = authed.post("/v1/lab/participants").json()
+    pid = invited["state"]["current_id"]
+    authed.post("/v1/lab/consent", json={"participant_id": pid})
+    public = TestClient(app)
+    body = public.get("/v1/lab/session/metrics", params={"participant_id": pid})
+    assert body.status_code == 200
+    assert body.json()["participant_id"] == pid
+
+
+def test_audit_captures_ip_and_block_rejects(client):
+    invited = client.post("/v1/lab/participants").json()
+    pid = invited["state"]["current_id"]
+    client.post("/v1/lab/consent", json={"participant_id": pid})
+    audit = client.get("/v1/lab/data/audit", params={"limit": 20}).json()["audit"]
+    assert audit
+    assert any(row.get("ip") for row in audit)
+    blocked = client.post(
+        "/v1/lab/security/block",
+        json={"ip": "203.0.113.9", "reason": "prueba"},
+    )
+    assert blocked.status_code == 200
+    denied = client.get("/v1/lab/bundle", headers={"X-Forwarded-For": "203.0.113.9"})
+    assert denied.status_code == 403
+    health = client.get("/v1/health", headers={"X-Forwarded-For": "203.0.113.9"})
+    assert health.status_code == 200

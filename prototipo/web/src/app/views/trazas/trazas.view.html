@@ -1,0 +1,113 @@
+<app-page-frame
+  kicker="Admin · 05"
+  title="Trazas y métricas"
+  lead="Datos generales por técnica, filas particulares y bitácora. Cada grilla filtra, pagina, reordena columnas y exporta CSV/JSON/PDF."
+  [chips]="chips()"
+  [wide]="true"
+>
+  <div actions></div>
+
+  <div class="stack">
+    <section class="block">
+      <header class="block-head">
+        <div>
+          <h2>Generales por técnica</h2>
+          <p>Medias de S5 (reducción, recorte de tokens, costo estimado) sobre las trazas válidas.</p>
+        </div>
+      </header>
+      <app-data-table
+        title="Generales por técnica"
+        exportName="trazas-generales"
+        [columns]="techniqueColumns"
+        [rows]="techniques()"
+        [trackBy]="trackMethod"
+        emptyNote="Todavía no hay métricas de técnicas."
+      />
+    </section>
+
+    <section class="block">
+      <header class="block-head">
+        <div>
+          <h2>Particulares</h2>
+          <p>Una fila por respuesta. Usá los selects y el buscador; expandí la tupla para ver la respuesta.</p>
+        </div>
+      </header>
+      <div class="filters">
+        <label class="field">
+          <span>Técnica</span>
+          <select [ngModel]="methodFilter()" (ngModelChange)="methodFilter.set($event)" name="method">
+            <option value="">Todas</option>
+            @for (id of methods(); track id) {
+              <option [value]="id">{{ id }}</option>
+            }
+          </select>
+        </label>
+        <label class="field">
+          <span>Usuario</span>
+          <select [ngModel]="userFilter()" (ngModelChange)="userFilter.set($event)" name="user">
+            <option value="">Todos</option>
+            @for (p of lab.state().participants; track p.id) {
+              <option [value]="p.id">{{ p.code }}</option>
+            }
+          </select>
+        </label>
+      </div>
+
+      <app-data-table
+        title="Trazas particulares"
+        exportName="trazas-particulares"
+        [columns]="traceColumns"
+        [rows]="rows()"
+        [trackBy]="trackTrace"
+        [detail]="traceDetail"
+        emptyNote="No hay trazas con estos filtros."
+      />
+    </section>
+
+    <section class="block">
+      <header class="block-head">
+        <div>
+          <h2>Auditoría</h2>
+          <p>Alta, baja y modificación: quién, desde qué IP y con qué user-agent.</p>
+        </div>
+      </header>
+      <app-data-table
+        title="Auditoría"
+        exportName="auditoria"
+        [columns]="auditColumns"
+        [rows]="lab.auditRows()"
+        [trackBy]="trackAudit"
+        emptyNote="Todavía no hay eventos de bitácora."
+      />
+    </section>
+
+    <section class="block">
+      <header class="block-head">
+        <div>
+          <h2>Bloqueo de IP</h2>
+          <p>Si la bitácora muestra un ataque, bloqueá la IP. El API responde 403.</p>
+        </div>
+      </header>
+      <div class="filters">
+        <label class="field">
+          <span>IP</span>
+          <input name="blockIp" [(ngModel)]="blockIp" placeholder="203.0.113.10" />
+        </label>
+        <label class="field">
+          <span>Motivo</span>
+          <input name="blockReason" [(ngModel)]="blockReason" placeholder="fuerza bruta / scraping" />
+        </label>
+        <button type="button" class="btn btn-accent" (click)="block()">Bloquear</button>
+      </div>
+      <app-data-table
+        title="IPs bloqueadas"
+        exportName="ips-bloqueadas"
+        [columns]="blockedColumns"
+        [rows]="lab.blockedIps()"
+        [actions]="blockedActions"
+        [trackBy]="trackBlocked"
+        emptyNote="No hay IPs bloqueadas."
+      />
+    </section>
+  </div>
+</app-page-frame>

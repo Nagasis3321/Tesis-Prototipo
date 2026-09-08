@@ -1,0 +1,68 @@
+id: tabla-01
+titulo: "Análisis volumétrico del DataSet operativo de \"ElMisio\""
+fuente_pdf: "Tabla 1"
+proposito: >
+  Detallar la composición operativa del DataSet del caso de aplicación ElMisio
+  (organismo, documento, palabras, páginas, peso) para dimensionar el escenario
+  de experimentación de reducción de tokens.
+columnas:
+  - id: organismo
+    nombre: Organismo
+  - id: documento
+    nombre: Documento
+  - id: palabras
+    nombre: Palabras
+  - id: paginas
+    nombre: Páginas
+  - id: peso
+    nombre: Peso
+filas:
+  - organismo: "Agencia Tributaria de Misiones (ATM)"
+    documento: "ATM.pdf"
+    palabras: "~3.018"
+    paginas: 14
+    peso: "419 KB"
+  - organismo: "Boleto Estatal Estudiantil Gratuito (BEEG)"
+    documento: "Boleto Estudiantil Gratuito (BEEG).pdf"
+    palabras: "~1.362"
+    paginas: 4
+    peso: "66 KB"
+  - organismo: "Hospital Madariaga"
+    documento: "Hospital Madariaga.pdf"
+    palabras: "~3.100"
+    paginas: 17
+    peso: "297 KB"
+  - organismo: "Municipalidad de Posadas"
+    documento: "Municipalidad de Posadas.pdf"
+    palabras: "~6.841"
+    paginas: 24
+    peso: "165 KB"
+  - organismo: "Policía de Misiones"
+    documento: "Policía de Misiones.pdf"
+    palabras: "~2.605"
+    paginas: 12
+    peso: "170 KB"
+  - organismo: "Energía de Misiones S.A. (EMSA)"
+    documento: "Relevamiento de Conocimientos para Chatbot-EMSA.pdf"
+    palabras: "~4.333"
+    paginas: 18
+    peso: "594 KB"
+  - organismo: "Registro Nacional de las Personas (RENAPER)"
+    documento: "RENAPER.pdf"
+    palabras: "~7.112"
+    paginas: 20
+    peso: "541 KB"
+  - organismo: "Salud pública"
+    documento: "Salud pública (Calendarios de vacunación).pdf"
+    palabras: "~2.510"
+    paginas: 9
+    peso: "116 KB"
+totales:
+  documentos: 8
+  palabras: "~33.481"
+  paginas: 118
+  peso: "2.368 KB"
+notas_contexto:
+  - "Estimación ~45.000 tokens con tokenización tipo BPE (Sennrich et al., 2016)."
+  - "Nombres de archivo según PDF; main.tex usa variantes más cortas en algunos documentos."
+estado: sincronizado

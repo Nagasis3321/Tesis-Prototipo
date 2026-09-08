@@ -1,0 +1,270 @@
+# Registro de trabajo PENDIENTE
+# Fuente inicial: cronograma Tabla 2 del anteproyecto.
+# Al completar un ítem: moverlo a realizado.yaml (no borrar a ciegas; usar el proceso).
+# Pregunta "qué falta" → leer este archivo + board.md
+
+schema_version: "1.0"
+actualizado: "2026-08-15"
+actualizado_por: "Agente C1 marco"
+fuente_cronograma: "shared/anteproyecto/tablas/tabla-02-cronograma.yaml"
+
+estado_actual:
+  macro_fase_activa: investigacion
+  foco_id: C1
+  foco_titulo: "Revisión bibliográfica inicial"
+  siguiente_despues_del_foco: C2
+  nota: >
+    Orden operativo pedido: (1) investigación → (2) definición de métodos y bibliotecas
+    → (3) implementación adaptando ElMisio. No saltar a implementación fuerte
+    sin cerrar o avanzar C1–C3/C5.
+
+macro_fases:
+  - id: investigacion
+    orden: 1
+    nombre: Investigación
+    descripcion: Búsqueda y fundamentación teórica
+    estado: en_progreso
+  - id: metodos_y_bibliotecas
+    orden: 2
+    nombre: Métodos y bibliotecas
+    descripcion: Técnicas, frameworks, adaptabilidad a ElMisio y metodología experimental
+    estado: pendiente
+  - id: implementacion_elmisio
+    orden: 3
+    nombre: Implementación adaptando ElMisio
+    descripcion: DataSet, prototipo RAG modular, UI de evaluación
+    estado: pendiente
+  - id: experimentacion
+    orden: 4
+    nombre: Experimentación y análisis
+    descripcion: Pruebas cuantitativas/cualitativas y análisis cruzado
+    estado: pendiente
+  - id: cierre
+    orden: 5
+    nombre: Cierre
+    descripcion: Informe final y entrega
+    estado: pendiente
+
+# Ítems del cronograma (C1–C13). estado: pendiente | en_progreso | bloqueado
+items:
+  - id: C1
+    cronograma_n: 1
+    macro_fase: investigacion
+    titulo: Revisión bibliográfica inicial
+    descripcion: >
+      Queries normalizadas en IEEE, ACM, Springer para fundamentación teórica
+      (LLM, RAG, reducción de contexto, métricas).
+    duracion_estimada: "1 sem."
+    estado: en_progreso
+    prioridad: alta
+    dependencias: []
+    evidencia_parcial:
+      - "Bibliografia/Anteproyecto/"
+      - "Bibliografia/Anteproyecto/mapa_relevancia.md"
+      - "Bibliografia/Anteproyecto/referencias_adicionales.bib"
+      - "Bibliografia/EjecucionTesis/C1-marco/catalogo.yaml"
+      - "Bibliografia/EjecucionTesis/C1-marco/huecos-bibliografia.md"
+    criterios_cierre:
+      - "Mapa de relevancia estable para el marco teórico"
+      - "Set inicial de papers/fuentes priorizados documentado"
+      - "Entrada en Cambios/ al cerrar el hito"
+    sugerencias_siguientes:
+      - "Completar fichas de papers clave aún pendientes en LISTADO_POSIBLES_INCLUSIONES"
+      - "Cerrar C1 y pasar a C2 (frameworks/bibliotecas)"
+
+  - id: C2
+    cronograma_n: 2
+    macro_fase: metodos_y_bibliotecas
+    titulo: Relevamiento de frameworks y bibliotecas
+    descripcion: >
+      Identificar y sistematizar herramientas/bibliotecas de optimización de contexto
+      (p. ej. LangChain, AutoRAG, librerías de summarization/pruning/re-ranking).
+    duracion_estimada: "3 sem."
+    estado: pendiente
+    prioridad: alta
+    dependencias: [C1]
+    criterios_cierre:
+      - "Tabla comparativa de frameworks/bibliotecas (pros/contras/licencia/encaje ElMisio)"
+      - "Lista corta de candidatos a implementar"
+    sugerencias_siguientes:
+      - "Documentar en shared/ o Bibliografia/EjecucionTesis/"
+
+  - id: C3
+    cronograma_n: 3
+    macro_fase: metodos_y_bibliotecas
+    titulo: Análisis de adaptabilidad
+    descripcion: >
+      Evaluar qué configuraciones y combinaciones de técnicas/bibliotecas aplican
+      al DataSet y pipeline de ElMisio (inclusión/descarte justificado).
+    duracion_estimada: "2 sem."
+    estado: pendiente
+    prioridad: alta
+    dependencias: [C2]
+    criterios_cierre:
+      - "Documento de selección/descarte de técnicas"
+      - "Combinaciones candidatas definidas"
+
+  - id: C5
+    cronograma_n: 5
+    macro_fase: metodos_y_bibliotecas
+    titulo: Diseño de la metodología
+    descripcion: >
+      Protocolos de pruebas (RAGAS), métricas, overhead financiero/temporal,
+      instrumentos cualitativos (Likert / blind A/B).
+    duracion_estimada: "2 sem."
+    estado: pendiente
+    prioridad: alta
+    dependencias: [C3]
+    criterios_cierre:
+      - "Protocolo experimental escrito"
+      - "Métricas y criterios de validación fijados"
+    nota: >
+      Se lista antes que C4 en el orden operativo de “definir métodos” aunque
+      el número de cronograma sea 5; C4 (DataSet) puede avanzar en paralelo
+      liviano cuando C3 esté claro.
+
+  - id: C4
+    cronograma_n: 4
+    macro_fase: implementacion_elmisio
+    titulo: Preparación del DataSet
+    descripcion: >
+      Recuperar y estructurar la KB de ElMisio para pruebas (docs, categorías, versiones).
+    duracion_estimada: "1 sem."
+    estado: pendiente
+    prioridad: media
+    dependencias: [C3]
+    criterios_cierre:
+      - "DataSet versionado/ubicado y documentado"
+      - "Correspondencia con tabla volumétrica del anteproyecto verificada"
+    nota: "Código fuente de KB ya existe en backend (base_conocimiento_*); falta formalizar para experimentos de tesis."
+
+  - id: C6
+    cronograma_n: 6
+    macro_fase: implementacion_elmisio
+    titulo: Desarrollo del prototipo base
+    descripcion: >
+      Prototipo Python con flujo LLM+RAG que refleje ElMisio, pensado para
+      integrar técnicas de forma modular (no producto admin completo).
+    duracion_estimada: "4 sem."
+    estado: pendiente
+    prioridad: alta
+    dependencias: [C4, C5]
+    criterios_cierre:
+      - "Pipeline RAG base ejecutable"
+      - "Puntos de extensión para módulos de reducción de tokens"
+    nota: "Partir de ChatBot_ElMisio-GitLab/backend como caso; adaptar/extraer, no clonar todo el producto."
+
+  - id: C7
+    cronograma_n: 7
+    macro_fase: implementacion_elmisio
+    titulo: Integración y parametrización
+    descripcion: >
+      Acoplar frameworks/técnicas de reducción de tokens como módulos
+      parametrizables dentro del prototipo.
+    duracion_estimada: "3 sem."
+    estado: pendiente
+    prioridad: alta
+    dependencias: [C6]
+    criterios_cierre:
+      - "Al menos las técnicas seleccionadas en C3 integradas como módulos"
+      - "Configuración reproducible por experimento"
+
+  - id: C8
+    cronograma_n: 8
+    macro_fase: implementacion_elmisio
+    titulo: Desarrollo de la interfaz web de evaluación
+    descripcion: >
+      Backend/UI para ejecución en paralelo de estrategias, selección aleatoria
+      y evaluación por testers (alcance tesis, no portal ciudadano completo).
+    duracion_estimada: "2 sem."
+    estado: pendiente
+    prioridad: media
+    dependencias: [C7]
+    criterios_cierre:
+      - "UI usable por testers para blind/A-B"
+      - "Registro de votos/Likert asociado a estrategia"
+
+  - id: C9
+    cronograma_n: 9
+    macro_fase: experimentacion
+    titulo: Experimentos cuantitativos
+    descripcion: Pruebas controladas por técnica/combinación; métricas RAGAS y tokens/costo/latencia.
+    duracion_estimada: "2 sem."
+    estado: pendiente
+    prioridad: media
+    dependencias: [C7]
+    criterios_cierre:
+      - "Dataset de resultados cuantitativos versionado"
+      - "Protocolo C5 cumplido"
+
+  - id: C10
+    cronograma_n: 10
+    macro_fase: experimentacion
+    titulo: Experimentos cualitativos
+    descripcion: Blind tests / A-B con evaluadores vía interfaz.
+    duracion_estimada: "2 sem."
+    estado: pendiente
+    prioridad: media
+    dependencias: [C8, C9]
+    criterios_cierre:
+      - "Respuestas de testers recolectadas"
+      - "Anonimato de estrategia respetado en el diseño"
+
+  - id: C11
+    cronograma_n: 11
+    macro_fase: experimentacion
+    titulo: Análisis de resultados
+    descripcion: Cruce cuantitativo/cualitativo, overhead y estadística; propuesta de estrategia óptima.
+    duracion_estimada: "2 sem."
+    estado: pendiente
+    prioridad: media
+    dependencias: [C9, C10]
+    criterios_cierre:
+      - "Análisis comparativo documentado"
+      - "Recomendación justificada para ElMisio"
+
+  - id: C12
+    cronograma_n: 12
+    macro_fase: cierre
+    titulo: Redacción del informe final
+    descripcion: Memoria del TFC con análisis y resultados.
+    duracion_estimada: "2 sem."
+    estado: pendiente
+    prioridad: baja
+    dependencias: [C11]
+    criterios_cierre:
+      - "Borrador completo de la memoria"
+
+  - id: C13
+    cronograma_n: 13
+    macro_fase: cierre
+    titulo: Revisión y entrega final
+    descripcion: Ajustes con el director y entrega.
+    duracion_estimada: "2 sem."
+    estado: pendiente
+    prioridad: baja
+    dependencias: [C12]
+    criterios_cierre:
+      - "Observaciones del director aplicadas"
+      - "Entrega formal realizada"
+
+# Bloque paralelo: no es cronograma científico, pero aparece en "qué falta" operativo
+infra_colaboracion:
+  - id: INFRA-1
+    titulo: Compose Docker unificado (front + back + db)
+    estado: pendiente
+    prioridad: media
+    ref: "shared/elmisio/estado-actual.md"
+  - id: INFRA-2
+    titulo: Crear .env.example (solo nombres) en back y front
+    estado: pendiente
+    prioridad: media
+  - id: INFRA-3
+    titulo: Preparar GitHub privado limpio (sin secrets; permiso Silicon)
+    estado: pendiente
+    prioridad: media
+  - id: INFRA-4
+    titulo: Confirmar división de roles Isaac / Mauricio
+    estado: pendiente
+    prioridad: baja
+    ref: "shared/anteproyecto/roles.md"

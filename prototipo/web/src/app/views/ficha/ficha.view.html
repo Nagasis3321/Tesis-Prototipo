@@ -1,0 +1,107 @@
+<section class="gate">
+  <app-participant-progress current="ficha" />
+  <div class="inner">
+    <p class="kicker">Paso 2</p>
+    <h1>Tus datos de muestra</h1>
+    <p class="lead">
+      Confirmá nombre y DNI (el correo ya quedó en el paso anterior) y describí
+      la muestra. Sin valores por defecto: elegí lo que más se acerque a tu
+      situación real.
+    </p>
+    @if (lab.current(); as cur) {
+      @if (cur.email) {
+        <p class="who">{{ cur.email }}</p>
+      }
+    }
+
+    <form class="form" (ngSubmit)="saveAndGo()">
+      <div class="grid">
+        <label class="field">
+          <span>Nombre</span>
+          <input name="firstName" [(ngModel)]="identity.firstName" autocomplete="given-name" />
+        </label>
+        <label class="field">
+          <span>Apellido</span>
+          <input name="lastName" [(ngModel)]="identity.lastName" autocomplete="family-name" />
+        </label>
+        <label class="field">
+          <span>DNI</span>
+          <input name="dni" [(ngModel)]="identity.dni" inputmode="numeric" autocomplete="off" />
+        </label>
+        <label class="field">
+          <span>Edad</span>
+          <select name="age" [(ngModel)]="profile.ageRange">
+            <option value="" disabled>Elegí una opción</option>
+            <option>18-24</option>
+            <option>25-34</option>
+            <option>35-44</option>
+            <option>45-54</option>
+            <option>55+</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Ámbito</span>
+          <select name="scope" [(ngModel)]="profile.scope">
+            <option value="" disabled>Elegí una opción</option>
+            <option>Posadas</option>
+            <option>Interior de Misiones</option>
+            <option>Otra provincia o país</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Vínculo con el estudio</span>
+          <select name="link" [(ngModel)]="profile.studyLink">
+            <option value="" disabled>Elegí una opción</option>
+            <option>Independiente</option>
+            <option>Estudiante de la misma universidad</option>
+            <option>Conocido de los autores</option>
+            <option>Colaboró en ElMisio</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Ocupación</span>
+          <select name="role" [(ngModel)]="profile.role">
+            <option value="" disabled>Elegí una opción</option>
+            <option>Estudiante</option>
+            <option>Empleado público</option>
+            <option>Docente</option>
+            <option>Trabajador privado</option>
+            <option>Particular</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Trámites en Misiones (12 meses)</span>
+          <select name="tramite" [(ngModel)]="profile.tramiteExperience">
+            <option value="" disabled>Elegí una opción</option>
+            <option>Ninguno</option>
+            <option>1 o 2</option>
+            <option>Varios</option>
+            <option>Los hago por trabajo o estudio</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Uso de chatbots o IA de texto</span>
+          <select name="bot" [(ngModel)]="profile.chatbotExperience">
+            <option value="" disabled>Elegí una opción</option>
+            <option>Nunca</option>
+            <option>Alguna vez</option>
+            <option>Los uso seguido</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Dispositivo de esta sesión</span>
+          <select name="device" [(ngModel)]="profile.device">
+            <option value="" disabled>Elegí una opción</option>
+            <option>Notebook</option>
+            <option>Celular</option>
+            <option>Tablet</option>
+          </select>
+        </label>
+      </div>
+      @if (error) {
+        <p class="err">{{ error }}</p>
+      }
+      <button type="submit" class="cta" [disabled]="!canSave()">Guardar y ir al chat</button>
+    </form>
+  </div>
+</section>

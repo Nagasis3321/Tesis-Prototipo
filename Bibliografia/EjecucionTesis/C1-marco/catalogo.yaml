@@ -1,0 +1,2700 @@
+# Catálogo exhaustivo C1 — citas distintas (papers, surveys, repos, libs, tesis)
+# Generado por _gen_catalogo.py. No editar a mano salvo corrección puntual.
+schema_version: "1.1"
+actualizado: "2026-08-15"
+criterio: >
+  Una cita = un id único. Paper y su repo oficial cuentan aparte
+  (evidencia científica vs artefacto de implementación).
+  No cierra C1 en seguimiento: es el mapa de relevancia ampliado.
+total: 221
+por_tipo:
+  paper: 94
+  preprint: 24
+  biblioteca: 23
+  tesis_maestria: 15
+  repo: 14
+  software: 12
+  framework: 9
+  survey: 9
+  paper_aplicado: 6
+  tesis_grado: 5
+  benchmark: 3
+  sdk: 3
+  tfc: 3
+  libro: 1
+por_familia:
+  software: 67
+  tesis: 29
+  compresion_hard: 20
+  rag: 20
+  survey: 14
+  long_context: 13
+  retrieval: 13
+  evaluacion: 11
+  fundamentos: 10
+  benchmark: 9
+  compresion_soft: 9
+  rerank: 4
+  tokenizacion: 2
+por_etapa:
+  S5: 44
+  transversal: 37
+  S4: 36
+  S7: 35
+  S3: 30
+  S6: 26
+  S2: 9
+  S1: 4
+items:
+  - id: vaswani2017attention
+    tipo: paper
+    titulo: Attention Is All You Need
+    autores: Vaswani et al.
+    anio: 2017
+    venue: NeurIPS 2017
+    url: https://papers.nips.cc/paper/7181-attention-is-all-you-need
+    etapa: transversal
+    familia: fundamentos
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Arquitectura Transformer del LLM de Groq; base de S6.
+  - id: chowdhery2022palm
+    tipo: paper
+    titulo: "PaLM: Scaling Language Modeling with Pathways"
+    autores: Chowdhery et al.
+    anio: 2022
+    venue: JMLR / preprint
+    url: https://arxiv.org/abs/2204.02311
+    etapa: S6
+    familia: fundamentos
+    ya_en_anteproyecto: true
+    peer_review: medio
+    relevancia: Escala y costo de atención; motiva comprimir antes de la API.
+  - id: sennrich2016neural
+    tipo: paper
+    titulo: Neural Machine Translation of Rare Words with Subword Units
+    autores: Sennrich, Haddow, Birch
+    anio: 2016
+    venue: ACL 2016
+    url: https://aclanthology.org/P16-1162/
+    etapa: S2
+    familia: tokenizacion
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: "BPE: unidad con la que se miden los ~45k tokens de la KB ElMisio."
+  - id: liu2024lost
+    tipo: paper
+    titulo: "Lost in the Middle: How Language Models Use Long Contexts"
+    autores: Liu et al.
+    anio: 2024
+    venue: TACL 2024
+    url: https://aclanthology.org/2024.tacl-1.9/
+    etapa: S5
+    familia: long_context
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: "Sesgo U-shape: por qué LongLLMLingua reordena documentos."
+  - id: lewis2020retrieval
+    tipo: paper
+    titulo: Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks
+    autores: Lewis et al.
+    anio: 2020
+    venue: NeurIPS 2020
+    url: https://papers.nips.cc/paper/2020/hash/6b493230205f780e1bc26945df7481e5-Abstract.html
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Definición canónica RAG; ElMisio es RAG in-context sobre API.
+  - id: gao2023ragsurvey
+    tipo: survey
+    titulo: "Retrieval-Augmented Generation for Large Language Models: A Survey"
+    autores: Gao et al.
+    anio: 2024
+    venue: "preprint (arXiv:2312.10997)"
+    url: https://arxiv.org/abs/2312.10997
+    etapa: transversal
+    familia: survey
+    ya_en_anteproyecto: true
+    peer_review: medio
+    relevancia: Panorama RAG (chunking, retrieve, generate); ancla de C1.
+  - id: xu2024recomp
+    tipo: paper
+    titulo: "RECOMP: Improving Retrieval-Augmented LMs with Compression and Selective Augmentation"
+    autores: Xu, Shi, Choi
+    anio: 2024
+    venue: ICLR 2024
+    url: https://openreview.net/forum?id=mlJLVigNHp
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Summarization extractiva/abstractiva de docs recuperados; ancla S5 ElMisio.
+  - id: jiang2023llmlingua
+    tipo: paper
+    titulo: "LLMLingua: Compressing Prompts for Accelerated Inference of Large Language Models"
+    autores: Jiang et al.
+    anio: 2023
+    venue: EMNLP 2023
+    url: https://aclanthology.org/2023.emnlp-main.825/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Compresión coarse-to-fine por PPL; compatible con LLM caja negra.
+  - id: cheng2024xrag
+    tipo: paper
+    titulo: "xRAG: Extreme Context Compression for Retrieval-augmented Generation with One Token"
+    autores: Cheng et al.
+    anio: 2024
+    venue: NeurIPS 2024
+    url: https://openreview.net/forum?id=6pTlXqrO0p
+    etapa: S5
+    familia: compresion_soft
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Compresión a 1 token vía embeddings; NO es re-ranking; Groq no lo admite.
+  - id: humeau2020poly
+    tipo: paper
+    titulo: "Poly-encoders: Architectures and Pre-training Strategies for Fast and Accurate Multi-sentence Scoring"
+    autores: Humeau et al.
+    anio: 2020
+    venue: ICLR 2020
+    url: https://openreview.net/forum?id=HkfPSh05K7
+    etapa: S4
+    familia: rerank
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Arquitectura de scoring; el PDF original la mezcló con xRAG.
+  - id: jiang2024longrag
+    tipo: preprint
+    titulo: "LongRAG: Enhancing Retrieval-Augmented Generation with Long-context LLMs"
+    autores: Jiang et al.
+    anio: 2024
+    venue: "preprint arXiv:2406.15319"
+    url: https://arxiv.org/abs/2406.15319
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: true
+    peer_review: medio
+    relevancia: RAG con unidades largas; no confundir con LongLLMLingua.
+  - id: es2024ragas
+    tipo: paper
+    titulo: "RAGAS: Automated Evaluation of Retrieval Augmented Generation"
+    autores: Es et al.
+    anio: 2024
+    venue: EACL 2024 Demo
+    url: https://aclanthology.org/2024.eacl-demo.16/
+    etapa: S7
+    familia: evaluacion
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Faithfulness / relevancias; gancho Observer del prototipo.
+  - id: johnson2019billion
+    tipo: paper
+    titulo: Billion-scale similarity search with GPUs
+    autores: Johnson, Douze, Jégou
+    anio: 2019
+    venue: IEEE TBD
+    url: https://doi.org/10.1109/TBDATA.2019.2921572
+    etapa: S3
+    familia: retrieval
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Paper de FAISS; ElMisio ya indexa con FAISS.
+  - id: chase2022langchain
+    tipo: software
+    titulo: LangChain
+    autores: Chase / LangChain Inc.
+    anio: 2022
+    venue: software
+    url: https://github.com/langchain-ai/langchain
+    etapa: S5
+    familia: software
+    ya_en_anteproyecto: true
+    peer_review: na
+    relevancia: "Orquestador citado en el PDF; C2: solo Context Compressors."
+  - id: likert1932technique
+    tipo: paper
+    titulo: A Technique for the Measurement of Attitudes
+    autores: Likert, Rensis
+    anio: 1932
+    venue: Archives of Psychology
+    url: https://psycnet.apa.org/record/1933-01885-001
+    etapa: S7
+    familia: evaluacion
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Escala 1-5 de testers ciegos del TFC.
+  - id: asai2024selfrag
+    tipo: paper
+    titulo: "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection"
+    autores: Asai et al.
+    anio: 2024
+    venue: ICLR 2024
+    url: https://openreview.net/forum?id=hSyW5go0v8
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Retrieve-when-needed; exige fine-tune, matiz con Groq congelado.
+  - id: wang2022e5
+    tipo: preprint
+    titulo: Text Embeddings by Weakly-Supervised Contrastive Pre-training
+    autores: Wang et al.
+    anio: 2022
+    venue: "preprint arXiv:2212.03533"
+    url: https://arxiv.org/abs/2212.03533
+    etapa: S3
+    familia: retrieval
+    ya_en_anteproyecto: true
+    peer_review: medio
+    relevancia: Familia E5 de embeddings de retrieval.
+  - id: saadfalcon2024ares
+    tipo: paper
+    titulo: "ARES: An Automated Evaluation Framework for Retrieval-Augmented Generation Systems"
+    autores: Saad-Falcon et al.
+    anio: 2024
+    venue: NAACL 2024
+    url: https://aclanthology.org/2024.naacl-long.20/
+    etapa: S7
+    familia: evaluacion
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Jueces LM + PPI; no plug-and-play en el prototipo.
+  - id: zhang2020bertscore
+    tipo: paper
+    titulo: "BERTScore: Evaluating Text Generation with BERT"
+    autores: Zhang et al.
+    anio: 2020
+    venue: ICLR 2020
+    url: https://openreview.net/forum?id=SkeHuCVFDr
+    etapa: S7
+    familia: evaluacion
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Métrica semántica; pide gold_answer.
+  - id: li2023selective
+    tipo: paper
+    titulo: Compressing Context to Enhance Inference Efficiency of Large Language Models
+    autores: Li, Dong, Guerin, Lin
+    anio: 2023
+    venue: EMNLP 2023
+    url: https://aclanthology.org/2023.emnlp-main.391/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: "Selective Context: poda por autoinformación."
+  - id: jiang2024longllmlingua
+    tipo: paper
+    titulo: "LongLLMLingua: Accelerating and Enhancing LLMs in Long Context Scenarios via Prompt Compression"
+    autores: Jiang et al.
+    anio: 2024
+    venue: ACL 2024
+    url: https://aclanthology.org/2024.acl-long.91/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Question-aware + reordenamiento; prioridad alta ElMisio.
+  - id: ram2023incontext
+    tipo: paper
+    titulo: In-Context Retrieval-Augmented Language Models
+    autores: Ram et al.
+    anio: 2023
+    venue: TACL 2023
+    url: https://aclanthology.org/2023.tacl-1.75/
+    etapa: S6
+    familia: rag
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: RALM por prepend; exactamente el patrón Groq.
+  - id: lewis2020bart
+    tipo: paper
+    titulo: "BART: Denoising Sequence-to-Sequence Pre-training for Natural Language Generation, Translation, and Comprehension"
+    autores: Lewis et al.
+    anio: 2020
+    venue: ACL 2020
+    url: https://aclanthology.org/2020.acl-main.703/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Ancla de summarization abstractiva (stub summarization).
+  - id: xu2024retrievalmeets
+    tipo: paper
+    titulo: Retrieval Meets Long Context Large Language Models
+    autores: Xu et al.
+    anio: 2024
+    venue: ICLR 2024
+    url: https://arxiv.org/abs/2310.03025
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Retrieval vs extender ventana; contraste con comprimir.
+  - id: kudo2018sentencepiece
+    tipo: paper
+    titulo: "SentencePiece: A simple and language independent subword tokenizer and detokenizer for Neural Text Processing"
+    autores: Kudo, Richardson
+    anio: 2018
+    venue: EMNLP 2018
+    url: https://aclanthology.org/D18-2012/
+    etapa: S2
+    familia: tokenizacion
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Tokenizer operativo (BPE/unigram) junto a tiktoken.
+  - id: jeong2024adaptive
+    tipo: paper
+    titulo: "Adaptive-RAG: Learning to Adapt Retrieval-Augmented Large Language Models through Question Complexity"
+    autores: Jeong et al.
+    anio: 2024
+    venue: NAACL 2024
+    url: https://aclanthology.org/2024.naacl-long.389/
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Routing por complejidad; ahorra tokens no recuperando.
+  - id: sarthi2024raptor
+    tipo: paper
+    titulo: "RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval"
+    autores: Sarthi et al.
+    anio: 2024
+    venue: ICLR 2024
+    url: https://openreview.net/forum?id=4wRj9kQjai
+    etapa: S3
+    familia: rag
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Índice jerárquico de resúmenes; es S3, no S5.
+  - id: guu2020realm
+    tipo: paper
+    titulo: Retrieval Augmented Language Model Pre-Training
+    autores: Guu et al.
+    anio: 2020
+    venue: ICML 2020
+    url: https://proceedings.mlr.press/v119/guu20a.html
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Precursor histórico de RAG (REALM).
+  - id: pan2024llmlingua2
+    tipo: paper
+    titulo: "LLMLingua-2: Data Distillation for Efficient and Faithful Task-Agnostic Prompt Compression"
+    autores: Pan et al.
+    anio: 2024
+    venue: Findings ACL 2024
+    url: https://aclanthology.org/2024.findings-acl.57/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Extractivo task-agnostic; candidato práctico C7.
+  - id: nogueira2019passage
+    tipo: preprint
+    titulo: Passage Re-ranking with BERT
+    autores: Nogueira, Cho
+    anio: 2019
+    venue: "preprint arXiv:1901.04085"
+    url: https://arxiv.org/abs/1901.04085
+    etapa: S4
+    familia: rerank
+    ya_en_anteproyecto: true
+    peer_review: medio
+    relevancia: Cross-encoder canónico; lo que el PDF llamó XRAG por error.
+  - id: gunther2024late
+    tipo: preprint
+    titulo: "Late Chunking: Contextual Chunk Embeddings Using Long-Context Embedding Models"
+    autores: Günther et al.
+    anio: 2024
+    venue: "preprint arXiv:2409.04701"
+    url: https://arxiv.org/abs/2409.04701
+    etapa: S3
+    familia: retrieval
+    ya_en_anteproyecto: true
+    peer_review: medio
+    relevancia: Chunking tardío; no reescribe FAISS de ElMisio en C7.
+  - id: ge2024icae
+    tipo: paper
+    titulo: In-context Autoencoder for Context Compression in a Large Language Model
+    autores: Ge et al.
+    anio: 2024
+    venue: ICLR 2024
+    url: https://openreview.net/forum?id=uREj4ZuGJE
+    etapa: S5
+    familia: compresion_soft
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Slots de memoria; similar a xRAG, no plug-and-play Groq.
+  - id: ru2024ragchecker
+    tipo: paper
+    titulo: "RAGChecker: A Fine-grained Framework for Diagnosing Retrieval-Augmented Generation"
+    autores: Ru et al.
+    anio: 2024
+    venue: "NeurIPS 2024 D&B"
+    url: https://arxiv.org/abs/2408.08067
+    etapa: S7
+    familia: evaluacion
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Diagnóstico claim-level; pide referencia.
+  - id: malkov2018efficient
+    tipo: paper
+    titulo: Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs
+    autores: Malkov, Yashunin
+    anio: 2018
+    venue: IEEE TPAMI
+    url: https://doi.org/10.1109/TPAMI.2018.2889473
+    etapa: S3
+    familia: retrieval
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: HNSW (también en FAISS); similar a johnson2019billion.
+  - id: shi2024replug
+    tipo: paper
+    titulo: "REPLUG: Retrieval-Augmented Black-Box Language Models"
+    autores: Shi et al.
+    anio: 2024
+    venue: NAACL 2024
+    url: https://aclanthology.org/2024.naacl-long.463/
+    etapa: S6
+    familia: rag
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: "RAG sobre LLM black-box: mismo patrón que Groq."
+  - id: brown2020language
+    tipo: paper
+    titulo: Language Models are Few-Shot Learners
+    autores: Brown et al.
+    anio: 2020
+    venue: NeurIPS 2020
+    url: https://arxiv.org/abs/2005.14165
+    etapa: S6
+    familia: fundamentos
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: GPT-3 / in-context learning; similar a Vaswani.
+  - id: touvron2023llama
+    tipo: paper
+    titulo: "LLaMA: Open and Efficient Foundation Language Models"
+    autores: Touvron et al.
+    anio: 2023
+    venue: "preprint arXiv:2302.13971"
+    url: https://arxiv.org/abs/2302.13971
+    etapa: S6
+    familia: fundamentos
+    ya_en_anteproyecto: true
+    peer_review: medio
+    relevancia: Foundation abierto; familia del stack Groq/Llama.
+  - id: su2021roformer
+    tipo: preprint
+    titulo: "RoFormer: Enhanced Transformer with Rotary Position Embedding"
+    autores: Su et al.
+    anio: 2024
+    venue: "Neurocomputing / arXiv:2104.09864"
+    url: https://arxiv.org/abs/2104.09864
+    etapa: S2
+    familia: long_context
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: RoPE; contraste con ALiBi.
+  - id: xiao2023efficient
+    tipo: paper
+    titulo: Efficient Streaming Language Models with Attention Sinks
+    autores: Xiao et al.
+    anio: 2024
+    venue: ICLR 2024
+    url: https://arxiv.org/abs/2309.17453
+    etapa: S6
+    familia: long_context
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: StreamingLLM / attention sinks; eficiencia de inferencia, no S5 textual.
+  - id: karpukhin2020dpr
+    tipo: paper
+    titulo: Dense Passage Retrieval for Open-Domain Question Answering
+    autores: Karpukhin et al.
+    anio: 2020
+    venue: EMNLP 2020
+    url: https://aclanthology.org/2020.emnlp-main.550/
+    etapa: S4
+    familia: retrieval
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Dual-encoder denso detrás de índices tipo FAISS.
+  - id: reimers2019sentence
+    tipo: paper
+    titulo: "Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks"
+    autores: Reimers, Gurevych
+    anio: 2019
+    venue: EMNLP 2019
+    url: https://aclanthology.org/D19-1410/
+    etapa: S3
+    familia: retrieval
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: "SBERT: embeddings oracionales para poda y retrieval."
+  - id: khattab2020colbert
+    tipo: paper
+    titulo: "ColBERT: Efficient and Effective Passage Search via Contextualized Late Interaction over BERT"
+    autores: Khattab, Zaharia
+    anio: 2020
+    venue: SIGIR 2020
+    url: https://dl.acm.org/doi/10.1145/3397271.3401075
+    etapa: S4
+    familia: rerank
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Late interaction MaxSim; alternativa al cross-encoder.
+  - id: izacard2021fid
+    tipo: paper
+    titulo: Leveraging Passage Retrieval with Generative Models for Open Domain Question Answering
+    autores: Izacard, Grave
+    anio: 2021
+    venue: EACL 2021
+    url: https://aclanthology.org/2021.eacl-main.74/
+    etapa: S6
+    familia: rag
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: Fusion-in-Decoder; no es reducción de tokens.
+  - id: yan2024crag
+    tipo: preprint
+    titulo: Corrective Retrieval Augmented Generation
+    autores: Yan et al.
+    anio: 2024
+    venue: "preprint arXiv:2401.15884"
+    url: https://arxiv.org/abs/2401.15884
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: true
+    peer_review: medio
+    relevancia: "CRAG: corrige retrieval de baja calidad."
+  - id: press2022alibi
+    tipo: paper
+    titulo: "Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation"
+    autores: Press, Smith, Lewis
+    anio: 2022
+    venue: ICLR 2022
+    url: https://openreview.net/forum?id=R8sQPpGCv0
+    etapa: S2
+    familia: long_context
+    ya_en_anteproyecto: true
+    peer_review: alto
+    relevancia: ALiBi; extrapolación de longitud.
+  - id: chevalier2023autocompressor
+    tipo: paper
+    titulo: Adapting Language Models to Compress Contexts
+    autores: Chevalier, Wettig, Ajith, Chen
+    anio: 2023
+    venue: EMNLP 2023
+    url: https://aclanthology.org/2023.emnlp-main.232/
+    etapa: S5
+    familia: compresion_soft
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "AutoCompressor: vectores resumen; exige adaptar el LM (no Groq)."
+  - id: mu2024gist
+    tipo: paper
+    titulo: Learning to Compress Prompts with Gist Tokens
+    autores: Mu, Li, Goodman
+    anio: 2024
+    venue: ICLR 2024
+    url: https://openreview.net/forum?id=2DtxPCL3T5
+    etapa: S5
+    familia: compresion_soft
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Gist tokens; fine-tune del LLM, incompatible con API caja negra.
+  - id: wingate2022promptcc
+    tipo: paper
+    titulo: Prompt Compression and Contrastive Conditioning for Controllability and Toxicity Reduction in Language Models
+    autores: Wingate, Shoeybi, Ren
+    anio: 2022
+    venue: Findings EMNLP 2022
+    url: https://aclanthology.org/2022.findings-emnlp.412/
+    etapa: S5
+    familia: compresion_soft
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Soft prompt por KL; no generaliza sin reentrenar.
+  - id: yoon2024compact
+    tipo: paper
+    titulo: "CompAct: Compressing Retrieved Documents Actively for Question Answering"
+    autores: Yoon et al.
+    anio: 2024
+    venue: EMNLP 2024
+    url: https://aclanthology.org/2024.emnlp-main.1194/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Compresión activa query-aware de docs RAG; familia RECOMP.
+  - id: chuang2024nanocapsulator
+    tipo: paper
+    titulo: Learning to Compress Prompt in Natural Language Formats
+    autores: Chuang et al.
+    anio: 2024
+    venue: NAACL 2024
+    url: https://aclanthology.org/2024.naacl-long.429/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "Nano-Capsulator: parafraseo a NL; salida textual usable por Groq."
+  - id: li2024promptsurvey
+    tipo: survey
+    titulo: "Prompt Compression for Large Language Models: A Survey"
+    autores: Li, Liu, Su, Collier
+    anio: 2025
+    venue: NAACL 2025
+    url: https://aclanthology.org/2025.naacl-long.368/
+    etapa: S5
+    familia: survey
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Taxonomía hard vs soft; mapa para no mezclar familias.
+  - id: li2024500xcompressor
+    tipo: paper
+    titulo: "500xCompressor: Generalized Prompt Compression for Large Language Models"
+    autores: Li, Su, Collier
+    anio: 2025
+    venue: ACL 2025
+    url: https://aclanthology.org/2025.acl-long.1219/
+    etapa: S5
+    familia: compresion_soft
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: KV de tokens comprimidos; no inyectable en Groq.
+  - id: rau2024cocom
+    tipo: preprint
+    titulo: Context Embeddings for Efficient Answer Generation in RAG
+    autores: Rau et al.
+    anio: 2024
+    venue: "preprint arXiv:2407.09252"
+    url: https://arxiv.org/abs/2407.09252
+    etapa: S5
+    familia: compresion_soft
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: "COCOM: embeddings de contexto para RAG; matiz API."
+  - id: gao2022hyde
+    tipo: paper
+    titulo: Precise Zero-Shot Dense Retrieval without Relevance Labels
+    autores: Gao, Ma, Lin, Callan
+    anio: 2023
+    venue: ACL 2023
+    url: https://aclanthology.org/2023.acl-long.99/
+    etapa: S4
+    familia: retrieval
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "HyDE: documento hipotético para retrieval; costo extra de tokens."
+  - id: izacard2021contriever
+    tipo: paper
+    titulo: Unsupervised Dense Information Retrieval with Contrastive Learning
+    autores: Izacard et al.
+    anio: 2022
+    venue: TACL 2022
+    url: https://aclanthology.org/2022.tacl-1.9/
+    etapa: S4
+    familia: retrieval
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "Contriever: denso no supervisado; baseline de HyDE."
+  - id: santhanam2022colbertv2
+    tipo: paper
+    titulo: "ColBERTv2: Effective and Efficient Retrieval via Lightweight Late Interaction"
+    autores: Santhanam et al.
+    anio: 2022
+    venue: NAACL 2022
+    url: https://aclanthology.org/2022.naacl-main.272/
+    etapa: S4
+    familia: rerank
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: ColBERTv2+PLAID; evolución del ColBERT de 2020.
+  - id: formal2021splade
+    tipo: paper
+    titulo: "SPLADE: Sparse Lexical and Expansion Model for First Stage Ranking"
+    autores: Formal, Piwowarski, Clinchant
+    anio: 2021
+    venue: SIGIR 2021
+    url: https://arxiv.org/abs/2107.05720
+    etapa: S4
+    familia: retrieval
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Sparse learned; complemento a BM25 de ElMisio, no lo sustituye en C7.
+  - id: khattab2023dspy
+    tipo: preprint
+    titulo: "DSPy: Compiling Declarative Language Model Calls into Self-Improving Pipelines"
+    autores: Khattab et al.
+    anio: 2023
+    venue: "preprint arXiv:2310.03714"
+    url: https://arxiv.org/abs/2310.03714
+    etapa: S6
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: "Paper de DSPy; C2: relevar, no implementar (toca S6)."
+  - id: edge2024graphrag
+    tipo: preprint
+    titulo: "From Local to Global: A Graph RAG Approach to Query-Focused Summarization"
+    autores: Edge et al.
+    anio: 2024
+    venue: "preprint arXiv:2404.16130"
+    url: https://arxiv.org/abs/2404.16130
+    etapa: S3
+    familia: rag
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: "GraphRAG Microsoft: preguntas globales sobre corpus; costo de índice."
+  - id: guo2024lightrag
+    tipo: preprint
+    titulo: "LightRAG: Simple and Fast Retrieval-Augmented Generation"
+    autores: Guo et al.
+    anio: 2024
+    venue: "preprint arXiv:2410.05779"
+    url: https://arxiv.org/abs/2410.05779
+    etapa: S3
+    familia: rag
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Grafo dual-level más barato que GraphRAG; no es S5.
+  - id: gutierrez2024hipporag
+    tipo: paper
+    titulo: "HippoRAG: Neurobiologically Inspired Long-Term Memory for Large Language Models"
+    autores: Gutiérrez et al.
+    anio: 2024
+    venue: NeurIPS 2024
+    url: https://arxiv.org/abs/2405.14831
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Multi-hop con grafo + PageRank; distinto de comprimir top-k.
+  - id: zhang2023h2o
+    tipo: paper
+    titulo: "H2O: Heavy-Hitter Oracle for Efficient Generative Inference of Large Language Models"
+    autores: Zhang et al.
+    anio: 2023
+    venue: NeurIPS 2023
+    url: https://openreview.net/forum?id=RkRrPp7GKO
+    etapa: S6
+    familia: long_context
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Evicción de KV-cache; NO es compresión textual S5.
+  - id: li2024snapkv
+    tipo: preprint
+    titulo: "SnapKV: LLM Knows What You are Looking for Before Generation"
+    autores: Li et al.
+    anio: 2024
+    venue: "preprint arXiv:2404.14469"
+    url: https://arxiv.org/abs/2404.14469
+    etapa: S6
+    familia: long_context
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Compresión de KV sin fine-tune; exige control del runtime (no Groq).
+  - id: kwon2023vllm
+    tipo: paper
+    titulo: Efficient Memory Management for Large Language Model Serving with PagedAttention
+    autores: Kwon et al.
+    anio: 2023
+    venue: SOSP 2023
+    url: https://arxiv.org/abs/2309.06180
+    etapa: S6
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "vLLM: serving local; contraste con Groq API."
+  - id: zheng2023judging
+    tipo: paper
+    titulo: Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena
+    autores: Zheng et al.
+    anio: 2023
+    venue: NeurIPS 2023
+    url: https://arxiv.org/abs/2306.05685
+    etapa: S7
+    familia: evaluacion
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: LLM-as-judge; fundamento de RAGAS/ARES.
+  - id: liu2023geval
+    tipo: paper
+    titulo: "G-Eval: NLG Evaluation using GPT-4 with Better Human Alignment"
+    autores: Liu et al.
+    anio: 2023
+    venue: EMNLP 2023
+    url: https://aclanthology.org/2023.emnlp-main.153/
+    etapa: S7
+    familia: evaluacion
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Protocolo de juez GPT-4 con cadena de cotas.
+  - id: min2023factscore
+    tipo: paper
+    titulo: "FActScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation"
+    autores: Min et al.
+    anio: 2023
+    venue: EMNLP 2023
+    url: https://aclanthology.org/2023.emnlp-main.741/
+    etapa: S7
+    familia: evaluacion
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Atomicidad factual; útil si hay gold de trámites.
+  - id: thakur2021beir
+    tipo: paper
+    titulo: "BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models"
+    autores: Thakur et al.
+    anio: 2021
+    venue: NeurIPS 2021 Datasets
+    url: https://openreview.net/forum?id=wCu6T5xFjeJ
+    etapa: S7
+    familia: benchmark
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Benchmark de retrieval; no sustituye queries ElMisio.
+  - id: muennighoff2023mteb
+    tipo: paper
+    titulo: "MTEB: Massive Text Embedding Benchmark"
+    autores: Muennighoff et al.
+    anio: 2023
+    venue: EACL 2023
+    url: https://aclanthology.org/2023.eacl-main.148/
+    etapa: S3
+    familia: benchmark
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Comparar embedders; ElMisio no reentrena S3 en C7.
+  - id: yang2018hotpotqa
+    tipo: paper
+    titulo: "HotpotQA: A Dataset for Diverse, Explainable Multi-hop Question Answering"
+    autores: Yang et al.
+    anio: 2018
+    venue: EMNLP 2018
+    url: https://aclanthology.org/D18-1259/
+    etapa: S7
+    familia: benchmark
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: QA multi-hop; usado por CompAct/Adaptive-RAG.
+  - id: kwiatkowski2019nq
+    tipo: paper
+    titulo: "Natural Questions: a Benchmark for Question Answering Research"
+    autores: Kwiatkowski et al.
+    anio: 2019
+    venue: TACL 2019
+    url: https://aclanthology.org/Q19-1026/
+    etapa: S7
+    familia: benchmark
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "NQ: evidencia de retrieval+QA."
+  - id: lin2004rouge
+    tipo: paper
+    titulo: "ROUGE: A Package for Automatic Evaluation of Summaries"
+    autores: Lin, Chin-Yew
+    anio: 2004
+    venue: ACL WAS 2004
+    url: https://aclanthology.org/W04-1013/
+    etapa: S7
+    familia: evaluacion
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: ROUGE para resúmenes; baseline si se usa BART/RECOMP.
+  - id: papineni2002bleu
+    tipo: paper
+    titulo: "BLEU: a Method for Automatic Evaluation of Machine Translation"
+    autores: Papineni et al.
+    anio: 2002
+    venue: ACL 2002
+    url: https://aclanthology.org/P02-1040/
+    etapa: S7
+    familia: evaluacion
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: BLEU; limitado para trámites (n-gramas).
+  - id: fan2024ragsurvey
+    tipo: paper
+    titulo: "A Survey on RAG Meeting LLMs: Towards Retrieval-Augmented Large Language Models"
+    autores: Fan et al.
+    anio: 2024
+    venue: KDD 2024
+    url: https://doi.org/10.1145/3637528.3671470
+    etapa: transversal
+    familia: survey
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Survey KDD 2024; complementa gao2023ragsurvey.
+  - id: zhao2024ragsurvey
+    tipo: survey
+    titulo: "Retrieval-Augmented Generation for AI-Generated Content: A Survey"
+    autores: Zhao et al.
+    anio: 2024
+    venue: "preprint arXiv:2402.19473"
+    url: https://arxiv.org/abs/2402.19473
+    etapa: transversal
+    familia: survey
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Segundo survey RAG 2024; duplica panorama.
+  - id: chen2024rgb
+    tipo: paper
+    titulo: Benchmarking Large Language Models in Retrieval-Augmented Generation
+    autores: Chen et al.
+    anio: 2024
+    venue: AAAI 2024
+    url: https://arxiv.org/abs/2309.01450
+    etapa: S7
+    familia: benchmark
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "RGB: ruido, rechazo, robustez de RAG."
+  - id: wei2022cot
+    tipo: paper
+    titulo: Chain-of-Thought Prompting Elicits Reasoning in Large Language Models
+    autores: Wei et al.
+    anio: 2022
+    venue: NeurIPS 2022
+    url: https://arxiv.org/abs/2201.11903
+    etapa: S6
+    familia: fundamentos
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: CoT alarga prompts; otra razón para comprimir.
+  - id: devlin2019bert
+    tipo: paper
+    titulo: "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding"
+    autores: Devlin et al.
+    anio: 2019
+    venue: NAACL 2019
+    url: https://aclanthology.org/N19-1423/
+    etapa: S4
+    familia: fundamentos
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "BERT: base de cross-encoders y SBERT."
+  - id: radford2019language
+    tipo: preprint
+    titulo: Language Models are Unsupervised Multitask Learners
+    autores: Radford et al.
+    anio: 2019
+    venue: OpenAI technical report
+    url: https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf
+    etapa: S5
+    familia: fundamentos
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: "GPT-2: LM pequeño típico de LLMLingua/Selective Context."
+  - id: dubey2024llama3
+    tipo: preprint
+    titulo: The Llama 3 Herd of Models
+    autores: Dubey et al. / Grattafiori et al.
+    anio: 2024
+    venue: "preprint arXiv:2407.21783"
+    url: https://arxiv.org/abs/2407.21783
+    etapa: S6
+    familia: fundamentos
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: "Llama 3: familia servida por Groq."
+  - id: chen2024bgem3
+    tipo: preprint
+    titulo: "BGE M3-Embedding: Multi-Lingual, Multi-Functionality, Multi-Granularity Text Embeddings"
+    autores: Chen et al.
+    anio: 2024
+    venue: "preprint arXiv:2402.03216"
+    url: https://arxiv.org/abs/2402.03216
+    etapa: S3
+    familia: retrieval
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: "BGE-M3: embedder moderno; no reindexar ElMisio salvo C3."
+  - id: jiang2023flare
+    tipo: paper
+    titulo: Active Retrieval Augmented Generation
+    autores: Jiang et al.
+    anio: 2023
+    venue: EMNLP 2023
+    url: https://aclanthology.org/2023.emnlp-main.495/
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "FLARE: retrieval activo durante generación; rompe CandidateSet único (C6)."
+  - id: wang2023query2doc
+    tipo: paper
+    titulo: "Query2doc: Query Expansion with Large Language Models"
+    autores: Wang, Yang, Wei
+    anio: 2023
+    venue: EMNLP 2023
+    url: https://aclanthology.org/2023.emnlp-main.585/
+    etapa: S4
+    familia: retrieval
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Expande la query; costo de tokens en S4, no comprime S5.
+  - id: xiong2021ance
+    tipo: paper
+    titulo: Approximate Nearest Neighbor Negative Contrastive Learning for Dense Text Retrieval
+    autores: Xiong et al.
+    anio: 2021
+    venue: ICLR 2021
+    url: https://arxiv.org/abs/2007.00808
+    etapa: S4
+    familia: retrieval
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "ANCE: denso con negativos; línea DPR."
+  - id: robertson2009bm25
+    tipo: libro
+    titulo: "The Probabilistic Relevance Framework: BM25 and Beyond"
+    autores: Robertson, Zaragoza
+    anio: 2009
+    venue: Foundations and Trends in IR
+    url: https://doi.org/10.1561/1500000019
+    etapa: S4
+    familia: retrieval
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "BM25: pata léxica del híbrido ElMisio."
+  - id: peng2023yarn
+    tipo: preprint
+    titulo: "YaRN: Efficient Context Window Extension of Large Language Models"
+    autores: Peng et al.
+    anio: 2023
+    venue: "preprint arXiv:2309.00071"
+    url: https://arxiv.org/abs/2309.00071
+    etapa: S2
+    familia: long_context
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: "Extiende ventana; alternativa a comprimir (C3: no aplica a Groq fijo)."
+  - id: chen2023longlora
+    tipo: paper
+    titulo: "LongLoRA: Efficient Fine-tuning of Long-Context Large Language Models"
+    autores: Chen et al.
+    anio: 2024
+    venue: ICLR 2024
+    url: https://arxiv.org/abs/2309.12307
+    etapa: S6
+    familia: long_context
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Fine-tune de contexto largo; fuera de Groq caja negra.
+  - id: chen2023posinterp
+    tipo: preprint
+    titulo: Extending Context Window of Large Language Models via Positional Interpolation
+    autores: Chen et al.
+    anio: 2023
+    venue: "preprint arXiv:2306.15595"
+    url: https://arxiv.org/abs/2306.15595
+    etapa: S2
+    familia: long_context
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Position Interpolation; mismo matiz que YaRN.
+  - id: li2025empiricalpc
+    tipo: preprint
+    titulo: An Empirical Study on Prompt Compression for Large Language Models
+    autores: Zhang, Li, Lan, Wang, Wang
+    anio: 2025
+    venue: "preprint arXiv:2505.00019"
+    url: https://arxiv.org/abs/2505.00019
+    etapa: S5
+    familia: survey
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Compara 6 métodos en 13 datasets (LongBench, QA, news); alerta de más alucinaciones. Mismo grupo que PCToolkit.
+  - id: tan2024lloco
+    tipo: paper
+    titulo: "LLoCO: Learning Long Contexts Offline"
+    autores: Tan et al.
+    anio: 2024
+    venue: EMNLP 2024
+    url: https://aclanthology.org/2024.emnlp-main.975/
+    etapa: S5
+    familia: compresion_soft
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Compresión offline a embeddings; no es el compare API.
+  - id: cao2024qgc
+    tipo: paper
+    titulo: "Retaining Key Information under High Compression Ratios: Query-Guided Compressor for LLMs"
+    autores: Cao et al.
+    anio: 2024
+    venue: ACL 2024
+    url: https://aclanthology.org/2024.acl-long.685/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "QGC: compresor guiado por query; familia LongLLMLingua."
+  - id: jung2024favicomp
+    tipo: preprint
+    titulo: "FAVICOMP: Familiarity-Aware Evidence Compression for Retrieval-Augmented Generation"
+    autores: Jung et al.
+    anio: 2024
+    venue: "preprint arXiv:2409.12468"
+    url: https://arxiv.org/abs/2409.12468
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Comprime evidencia RAG según familiaridad del LLM.
+  - id: lyu2024crudrag
+    tipo: preprint
+    titulo: "CRUD-RAG: A Comprehensive Chinese Benchmark for Retrieval-Augmented Generation of Large Language Models"
+    autores: Lyu et al.
+    anio: 2024
+    venue: "preprint arXiv:2401.17043"
+    url: https://arxiv.org/abs/2401.17043
+    etapa: S7
+    familia: benchmark
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: CRUD sobre docs; idea de escenarios (crear/leer/actualizar) para C5.
+  - id: niu2024ragtruth
+    tipo: paper
+    titulo: "RAGTruth: A Hallucination Corpus for Developing Trustworthy Retrieval-Augmented Language Models"
+    autores: Niu et al.
+    anio: 2024
+    venue: ACL 2024
+    url: https://arxiv.org/abs/2401.00396
+    etapa: S7
+    familia: evaluacion
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Corpus de alucinación RAG; útil para auditar compresión legal.
+  - id: openai2023gpt4
+    tipo: preprint
+    titulo: GPT-4 Technical Report
+    autores: OpenAI
+    anio: 2023
+    venue: "preprint arXiv:2303.08774"
+    url: https://arxiv.org/abs/2303.08774
+    etapa: S6
+    familia: fundamentos
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Juez/API de referencia; Groq es el generador del TFC.
+  - id: raffel2020t5
+    tipo: paper
+    titulo: Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer
+    autores: Raffel et al.
+    anio: 2020
+    venue: JMLR 2020
+    url: https://jmlr.org/papers/v21/20-074.html
+    etapa: S5
+    familia: fundamentos
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "T5: seq2seq; familia de compresores abstractivos."
+  - id: bajaj2016msmarco
+    tipo: preprint
+    titulo: "MS MARCO: A Human Generated MAchine Reading COmprehension Dataset"
+    autores: Bajaj et al.
+    anio: 2016
+    venue: "preprint arXiv:1611.09268"
+    url: https://arxiv.org/abs/1611.09268
+    etapa: S7
+    familia: benchmark
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Pasajes + ranking; preentrenamiento de MiniLM/cross-encoders.
+  - id: trivedi2023ircot
+    tipo: paper
+    titulo: Interleaving Retrieval with Chain-of-Thought Reasoning for Knowledge-Intensive Multi-Step Questions
+    autores: Trivedi et al.
+    anio: 2023
+    venue: ACL 2023
+    url: https://aclanthology.org/2023.acl-long.557/
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "IRCoT: retrieval intercalado; rompe igualdad de candidatos C6."
+  - id: shao2023iterretgen
+    tipo: paper
+    titulo: Enhancing Retrieval-Augmented Large Language Models with Iterative Retrieval-Generation Synergy
+    autores: Shao et al.
+    anio: 2023
+    venue: Findings EMNLP 2023
+    url: https://aclanthology.org/2023.findings-emnlp.620/
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: ITER-RETGEN; mismo matiz C6 que FLARE.
+  - id: liskavets2024cpc
+    tipo: preprint
+    titulo: Prompt Compression with Context-Aware Sentence Encoding for Fast and Improved LLM Inference
+    autores: Liskavets et al.
+    anio: 2025
+    venue: "AAAI 2025 / arXiv:2409.01227"
+    url: https://arxiv.org/abs/2409.01227
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: "CPC: ranking de oraciones por embeddings; cerca del pruning semántico del anteproyecto."
+  - id: repo_llmlingua
+    tipo: repo
+    titulo: microsoft/LLMLingua
+    autores: Microsoft
+    anio: 2024
+    venue: GitHub MIT
+    url: https://github.com/microsoft/LLMLingua
+    etapa: S5
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Implementación oficial LLMLingua/2; extra pip del prototipo.
+  - id: repo_faiss
+    tipo: repo
+    titulo: facebookresearch/faiss
+    autores: Meta FAIR
+    anio: 2017
+    venue: GitHub MIT
+    url: https://github.com/facebookresearch/faiss
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Biblioteca del índice ElMisio; no se reemplaza en C7.
+  - id: repo_ragas
+    tipo: repo
+    titulo: explodinggradients/ragas
+    autores: Exploding Gradients
+    anio: 2024
+    venue: GitHub Apache-2.0
+    url: https://github.com/explodinggradients/ragas
+    etapa: S7
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Lib del paper RAGAS; Observer pendiente de llenar.
+  - id: repo_sentence_transformers
+    tipo: biblioteca
+    titulo: UKPLab/sentence-transformers
+    autores: Reimers / UKP
+    anio: 2019
+    venue: GitHub Apache-2.0
+    url: https://github.com/UKPLab/sentence-transformers
+    etapa: S4
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Cross-encoder y embeddings; lista corta C7.
+  - id: repo_transformers
+    tipo: biblioteca
+    titulo: huggingface/transformers
+    autores: Hugging Face
+    anio: 2020
+    venue: GitHub Apache-2.0
+    url: https://github.com/huggingface/transformers
+    etapa: S5
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: BART/summarization y tokenizers.
+  - id: repo_llamaindex
+    tipo: framework
+    titulo: run-llama/llama_index
+    autores: LlamaIndex
+    anio: 2023
+    venue: GitHub MIT
+    url: https://github.com/run-llama/llama_index
+    etapa: transversal
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: "Orquestador; C2: relevar no implementar."
+  - id: repo_dspy
+    tipo: framework
+    titulo: stanfordnlp/dspy
+    autores: Stanford NLP
+    anio: 2023
+    venue: GitHub MIT
+    url: https://github.com/stanfordnlp/dspy
+    etapa: S6
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: "Compila pipelines LM; C2: no instalar (toca S6)."
+  - id: repo_haystack
+    tipo: framework
+    titulo: deepset-ai/haystack
+    autores: deepset
+    anio: 2023
+    venue: GitHub Apache-2.0
+    url: https://github.com/deepset-ai/haystack
+    etapa: transversal
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Pipeline RAG industrial; contraste de arquitectura, no se monta sobre ElMisio.
+  - id: repo_autorag
+    tipo: framework
+    titulo: Marker-Inc-Korea/AutoRAG
+    autores: Marker Inc.
+    anio: 2024
+    venue: GitHub Apache-2.0
+    url: https://github.com/Marker-Inc-Korea/AutoRAG
+    etapa: transversal
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: "AutoML de RAG; C2: relevar no implementar."
+  - id: repo_graphrag
+    tipo: repo
+    titulo: microsoft/graphrag
+    autores: Microsoft Research
+    anio: 2024
+    venue: GitHub MIT
+    url: https://github.com/microsoft/graphrag
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Artefacto de Edge et al.; índice grafo, no S5.
+  - id: repo_tiktoken
+    tipo: biblioteca
+    titulo: openai/tiktoken
+    autores: OpenAI
+    anio: 2023
+    venue: GitHub MIT
+    url: https://github.com/openai/tiktoken
+    etapa: S2
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Conteo BPE de modelos OpenAI/compatibles; TokenCounter real.
+  - id: repo_vllm
+    tipo: repo
+    titulo: vllm-project/vllm
+    autores: vLLM
+    anio: 2023
+    venue: GitHub Apache-2.0
+    url: https://github.com/vllm-project/vllm
+    etapa: S6
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Serving local PagedAttention; alternativa a Groq en lab, no en ElMisio prod.
+  - id: repo_llamacpp
+    tipo: repo
+    titulo: ggml-org/llama.cpp
+    autores: ggerganov
+    anio: 2023
+    venue: GitHub MIT
+    url: https://github.com/ggerganov/llama.cpp
+    etapa: S6
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Inferencia local GGUF; contraste de costo vs API.
+  - id: repo_ollama
+    tipo: software
+    titulo: ollama/ollama
+    autores: Ollama
+    anio: 2023
+    venue: GitHub MIT
+    url: https://github.com/ollama/ollama
+    etapa: S6
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: UX local de LLMs; no es el generador del experimento.
+  - id: sdk_groq
+    tipo: sdk
+    titulo: groq/groq-python
+    autores: Groq
+    anio: 2024
+    venue: GitHub Apache-2.0
+    url: https://github.com/groq/groq-python
+    etapa: S6
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Cliente oficial de la API caja negra del TFC.
+  - id: repo_litellm
+    tipo: biblioteca
+    titulo: BerriAI/litellm
+    autores: BerriAI
+    anio: 2023
+    venue: GitHub MIT
+    url: https://github.com/BerriAI/litellm
+    etapa: S6
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Proxy multi-proveedor; útil si se compara Groq vs otro juez.
+  - id: repo_trulens
+    tipo: framework
+    titulo: truera/trulens
+    autores: TruEra
+    anio: 2023
+    venue: GitHub MIT
+    url: https://github.com/truera/trulens
+    etapa: S7
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Eval RAG con feedback functions; alternativa a RAGAS.
+  - id: repo_deepeval
+    tipo: biblioteca
+    titulo: confident-ai/deepeval
+    autores: Confident AI
+    anio: 2024
+    venue: GitHub Apache-2.0
+    url: https://github.com/confident-ai/deepeval
+    etapa: S7
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Métricas G-Eval-like; candidato C5 si RAGAS no cubre.
+  - id: repo_phoenix
+    tipo: software
+    titulo: Arize-ai/phoenix
+    autores: Arize
+    anio: 2024
+    venue: GitHub Elastic-2.0
+    url: https://github.com/Arize-ai/phoenix
+    etapa: S7
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Observabilidad de traces RAG; no es métrica de paper.
+  - id: repo_langfuse
+    tipo: software
+    titulo: langfuse/langfuse
+    autores: Langfuse
+    anio: 2024
+    venue: GitHub MIT
+    url: https://github.com/langfuse/langfuse
+    etapa: S7
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Trazas de prompts/tokens; encaje con JSONL de evaluación.
+  - id: repo_pymupdf
+    tipo: biblioteca
+    titulo: pymupdf/PyMuPDF
+    autores: Artifex
+    anio: 2023
+    venue: GitHub AGPL/comercial
+    url: https://github.com/pymupdf/PyMuPDF
+    etapa: S1
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Ingesta de los 8 PDFs; usado en tesis similares (Chalmers).
+  - id: repo_pypdf
+    tipo: biblioteca
+    titulo: py-pdf/pypdf
+    autores: pypdf
+    anio: 2023
+    venue: GitHub BSD
+    url: https://github.com/py-pdf/pypdf
+    etapa: S1
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Extracción PDF liviana; alternativa a PyMuPDF.
+  - id: repo_unstructured
+    tipo: biblioteca
+    titulo: Unstructured-IO/unstructured
+    autores: Unstructured
+    anio: 2023
+    venue: GitHub Apache-2.0
+    url: https://github.com/Unstructured-IO/unstructured
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Particionado de documentos; C4 versiona PDFs, no el parser.
+  - id: repo_docling
+    tipo: biblioteca
+    titulo: docling-project/docling
+    autores: IBM Research
+    anio: 2024
+    venue: GitHub MIT
+    url: https://github.com/docling-project/docling
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: PDF a estructura; útil si C4 re-parsea trámites.
+  - id: repo_hnswlib
+    tipo: biblioteca
+    titulo: nmslib/hnswlib
+    autores: NMSLIB
+    anio: 2018
+    venue: GitHub Apache-2.0
+    url: https://github.com/nmslib/hnswlib
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: HNSW embebible; paper malkov2018efficient.
+  - id: repo_flagembedding
+    tipo: biblioteca
+    titulo: FlagOpen/FlagEmbedding
+    autores: BAAI
+    anio: 2023
+    venue: GitHub MIT
+    url: https://github.com/FlagOpen/FlagEmbedding
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: BGE / rerankers; apoyo a sentence-transformers.
+  - id: repo_colbert
+    tipo: repo
+    titulo: stanford-futuredata/ColBERT
+    autores: Stanford
+    anio: 2020
+    venue: GitHub MIT
+    url: https://github.com/stanford-futuredata/ColBERT
+    etapa: S4
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: "Código ColBERT/v2; C2 matiz: no sustituir FAISS."
+  - id: repo_pyserini
+    tipo: biblioteca
+    titulo: castorini/pyserini
+    autores: Castorini
+    anio: 2021
+    venue: GitHub Apache-2.0
+    url: https://github.com/castorini/pyserini
+    etapa: S4
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: IR reproducible (BM25/dense); referencia de laboratorio.
+  - id: repo_rankbm25
+    tipo: biblioteca
+    titulo: dorianbrown/rank_bm25
+    autores: Brown
+    anio: 2020
+    venue: GitHub Apache-2.0
+    url: https://github.com/dorianbrown/rank_bm25
+    etapa: S4
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: BM25 puro en Python; pata léxica posible del híbrido.
+  - id: repo_ragatouille
+    tipo: biblioteca
+    titulo: AnswerDotAI/RAGatouille
+    autores: Answer.AI
+    anio: 2024
+    venue: GitHub Apache-2.0
+    url: https://github.com/AnswerDotAI/RAGatouille
+    etapa: S4
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: ColBERT fácil para RAG; C2 incluir con matiz.
+  - id: repo_chroma
+    tipo: software
+    titulo: chroma-core/chroma
+    autores: Chroma
+    anio: 2023
+    venue: GitHub Apache-2.0
+    url: https://github.com/chroma-core/chroma
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Vector DB embebida; ElMisio ya tiene FAISS.
+  - id: repo_qdrant
+    tipo: software
+    titulo: qdrant/qdrant
+    autores: Qdrant
+    anio: 2023
+    venue: GitHub Apache-2.0
+    url: https://github.com/qdrant/qdrant
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Vector DB; no se migra el índice institucional.
+  - id: repo_pgvector
+    tipo: software
+    titulo: pgvector/pgvector
+    autores: pgvector
+    anio: 2023
+    venue: GitHub PostgreSQL
+    url: https://github.com/pgvector/pgvector
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: ANN en Postgres; contraste de infra, no del experimento S5.
+  - id: repo_langgraph
+    tipo: framework
+    titulo: langchain-ai/langgraph
+    autores: LangChain
+    anio: 2024
+    venue: GitHub MIT
+    url: https://github.com/langchain-ai/langgraph
+    etapa: transversal
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Grafos de agentes; fuera de Adapter S5.
+  - id: repo_compact
+    tipo: repo
+    titulo: dmis-lab/CompAct
+    autores: DMIS Lab
+    anio: 2024
+    venue: GitHub
+    url: https://github.com/dmis-lab/compact
+    etapa: S5
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Código de Yoon et al. EMNLP 2024.
+  - id: repo_spacy
+    tipo: biblioteca
+    titulo: explosion/spaCy
+    autores: Explosion
+    anio: 2015
+    venue: GitHub MIT
+    url: https://github.com/explosion/spaCy
+    etapa: S5
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Selective Context usa SpaCy para frases; dependencia del pruning.
+  - id: repo_survey_pc
+    tipo: repo
+    titulo: ZongqianLi/Prompt-Compression-Survey
+    autores: Li et al.
+    anio: 2024
+    venue: GitHub
+    url: https://github.com/ZongqianLi/Prompt-Compression-Survey
+    etapa: S5
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Índice vivo del survey 2410.12388.
+  - id: luna2024usfq
+    tipo: tesis_grado
+    titulo: Implementación y optimización de un chatbot mediante RAG para un asistente administrativo USFQ
+    autores: Luna Aguirre, Juan Diego
+    anio: 2024
+    venue: USFQ, Ingeniería en Ciencias de la Computación
+    url: http://repositorio.usfq.edu.ec/handle/23000/14572
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Chatbot institucional sobre info de universidad; no compara compresores S5.
+  - id: leon2026udla
+    tipo: tesis_maestria
+    titulo: Implementación de un chatbot con PLN para programas de intercambio en la UDLA
+    autores: León Morillo, Joaquín Andrés; Larrea Araujo, César Alberto
+    anio: 2026
+    venue: UDLA, Maestría en IA Aplicada
+    url: https://dspace.udla.edu.ec/jspui/bitstream/33000/19601/1/UDLA-EC-TMIAA-2026-147.pdf
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: RAG sobre normativa de movilidad; prototipo Colab, sin comparación de tokens.
+  - id: nilsson2025chalmers
+    tipo: tesis_maestria
+    titulo: Design and Evaluation of a RAG Chatbot in an Industrial Setting
+    autores: Nilsson, Rasmus; Rosman, Oscar
+    anio: 2025
+    venue: Chalmers University of Technology / Volvo GTT
+    url: https://odr.chalmers.se/items/879679b2-6802-4e9e-9190-e9b2ef4ee867
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: RAG industrial FAISS+PyMuPDF+PDF; eval de usabilidad, no de compresión.
+  - id: palacios2024urjc
+    tipo: tfc
+    titulo: Aplicación de la inteligencia artificial en la fase de licitación de proyectos TIC
+    autores: Pila Palacios, Aitor
+    anio: 2024
+    venue: URJC, TFG
+    url: https://burjcdigital.urjc.es/bitstreams/5678bfe0-6747-41bb-9691-21c83e344565/download
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: RAG para requisitos de licitaciones; dominio admin. pública cercano a ElMisio.
+  - id: dearriba2024uva
+    tipo: tfc
+    titulo: Creación de una IA optimizada para la asignatura de Fundamentos de Programación
+    autores: de Arriba Mendizábal, Pablo
+    anio: 2024
+    venue: Universidad de Valladolid, TFG Ing. Informática
+    url: https://uvadoc.uva.es/bitstream/handle/10324/79181/TFG-G7643.pdf?isAllowed=y&sequence=1
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Chatbot RAG+Moodle; estudia parámetros RAG, no familias S5.
+  - id: rodrigues2024ulisboa
+    tipo: tesis_maestria
+    titulo: Retrieval-Augmented Generative AI Chatbot
+    autores: Rodrigues, Rita
+    anio: 2024
+    venue: Universidade de Lisboa, MSc Ciência de Dados
+    url: https://repositorio.ulisboa.pt/entities/publication/e14e58be-7a48-4886-a442-055615588fab
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Evalúa RAG vs alucinación (MS MARCO + guía local); cercano a C5.
+  - id: marroquin2024indecopi
+    tipo: tesis_maestria
+    titulo: Diseño de un Asistente Inteligente RAG para la CEB de INDECOPI
+    autores: Marroquin Balarezo, María Pía et al.
+    anio: 2024
+    venue: UPC Perú, Data Science
+    url: https://repositorioacademico.upc.edu.pe/handle/10757/684330
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Chatbot gubernamental legal (resoluciones); chunk/summary, no experimento de tokens.
+  - id: husain2025brilliance
+    tipo: paper_aplicado
+    titulo: Development of an Academic Services Chatbot Based on Retrieval-Augmented Generation (RAG)
+    autores: Husain, Wibisono, Anisyah
+    anio: 2025
+    venue: "Brilliance: Research of Artificial Intelligence"
+    url: https://doi.org/10.47709/brilliance.v5i2.6719
+    etapa: S7
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Chatbot universitario + RAGAS (faithfulness 0.91); trabajo similar de evaluación.
+  - id: pu2024stylecompress
+    tipo: paper
+    titulo: "Style-Compress: An LLM-Based Prompt Compression Framework Considering Task-Specific Styles"
+    autores: Pu, He, Wan
+    anio: 2024
+    venue: Findings EMNLP 2024
+    url: https://aclanthology.org/2024.findings-emnlp.851/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Elige estilo extractivo vs abstractivo; encaje trámites extractivos y Groq.
+  - id: hwang2025exit
+    tipo: paper
+    titulo: "EXIT: Context-Aware Extractive Compression for Enhancing Retrieval-Augmented Generation"
+    autores: Hwang, Cho, Jeong et al.
+    anio: 2025
+    venue: Findings ACL 2025
+    url: https://aclanthology.org/2025.findings-acl.253/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Compresión extractiva de oraciones plug-and-play RAG; compatible con Groq.
+  - id: xia2025tokenskip
+    tipo: paper
+    titulo: "TokenSkip: Controllable Chain-of-Thought Compression in LLMs"
+    autores: Xia, Leong, Wang et al.
+    anio: 2025
+    venue: EMNLP 2025
+    url: https://aclanthology.org/2025.emnlp-main.165/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Comprime tokens de razonamiento (salida), no el contexto RAG; contraste S5 input.
+  - id: zhang2025pctoolkit
+    tipo: paper
+    titulo: "PCToolkit: A Unified Plug-and-Play Prompt Compression Toolkit of Large Language Models"
+    autores: Zhang, Li, Lan et al.
+    anio: 2025
+    venue: IJCAI 2025 Demo
+    url: https://arxiv.org/abs/2403.17411
+    etapa: S7
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Toolkit (Selective Context, LLMLingua-1/2, LongLLMLingua, SCRL, KiS) para comparar ratios.
+  - id: jha2024characterizing
+    tipo: paper
+    titulo: Characterizing Prompt Compression Methods for Long Context Inference
+    autores: Jha, Erdogan, Kim, Keutzer, Gholami
+    anio: 2024
+    venue: ICML 2024 Workshop ES-FoMo II
+    url: https://arxiv.org/abs/2407.08892
+    etapa: S5
+    familia: survey
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "El más cercano a ElMisio: mismo protocolo (extractivo vs abstractivo vs token pruning) sobre LongBench/HotpotQA/MuSiQue."
+  - id: verma2024contextualsurvey
+    tipo: survey
+    titulo: "Contextual Compression in Retrieval-Augmented Generation for Large Language Models: A Survey"
+    autores: Verma, Sourav
+    anio: 2024
+    venue: "preprint arXiv:2409.13385"
+    url: https://arxiv.org/abs/2409.13385
+    etapa: S5
+    familia: survey
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Survey centrado en compresión contextual para RAG (no el survey RAG general de Gao).
+  - id: wang2024bestrag
+    tipo: paper
+    titulo: Searching for Best Practices in Retrieval-Augmented Generation
+    autores: Wang et al.
+    anio: 2024
+    venue: EMNLP 2024
+    url: https://aclanthology.org/2024.emnlp-main.981/
+    etapa: S5
+    familia: survey
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Compara RECOMP vs LongLLMLingua (y otras piezas RAG) en NQ, TriviaQA y HotpotQA; recomienda RECOMP.
+  - id: luo2025attncomp
+    tipo: paper
+    titulo: "AttnComp: Attention-Guided Adaptive Context Compression for Retrieval-Augmented Generation"
+    autores: Luo, Cao, Luo
+    anio: 2025
+    venue: Findings EMNLP 2025
+    url: https://aclanthology.org/2025.findings-emnlp.449/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Tabla vs RECOMP, CompAct, LongLLMLingua, EXIT, Provence; HotpotQA/2Wiki/MuSiQue. White-box (atención).
+  - id: yun2026itercomp
+    tipo: paper
+    titulo: "IterCOMP: Reasoning-aware Adaptive Prompt Compression for Multi-hop Question Answering"
+    autores: Yun, Kim
+    anio: 2026
+    venue: ACL 2026
+    url: https://aclanthology.org/2026.acl-long.1559/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Compara LLMLingua, LongLLMLingua, LLMLingua-2, RECOMP, Selective Context, R2C en HotpotQA/2Wiki/MuSiQue.
+  - id: repo_selective_context
+    tipo: repo
+    titulo: liyucheng09/Selective_Context
+    autores: Li et al.
+    anio: 2023
+    venue: GitHub
+    url: https://github.com/liyucheng09/Selective_Context
+    etapa: S5
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Código de Selective Context; baseline de los estudios comparativos.
+  - id: fei2025ehpc
+    tipo: paper
+    titulo: Efficient Prompt Compression with Evaluator Heads for Long-Context Transformer Inference
+    autores: Fei, Niu, Xie, Liu, Bai, Han
+    anio: 2025
+    venue: NeurIPS 2025
+    url: https://openreview.net/forum?id=yOs12gdsaL
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Tabla head-to-head vs Selective Context, LLMLingua, LongLLMLingua, LLMLingua-2 en LongBench.
+  - id: bai2023longbench
+    tipo: paper
+    titulo: "LongBench: A Bilingual, Multitask Benchmark for Long Context Understanding"
+    autores: Bai et al.
+    anio: 2024
+    venue: ACL 2024
+    url: https://aclanthology.org/2024.acl-long.172/
+    etapa: S7
+    familia: benchmark
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Dataset estándar de los estudios comparativos de compresión (multi-doc QA tipo RAG).
+  - id: yang2023prca
+    tipo: paper
+    titulo: "PRCA: Fitting Black-Box Large Language Models for Retrieval Question Answering via Pluggable Reward-Driven Contextual Adapter"
+    autores: Yang et al.
+    anio: 2023
+    venue: EMNLP 2023
+    url: https://aclanthology.org/2023.emnlp-main.36/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Compresor abstractivo para RAG caja negra; se usa como baseline en Jha 2024.
+  - id: repo_pctoolkit
+    tipo: repo
+    titulo: 3DAgentWorld/Toolkit-for-Prompt-Compression
+    autores: Zhang et al.
+    anio: 2024
+    venue: GitHub
+    url: https://github.com/3DAgentWorld/Toolkit-for-Prompt-Compression
+    etapa: S7
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Código de PCToolkit + estudio empírico; 6 compresores enchufables.
+  - id: jung2024pcrl
+    tipo: paper
+    titulo: Discrete Prompt Compression with Reinforcement Learning
+    autores: Jung, Kim
+    anio: 2024
+    venue: IEEE Access
+    url: https://arxiv.org/abs/2308.08758
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: PCRL poda tokens discretos sin gradientes del LLM destino; aplicable a Groq.
+  - id: liu2023tcrallm
+    tipo: paper
+    titulo: "TCRA-LLM: Token Compression Retrieval Augmented Large Language Model for Inference Cost Reduction"
+    autores: Liu, Li, Xiang et al.
+    anio: 2023
+    venue: Findings EMNLP 2023
+    url: https://aclanthology.org/2023.findings-emnlp.655/
+    etapa: S5
+    familia: compresion_hard
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Compresión de tokens RAG para bajar costo de API comercial; mismo régimen ElMisio.
+  - id: nagle2024fundamentallimits
+    tipo: paper
+    titulo: "Fundamental Limits of Prompt Compression: A Rate-Distortion Framework for Black-Box Language Models"
+    autores: Nagle, Girish, Bondaschi et al.
+    anio: 2024
+    venue: NeurIPS 2024
+    url: https://openreview.net/forum?id=TeBKVfhP2M
+    etapa: S7
+    familia: survey
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Compresión query-aware es crítica en LLMs caja negra; marco teórico del experimento.
+  - id: louis2025pisco
+    tipo: paper
+    titulo: "PISCO: Pretty Simple Compression for Retrieval-Augmented Generation"
+    autores: Louis, Déjean, Clinchant
+    anio: 2025
+    venue: Findings ACL 2025
+    url: https://aclanthology.org/2025.findings-acl.800/
+    etapa: S5
+    familia: compresion_soft
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Soft compression RAG por destilación; exige fine-tune, Groq no lo permite.
+  - id: cai2024pyramidkv
+    tipo: preprint
+    titulo: "PyramidKV: Dynamic KV Cache Compression based on Pyramidal Information Funneling"
+    autores: Cai, Zhang, Gao et al.
+    anio: 2025
+    venue: "COLM 2025 / arXiv:2406.02069"
+    url: https://arxiv.org/abs/2406.02069
+    etapa: S6
+    familia: long_context
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Presupuesto KV piramidal; eficiencia de serving, no de factura Groq.
+  - id: tang2024quest
+    tipo: paper
+    titulo: "Quest: Query-Aware Sparsity for Efficient Long-Context LLM Inference"
+    autores: Tang, Zhao, Zhu et al.
+    anio: 2024
+    venue: ICML 2024
+    url: https://proceedings.mlr.press/v235/tang24l.html
+    etapa: S6
+    familia: long_context
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Selecciona páginas de KV según la query; no reduce el prompt enviado a la API.
+  - id: xiao2024duoattention
+    tipo: paper
+    titulo: "DuoAttention: Efficient Long-Context LLM Inference with Retrieval and Streaming Heads"
+    autores: Xiao, Tang, Zuo et al.
+    anio: 2025
+    venue: ICLR 2025
+    url: https://arxiv.org/abs/2410.10819
+    etapa: S6
+    familia: long_context
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Full KV solo en retrieval heads; ElMisio no controla heads de Llama en Groq.
+  - id: mohtashami2023landmark
+    tipo: paper
+    titulo: "Landmark Attention: Random-Access Infinite Context Length for Transformers"
+    autores: Mohtashami, Jaggi
+    anio: 2023
+    venue: NeurIPS 2023
+    url: https://arxiv.org/abs/2305.16300
+    etapa: S6
+    familia: long_context
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Tokens landmark; arquitectura del Transformer, no un reducer textual hacia Groq.
+  - id: srinivasan2022quill
+    tipo: paper
+    titulo: "QUILL: Query Intent with Large Language Models using Retrieval Augmentation and Multi-stage Distillation"
+    autores: Srinivasan, Raman, Samanta et al.
+    anio: 2022
+    venue: EMNLP 2022 Industry
+    url: https://aclanthology.org/2022.emnlp-industry.50/
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "NO es S5: destila un LLM con retrieval a un student corto."
+  - id: izacard2023atlas
+    tipo: paper
+    titulo: "Atlas: Few-shot Learning with Retrieval Augmented Language Models"
+    autores: Izacard, Lewis, Lomeli et al.
+    anio: 2023
+    venue: JMLR 2023
+    url: https://arxiv.org/abs/2208.03299
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: "RAG few-shot con retriever+LM juntos; contraste: ElMisio no fine-tunea Groq."
+  - id: khattab2022dsp
+    tipo: preprint
+    titulo: "Demonstrate-Search-Predict: Composing retrieval and language models for knowledge-intensive NLP"
+    autores: Khattab, Santhanam, Li et al.
+    anio: 2022
+    venue: "preprint arXiv:2212.14024"
+    url: https://arxiv.org/abs/2212.14024
+    etapa: S4
+    familia: rag
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Precursor de DSPy; orquestar retrieve+LM sin un RAG monolítico.
+  - id: huang2024ragsurvey
+    tipo: survey
+    titulo: A Survey on Retrieval-Augmented Text Generation for Large Language Models
+    autores: Huang, Huang
+    anio: 2024
+    venue: "preprint arXiv:2404.10981"
+    url: https://arxiv.org/abs/2404.10981
+    etapa: transversal
+    familia: survey
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: "Pipeline IR: pre/post-retrieval; ubica compress/rerank."
+  - id: yu2024ragevalsurvey
+    tipo: survey
+    titulo: "Evaluation of Retrieval-Augmented Generation: A Survey"
+    autores: Yu, Gan, Zhang et al.
+    anio: 2024
+    venue: "preprint arXiv:2405.07437"
+    url: https://arxiv.org/abs/2405.07437
+    etapa: S7
+    familia: survey
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Marco de métricas retrieval vs generation; complementa RAGAS (C5).
+  - id: peng2024graphragsurvey
+    tipo: survey
+    titulo: "Graph Retrieval-Augmented Generation: A Survey"
+    autores: Peng, Zhu, Liu et al.
+    anio: 2024
+    venue: "preprint arXiv:2408.08921"
+    url: https://arxiv.org/abs/2408.08921
+    etapa: S3
+    familia: survey
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Panorama GraphRAG; contraste con FAISS plano de ElMisio.
+  - id: wu2024ragnlp
+    tipo: survey
+    titulo: "Retrieval-Augmented Generation for Natural Language Processing: A Survey"
+    autores: Wu, Xiong, Cui et al.
+    anio: 2024
+    venue: "preprint arXiv:2407.13193"
+    url: https://arxiv.org/abs/2407.13193
+    etapa: transversal
+    familia: survey
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Retriever, fusiones, evaluación e industria.
+  - id: swacha2025ragedu
+    tipo: survey
+    titulo: "Retrieval-Augmented Generation (RAG) Chatbots for Education: A Survey of Applications"
+    autores: Swacha, Gracel
+    anio: 2025
+    venue: Applied Sciences
+    url: https://doi.org/10.3390/app15084234
+    etapa: transversal
+    familia: survey
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: 47 chatbots RAG educativos, incl. tesis en repositorios.
+  - id: rodriguez2026ayuntamiento
+    tipo: tfc
+    titulo: "Chatbot para ayuntamiento: consultas ciudadanas a documentación municipal basado en LLMs"
+    autores: Rodríguez Godoy, José Alberto
+    anio: 2026
+    venue: Universidad de Granada
+    url: https://digibug.ugr.es/handle/10481/112845
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: "El caso de uso más cercano: RAG municipal/trámites; no compara compresores S5."
+  - id: torres2025contratacion
+    tipo: tesis_maestria
+    titulo: Diseño y evaluación comparativa de tecnologías avanzadas para sistemas de Pregunta-Respuesta sobre contratación pública
+    autores: Torres Jiménez, Carlos Miguel
+    anio: 2025
+    venue: Universitat Oberta de Catalunya
+    url: https://hdl.handle.net/10609/153401
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Compara Fine-tune vs FAISS vs RAG híbrido en contratación pública; no tokens S5.
+  - id: collado2024entidades
+    tipo: tesis_maestria
+    titulo: Implementación de técnicas de RAG sobre LLM para extracción y generación de documentos en entidades públicas
+    autores: Collado Alonso, Miguel Ángel
+    anio: 2024
+    venue: Universidad de Valladolid
+    url: https://uvadoc.uva.es/handle/10324/71509
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Chatbot RAG de entidad pública; compara LLM locales, no recorte de contexto.
+  - id: garcia2025normativa
+    tipo: tesis_grado
+    titulo: Desarrollo de una aplicación basada en técnicas RAG y LLM para asistencia normativa
+    autores: García Rubio, Rodrigo
+    anio: 2025
+    venue: Universidad de Valladolid
+    url: https://uvadoc.uva.es/handle/10324/79363
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Asistente RAG legal sin reentrenar el LLM; producto, no métricas tokens.
+  - id: rodriguez2025procurement
+    tipo: tesis_maestria
+    titulo: Development of a ChatBot with generative AI for public procurement questions
+    autores: Rodríguez Bares, Silvia
+    anio: 2025
+    venue: UPV/EHU
+    url: https://addi.ehu.eus/handle/10810/75410
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Fine-tune vs RAG sobre Ley 9/2017; elige RAG. No LLMLingua.
+  - id: miralles2026upm
+    tipo: tesis_maestria
+    titulo: Diseño e implementación de un asistente conversacional RAG sobre la normativa de la UPM
+    autores: Miralles Martín, Carmen
+    anio: 2026
+    venue: Universidad Politécnica de Madrid
+    url: https://oa.upm.es/94615/
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: RAG institucional híbrido léxico+semántico; PDF completo restringido a campus.
+  - id: anguita2024upm
+    tipo: tesis_grado
+    titulo: Diseño de un asistente virtual configurable para distintos ámbitos usando IA generativa y RAG
+    autores: Anguita Bonet, Sergio
+    anio: 2024
+    venue: Universidad Politécnica de Madrid
+    url: https://oa.upm.es/83380/1/TFG_SERGIO_ANGUITA_BONET.pdf
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Asistente RAG configurable universitario; no compara tokens.
+  - id: andreetto2025uba
+    tipo: tesis_maestria
+    titulo: Prototipo de chatbot RAG para asistir en el acceso al conocimiento interno de organizaciones
+    autores: Andreetto, Enzo Javier
+    anio: 2025
+    venue: UBA Facultad de Ingeniería
+    url: https://bibliotecadigital.fi.uba.ar/items/show/20052
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Tesis argentina RAG organizacional; datos sintéticos, no compresión.
+  - id: massotto2025uba
+    tipo: tesis_maestria
+    titulo: Desarrollo de un chatbot especializado para optimizar la búsqueda en documentos propietarios
+    autores: Massotto, Fabián Alejandro
+    anio: 2025
+    venue: UBA Facultad de Ingeniería
+    url: https://bibliotecadigital.fi.uba.ar/items/show/20081
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Chatbot multi-agente sobre docs propietarios; no aísla trade-off tokens.
+  - id: hermosilla2025unca
+    tipo: tesis_grado
+    titulo: Desarrollo e implementación de un asistente chatbot en la cátedra Informática
+    autores: Hermosilla Pedraza, Jorge
+    anio: 2025
+    venue: Universidad Nacional de Catamarca
+    url: https://riaa-tecno.unca.edu.ar/handle/123456789/1247
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: RAG universitario argentino sobre PDFs de cátedra.
+  - id: tafur2025nachabot
+    tipo: tesis_maestria
+    titulo: "Nachabot: modelo de IA como asistente al proceso de admisión de la UNAL"
+    autores: Tafur Devia, Cristian David
+    anio: 2025
+    venue: Universidad Nacional de Colombia
+    url: https://repositorio.unal.edu.co/items/cc85293f-8406-4841-9a5c-8791372c1d3e
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Trámites de admisión + groundedness/latencia; compara LLM, no S5.
+  - id: saavedra2026peticion
+    tipo: tesis_maestria
+    titulo: Uso de IA generativa para la creación de borradores de respuestas a derechos de petición
+    autores: Saavedra Alvarado, Harold Nicolás
+    anio: 2026
+    venue: Universidad Distrital Francisco José de Caldas
+    url: https://repository.udistrital.edu.co/items/7b6f0595-2721-4e7f-8a36-29d5b8534f7a
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: RAG gubernamental colombiano (oficios); no chatbot de consulta ni tokens.
+  - id: guerra2025unlu
+    tipo: paper_aplicado
+    titulo: Sistema RAG para el acceso a información académica
+    autores: Guerra, Monti, Fernández
+    anio: 2025
+    venue: CACIC 2025 / SEDICI-UNLP
+    url: https://sedici.unlp.edu.ar/handle/10915/191535
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: RAG sobre PDFs institucionales argentinos; paper corto, sin compresión.
+  - id: turrini2025unimore
+    tipo: tesis_maestria
+    titulo: "Turning Civil Engineering Documents into Conversations: Design and Evaluation of a RAG Chatbot"
+    autores: Turrini, Alessio Romano
+    anio: 2025
+    venue: Università di Modena e Reggio Emilia
+    url: https://unitesi.unimore.it/handle/20.500.14251/5323
+    etapa: S7
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Compara chunking vs summarization + RAGAS; dominio ingeniería, no AAPP.
+  - id: bergstrom2025liu
+    tipo: tesis_maestria
+    titulo: Optimization of Data Representations for RAG-Based Chatbots
+    autores: Bergström, Hörnberg
+    anio: 2025
+    venue: Linköping University / Ericsson
+    url: https://www.diva-portal.org/smash/get/diva2:1965487/FULLTEXT01.pdf
+    etapa: S3
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Compara chunking y alinea métricas con juicio humano; no LLMLingua.
+  - id: kulish2026su
+    tipo: tesis_maestria
+    titulo: "Evaluating Modular Retrieval-Augmented Generation: Språkrådet Language Advice Corpus"
+    autores: Kulish, Vadym
+    anio: 2026
+    venue: Stockholm University
+    url: https://su.diva-portal.org/smash/get/diva2:2075387/FULLTEXT01.pdf
+    etapa: S4
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Compara módulos RAG (CRAG, GraphRAG) con LLM-as-judge; no presupuesto de tokens.
+  - id: teklehaimanot2025kth
+    tipo: tesis_grado
+    titulo: "Comparison of RAG in Clinical Note Recommendation: RAGAS-Based Evaluation of VectorRAG and GraphRAG"
+    autores: Teklehaimanot, Becker
+    anio: 2025
+    venue: KTH Royal Institute of Technology
+    url: https://www.diva-portal.org/smash/get/diva2:2039541/FULLTEXT01.pdf
+    etapa: S7
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: A/B VectorRAG vs GraphRAG con RAGAS; dominio clínico, no compresión.
+  - id: nagarajan2025policybot
+    tipo: paper_aplicado
+    titulo: PolicyBot — Reliable Question Answering over Policy Documents
+    autores: Nagarajan, Kumar, Santhiappan
+    anio: 2025
+    venue: "preprint arXiv:2511.13489"
+    url: https://arxiv.org/abs/2511.13489
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: QA cívico con rerank y citas; no LLMLingua ni Likert.
+  - id: xu2024grasp
+    tipo: paper_aplicado
+    titulo: "GRASP: Municipal Budget AI Chatbots for Enhancing Civic Engagement"
+    autores: Xu, Wang, Leung, Gu
+    anio: 2024
+    venue: "IEEE BigData 2024 / arXiv:2503.23299"
+    url: https://arxiv.org/abs/2503.23299
+    etapa: transversal
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: Chatbot municipal de presupuesto RAG+ReAct; no compara compresión.
+  - id: kalra2024hyparag
+    tipo: paper_aplicado
+    titulo: "HyPA-RAG: A Hybrid Parameter Adaptive RAG System for AI Legal and Policy Applications"
+    autores: Kalra, Wu, Gulley et al.
+    anio: 2024
+    venue: "preprint arXiv:2409.09046"
+    url: https://arxiv.org/abs/2409.09046
+    etapa: S4
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: medio
+    relevancia: RAG legal/policy híbrido; ajusta parámetros para reducir tokens (cercano a C3).
+  - id: papageorgiou2025egov
+    tipo: paper_aplicado
+    titulo: "Hybrid Multi-Agent GraphRAG for E-Government: Towards a Trustworthy AI Assistant"
+    autores: Papageorgiou, Sarlis, Maragoudakis, Tjortjis
+    anio: 2025
+    venue: Applied Sciences
+    url: https://doi.org/10.3390/app15116315
+    etapa: S3
+    familia: tesis
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Asistente e-government GraphRAG; no mide eficiencia de tokens.
+  - id: qu2025semanticchunking
+    tipo: paper
+    titulo: "Is Semantic Chunking Worth the Computational Cost?"
+    autores: Qu, Tu, Bao
+    anio: 2025
+    venue: Findings NAACL 2025
+    url: https://aclanthology.org/2025.findings-naacl.114/
+    etapa: S3
+    familia: benchmark
+    ya_en_anteproyecto: false
+    peer_review: alto
+    relevancia: Compara chunking semántico vs fixed-size; no cubre S5.
+  - id: repo_semantic_kernel
+    tipo: framework
+    titulo: microsoft/semantic-kernel
+    autores: Microsoft
+    anio: 2023
+    venue: GitHub MIT
+    url: https://github.com/microsoft/semantic-kernel
+    etapa: transversal
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: "Orquestador .NET/Python; C2: relevar no implementar."
+  - id: repo_txtai
+    tipo: framework
+    titulo: neuml/txtai
+    autores: NeuML
+    anio: 2022
+    venue: GitHub Apache-2.0
+    url: https://github.com/neuml/txtai
+    etapa: transversal
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Embeddings+SQL+RAG embebido; no sustituye ElMisio.
+  - id: repo_fastrag
+    tipo: framework
+    titulo: IntelLabs/fastRAG
+    autores: Intel Labs
+    anio: 2024
+    venue: GitHub Apache-2.0 (archivado)
+    url: https://github.com/IntelLabs/fastRAG
+    etapa: transversal
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Pipelines RAG Intel; archivado, no se instala.
+  - id: repo_verba
+    tipo: software
+    titulo: weaviate/Verba
+    autores: Weaviate
+    anio: 2024
+    venue: GitHub BSD
+    url: https://github.com/weaviate/Verba
+    etapa: transversal
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: RAG UI sobre Weaviate; no el experimento S5.
+  - id: repo_scann
+    tipo: biblioteca
+    titulo: google-research/scann
+    autores: Google Research
+    anio: 2020
+    venue: GitHub Apache-2.0
+    url: https://github.com/google-research/google-research/tree/master/scann
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: ANN de Google; ElMisio ya usa FAISS.
+  - id: repo_annoy
+    tipo: biblioteca
+    titulo: spotify/annoy
+    autores: Spotify
+    anio: 2017
+    venue: GitHub Apache-2.0
+    url: https://github.com/spotify/annoy
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: ANN de árboles; contraste de índice, no S5.
+  - id: repo_milvus
+    tipo: software
+    titulo: milvus-io/milvus
+    autores: Zilliz
+    anio: 2019
+    venue: GitHub Apache-2.0
+    url: https://github.com/milvus-io/milvus
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Vector DB; no se migra el índice institucional.
+  - id: repo_weaviate
+    tipo: software
+    titulo: weaviate/weaviate
+    autores: Weaviate
+    anio: 2019
+    venue: GitHub BSD
+    url: https://github.com/weaviate/weaviate
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Vector DB; mismo matiz que Qdrant/Chroma.
+  - id: repo_elasticsearch
+    tipo: software
+    titulo: elastic/elasticsearch
+    autores: Elastic
+    anio: 2010
+    venue: GitHub Elastic/SSPL
+    url: https://github.com/elastic/elasticsearch
+    etapa: S4
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: BM25 industrial; ElMisio ya tiene BM25 propio.
+  - id: repo_opensearch
+    tipo: software
+    titulo: opensearch-project/OpenSearch
+    autores: OpenSearch
+    anio: 2021
+    venue: GitHub Apache-2.0
+    url: https://github.com/opensearch-project/OpenSearch
+    etapa: S4
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Fork OSS de ES; no se sustituye el híbrido.
+  - id: repo_tokenizers
+    tipo: biblioteca
+    titulo: huggingface/tokenizers
+    autores: Hugging Face
+    anio: 2020
+    venue: GitHub Apache-2.0
+    url: https://github.com/huggingface/tokenizers
+    etapa: S2
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Tokenizers rápidos; apoyo a TokenCounter S2.
+  - id: repo_sentencepiece
+    tipo: biblioteca
+    titulo: google/sentencepiece
+    autores: Google
+    anio: 2018
+    venue: GitHub Apache-2.0
+    url: https://github.com/google/sentencepiece
+    etapa: S2
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Artefacto de kudo2018sentencepiece.
+  - id: repo_ares
+    tipo: repo
+    titulo: stanford-futuredata/ARES
+    autores: Stanford
+    anio: 2024
+    venue: GitHub Apache-2.0
+    url: https://github.com/stanford-futuredata/ARES
+    etapa: S7
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: "Código de saadfalcon2024ares; C2: relevar no implementar."
+  - id: repo_ragchecker
+    tipo: repo
+    titulo: amazon-science/RAGChecker
+    autores: Amazon Science
+    anio: 2024
+    venue: GitHub Apache-2.0
+    url: https://github.com/amazon-science/RAGChecker
+    etapa: S7
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Código de ru2024ragchecker.
+  - id: repo_geval
+    tipo: repo
+    titulo: nlpyang/geval
+    autores: Liu et al.
+    anio: 2023
+    venue: GitHub
+    url: https://github.com/nlpyang/geval
+    etapa: S7
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Paper G-Eval; en producto se usa deepeval.metrics.GEval.
+  - id: sdk_openai
+    tipo: sdk
+    titulo: openai/openai-python
+    autores: OpenAI
+    anio: 2022
+    venue: GitHub Apache-2.0
+    url: https://github.com/openai/openai-python
+    etapa: S6
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Cliente API; Groq es el generador del TFC, OpenAI puede ser juez.
+  - id: repo_llamaparse
+    tipo: biblioteca
+    titulo: run-llama/llama_parse
+    autores: LlamaIndex
+    anio: 2024
+    venue: GitHub MIT
+    url: https://github.com/run-llama/llama_parse
+    etapa: S1
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Parseo PDF cloud; C4 versiona los 8 PDFs, no el parser.
+  - id: repo_marker
+    tipo: biblioteca
+    titulo: datalab-to/marker
+    autores: Datalab
+    anio: 2024
+    venue: GitHub GPL
+    url: https://github.com/datalab-to/marker
+    etapa: S1
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: PDF a markdown; útil si se re-parsea C4.
+  - id: repo_beir
+    tipo: benchmark
+    titulo: beir-cellar/beir
+    autores: UKP / BEIR
+    anio: 2021
+    venue: GitHub Apache-2.0
+    url: https://github.com/beir-cellar/beir
+    etapa: S7
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Código del benchmark thakur2021beir.
+  - id: repo_mteb
+    tipo: benchmark
+    titulo: embeddings-benchmark/mteb
+    autores: MTEB
+    anio: 2023
+    venue: GitHub Apache-2.0
+    url: https://github.com/embeddings-benchmark/mteb
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Código de muennighoff2023mteb.
+  - id: repo_kilt
+    tipo: benchmark
+    titulo: facebookresearch/KILT
+    autores: Meta FAIR
+    anio: 2021
+    venue: GitHub MIT
+    url: https://github.com/facebookresearch/KILT
+    etapa: S7
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Benchmark knowledge-intensive; no sustituye queries ElMisio.
+  - id: repo_cohere_rerank
+    tipo: sdk
+    titulo: Cohere Rerank API
+    autores: Cohere
+    anio: 2023
+    venue: docs
+    url: https://docs.cohere.com/docs/rerank-overview
+    etapa: S4
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Rerank as-a-service; C7 prefiere cross-encoder local.
+  - id: repo_jina
+    tipo: biblioteca
+    titulo: jinaai embeddings
+    autores: Jina AI
+    anio: 2023
+    venue: Hugging Face
+    url: https://huggingface.co/jinaai
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Embeddings/rerankers; apoyo, no reindexar FAISS.
+  - id: repo_nomic
+    tipo: biblioteca
+    titulo: nomic-ai/nomic
+    autores: Nomic
+    anio: 2024
+    venue: GitHub Apache-2.0
+    url: https://github.com/nomic-ai/nomic
+    etapa: S3
+    familia: software
+    ya_en_anteproyecto: false
+    peer_review: na
+    relevancia: Embeddings locales largos; mismo matiz C3.

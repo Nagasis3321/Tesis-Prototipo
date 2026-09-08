@@ -1,0 +1,33 @@
+{
+  "categories": {
+    "Energia de Misiones SA": [
+      "emsa",
+      "energía de misiones",
+      "energia de misiones"
+    ],
+    "Agencia tributaria de Misiones": [
+      "atm",
+      "rentas",
+      "agencia tributaria"
+    ],
+    "Boleto estudiantil gratuito": [
+      "boleto estudiantil",
+      "beeg",
+      "boleto estatal estudiantil gratuito",
+      "boleto gratuito"
+    ],
+    "Hospital Madariaga": [
+      "madariaga"
+    ],
+    "Municipalidad de Posadas": [
+      "municipalidad"
+    ],
+    "Registro nacional de las personas": [
+      "renaper",
+      "registro nacional"
+    ]
+  },
+  "global_categories": [
+    "Informacion general del ChatBot"
+  ]
+}

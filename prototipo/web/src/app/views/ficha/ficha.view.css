@@ -1,0 +1,98 @@
+:host {
+  display: block;
+  height: 100%;
+  overflow: auto;
+  background: #141414;
+  color: #ececec;
+}
+
+.inner {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.5rem 1.4rem 3.5rem;
+}
+
+.kicker {
+  margin: 1.2rem 0 0.35rem;
+  color: #10a37f;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0 0 0.45rem;
+  font-size: 1.45rem;
+  font-weight: 600;
+}
+
+.lead {
+  margin: 0 0 0.55rem;
+  color: #b4b4b4;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.who {
+  margin: 0 0 1.2rem;
+  color: #10a37f;
+  font-size: 0.88rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.field span {
+  color: #8e8ea0;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.field select,
+.field input {
+  font: inherit;
+  color: #ececec;
+  background: #1f1f1f;
+  border: 1px solid #333;
+  border-radius: 10px;
+  padding: 0.55rem 0.65rem;
+}
+
+.err {
+  margin: 0.85rem 0 0;
+  color: #f2b8b5;
+  font-size: 0.88rem;
+}
+
+.cta {
+  margin-top: 1.2rem;
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: 12px;
+  background: #10a37f;
+  color: #041018;
+  padding: 0.7rem 1.15rem;
+  cursor: pointer;
+}
+
+.cta:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

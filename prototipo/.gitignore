@@ -1,0 +1,8 @@
+.env
+.env.local
+.env.*.local
+secrets/
+!secrets/.gitkeep
+*.pem
+*.key
+evaluation/campaign_s5/results/*.json

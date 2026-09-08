@@ -1,0 +1,33 @@
+flowchart TD
+  subgraph theory ["Diagrama teorico"]
+    S1["S1 Entrada"]
+    S2["S2 Tokenizacion"]
+    S3["S3 Indexacion"]
+    S4["S4 Recuperacion"]
+    S5["S5 Reduccion"]
+    S6["S6 Generacion"]
+    S7["S7 Evaluacion"]
+  end
+  subgraph software ["Puertos del prototipo"]
+    Q["QuerySource → UserMessage"]
+    TOK[TokenCounter]
+    CHK[Chunker]
+    RTR[RetrievalRouter]
+    RET[Retriever]
+    RED[ContextReducer]
+    RR[Reranker Decorator]
+    PRM[PromptBuilder]
+    LLM[LlmClient]
+    EV[Observer]
+  end
+
+  S1 --> Q
+  S2 --> TOK
+  S3 --> CHK
+  S4 --> RTR
+  S4 --> RET
+  S5 --> RED
+  S5 --> RR
+  S6 --> PRM
+  S6 --> LLM
+  S7 --> EV

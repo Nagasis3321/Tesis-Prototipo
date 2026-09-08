@@ -1,0 +1,34 @@
+<main class="login">
+  <div class="brand">
+    <app-brand-mark size="lg" />
+    <div>
+      <strong>ElMisio</strong>
+      <span>administración</span>
+    </div>
+  </div>
+  <h1>Ingresar al laboratorio</h1>
+  <p class="note">Solo tesistas. El acceso usa JWT de corta duración y refresco de clave.</p>
+  <form class="card" (ngSubmit)="submit()">
+    <label class="field">
+      <span>Usuario</span>
+      <input name="username" [(ngModel)]="username" autocomplete="username" required />
+    </label>
+    <label class="field">
+      <span>Contraseña</span>
+      <input
+        name="password"
+        type="password"
+        [(ngModel)]="password"
+        autocomplete="current-password"
+        required
+      />
+    </label>
+    @if (error) {
+      <p class="err">{{ error }}</p>
+    }
+    <button class="btn btn-accent" type="submit" [disabled]="busy">
+      {{ busy ? "Ingresando…" : "Ingresar" }}
+    </button>
+  </form>
+  <a class="back" routerLink="/">Volver al inicio</a>
+</main>

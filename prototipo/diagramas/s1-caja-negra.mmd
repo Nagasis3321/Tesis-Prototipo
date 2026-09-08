@@ -1,0 +1,33 @@
+flowchart LR
+  subgraph origenes ["Cualquier origen"]
+    FE["Frontend ElMisio<br/>question + conversation_id"]
+    EX["Experimento / test<br/>text + history"]
+  end
+
+  IN["IncomingUserPayload"]
+
+  subgraph caja ["S1 caja negra QuerySource"]
+    ID[IdentityQuerySource]
+    EL[ElMisioQuerySource]
+  end
+
+  UM["UserMessage<br/>mensaje + historial"]
+
+  subgraph contextos ["Contextos comprimidos S5"]
+    C1["ReducedContext truncate"]
+    C2["ReducedContext LLMLingua"]
+    C3["ReducedContext identity"]
+  end
+
+  PB["PromptBuilder S6"]
+  PP[PackedPrompt]
+
+  FE --> IN
+  EX --> IN
+  IN --> ID --> UM
+  IN --> EL --> UM
+  UM --> PB
+  C1 --> PB
+  C2 --> PB
+  C3 --> PB
+  PB --> PP

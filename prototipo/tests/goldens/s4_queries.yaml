@@ -1,0 +1,115 @@
+# Banco de consultas reales S1–S4 (ElMisio).
+# category_any: nombres de carpeta en backend/base_conocimiento_resumido/
+# text_contains_any: keywords del trámite que deberían sobrevivir reediciones del PDF.
+# distinct_from: otro id; las categorías dominantes no pueden coincidir.
+
+cases:
+  - id: renaper_dni
+    question: "¿Cómo tramito el DNI en un centro RENAPER de Posadas?"
+    expect:
+      min_chunks: 1
+      max_chunks: 7
+      category_any:
+        - Registro nacional de las personas
+      text_contains_any:
+        - dni
+        - renaper
+        - pasaporte
+
+  - id: boleto_estudiantil
+    question: "¿Cómo tramito el boleto estudiantil gratuito en Posadas?"
+    distinct_from: renaper_dni
+    expect:
+      min_chunks: 1
+      max_chunks: 7
+      category_any:
+        - Boleto estudiantil gratuito
+      text_contains_any:
+        - boleto
+        - estudiantil
+        - pasajes
+
+  - id: emsa_oficina
+    question: "¿Cuál es el horario de la oficina comercial de EMSA en Posadas?"
+    expect:
+      min_chunks: 1
+      max_chunks: 7
+      category_any:
+        - Energia de Misiones SA
+      text_contains_any:
+        - oficina comercial
+        - energiademisiones
+        - horario
+
+  - id: atm_situacion_fiscal
+    question: "¿Cómo consulto la situación fiscal en ATM con clave fiscal?"
+    expect:
+      min_chunks: 1
+      max_chunks: 7
+      category_any:
+        - Agencia tributaria de Misiones
+      text_contains_any:
+        - clave fiscal
+        - ingresos brutos
+        - atmisiones
+
+  - id: madariaga_turnos
+    question: "¿Cómo saco un turno en el Hospital Madariaga?"
+    expect:
+      min_chunks: 1
+      max_chunks: 7
+      category_any:
+        - Hospital Madariaga
+      text_contains_any:
+        - madariaga
+        - turno
+        - alegramed
+
+  - id: municipalidad_licencia
+    question: "¿Qué requisitos pide la Municipalidad de Posadas para la licencia de conducir?"
+    expect:
+      min_chunks: 1
+      max_chunks: 7
+      category_any:
+        - Municipalidad de Posadas
+      text_contains_any:
+        - licencia
+        - posadas
+        - municipalidad
+
+  - id: policia_domicilio
+    question: "¿Cómo saco un certificado de domicilio en la Policía de Misiones?"
+    expect:
+      min_chunks: 1
+      max_chunks: 7
+      category_any:
+        - Policia de Misiones
+      text_contains_any:
+        - certificado
+        - domicilio
+        - policia
+
+  - id: vacunacion_calendario
+    question: "¿Cuáles son las vacunas del calendario de vacunación en Misiones?"
+    expect:
+      min_chunks: 1
+      max_chunks: 7
+      category_any:
+        - Salud publica (Calendarios de vacunacion)
+      text_contains_any:
+        - vacuna
+        - calendario
+        - gripe
+
+  - id: renaper_pasaporte
+    question: "¿Qué necesito para sacar el pasaporte en RENAPER?"
+    distinct_from: boleto_estudiantil
+    expect:
+      min_chunks: 1
+      max_chunks: 7
+      category_any:
+        - Registro nacional de las personas
+      text_contains_any:
+        - pasaporte
+        - dni
+        - renaper

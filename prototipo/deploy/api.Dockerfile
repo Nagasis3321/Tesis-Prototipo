@@ -1,0 +1,34 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc g++ libgomp1 libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY ChatBot_ElMisio-GitLab/backend/Requirements.txt /tmp/Requirements.txt
+COPY prototipo/deploy/requirements-s-phases.txt /tmp/requirements-s-phases.txt
+
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r /tmp/Requirements.txt \
+    && pip install --no-cache-dir -r /tmp/requirements-s-phases.txt
+
+COPY prototipo /app/prototipo
+COPY ChatBot_ElMisio-GitLab/backend /app/ChatBot_ElMisio-GitLab/backend
+
+ENV PYTHONPATH=/app
+ENV PYTHONUNBUFFERED=1
+ENV ELMISIO_BACKEND_ROOT=/app/ChatBot_ElMisio-GitLab/backend
+ENV HF_HOME=/app/.hf-cache
+
+# Falla el build si no entraron los PDFs de trámites + FAISS (fuente de verdad ElMisio).
+RUN python -m prototipo.http.knowledge
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=15s --timeout=8s --start-period=40s --retries=10 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health')"
+
+CMD ["uvicorn", "prototipo.http.app:app", "--host", "0.0.0.0", "--port", "8000"]

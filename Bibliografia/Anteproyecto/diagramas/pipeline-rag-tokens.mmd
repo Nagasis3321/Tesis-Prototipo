@@ -1,0 +1,98 @@
+%%{init: {
+  "theme": "base",
+  "themeVariables": {
+    "primaryColor": "#E8F1FA",
+    "primaryTextColor": "#1A1A1A",
+    "primaryBorderColor": "#2F5F8F",
+    "lineColor": "#4A4A4A",
+    "fontSize": "13px"
+  },
+  "flowchart": { "htmlLabels": true, "curve": "basis", "padding": 12, "nodeSpacing": 24, "rankSpacing": 36 }
+}}%%
+flowchart TD
+  %% Pipeline: frase -> tokens -> retrieval semantico -> generacion
+  %% Citas del marco teorico del anteproyecto ElMisio
+
+  subgraph S1["1. Entrada"]
+    Q["Consulta del usuario<br/>frase / pregunta"]
+    DOC[("Base de conocimiento<br/>PDFs ElMisio")]
+  end
+
+  subgraph S2["2. Tokenización"]
+    TOK["Segmentación subword<br/>BPE + SentencePiece<br/>Sennrich et al. 2016<br/>Kudo y Richardson 2018"]
+  end
+
+  subgraph S3["3. Indexación offline"]
+    CHK["Chunking<br/>Gao et al. 2023"]
+    LATE["Late Chunking<br/>Günther et al. 2024"]
+    RAP["RAPTOR jerárquico<br/>Sarthi et al. 2024"]
+    EMB["Embeddings E5<br/>Wang et al. 2022"]
+    IDX[("Índice ANN<br/>FAISS + HNSW<br/>Johnson et al. 2019<br/>Malkov y Yashunin 2018")]
+  end
+
+  subgraph S4["4. Recuperación semántica"]
+    QE["Embedding de la consulta"]
+    RET["Búsqueda por similitud<br/>Retriever bi-encoder<br/>Lewis et al. 2020 RAG<br/>Guu et al. 2020 REALM"]
+    ADP["Routing adaptativo<br/>Adaptive-RAG Jeong et al. 2024<br/>Self-RAG Asai et al. 2024"]
+    CAND["Chunks candidatos top-k"]
+  end
+
+  subgraph S5["5. Reducción de tokens — estrategias a comparar"]
+    direction LR
+    SUM["Summarization<br/>RECOMP Xu 2024<br/>BART Lewis 2020"]
+    PRU["Semantic Pruning<br/>Selective Context Li 2023<br/>LLMLingua Jiang 2023"]
+    RR["Re-ranking<br/>Cross-Encoder Humeau 2020<br/>BERT Nogueira 2019"]
+    XRG["Compresión extrema<br/>xRAG Cheng 2024<br/>ICAE Ge 2024"]
+    LNG["Long context<br/>LongRAG Jiang 2024<br/>Xu et al. 2024"]
+    CMP["Compresión prompts<br/>LongLLMLingua 2024<br/>LLMLingua-2 Pan 2024"]
+  end
+
+  subgraph S6["6. Generación"]
+    PRM["Armado del Prompt<br/>RAG in-context Ram 2023<br/>REPLUG Shi 2024"]
+    LLM["LLM vía API<br/>Groq / OpenAI<br/>Brown et al. 2020"]
+    ANS["Respuesta generada"]
+  end
+
+  subgraph S7["7. Evaluación"]
+    EV["Auditoría calidad y costo<br/>RAGAS Es 2024 · ARES Saad-Falcon 2024<br/>BERTScore Zhang 2020 · RAGChecker Ru 2024"]
+  end
+
+  Q --> TOK --> QE
+  DOC --> CHK
+  CHK --> LATE --> EMB
+  CHK --> RAP --> EMB
+  EMB --> IDX --> RET
+  QE --> RET
+  RET --> ADP --> CAND
+
+  CAND -.->|"alternativa"| SUM
+  CAND -.->|"alternativa"| PRU
+  CAND -.->|"alternativa"| RR
+  CAND -.->|"alternativa"| XRG
+  CAND -.->|"alternativa"| LNG
+  CAND -.->|"alternativa"| CMP
+
+  SUM --> PRM
+  PRU --> PRM
+  RR --> PRM
+  XRG --> PRM
+  LNG --> PRM
+  CMP --> PRM
+
+  PRM --> LLM --> ANS --> EV
+
+  classDef entrada fill:#E8F1FA,stroke:#2F5F8F,stroke-width:1.5px,color:#1A1A1A
+  classDef token fill:#F5F0E6,stroke:#8B6914,stroke-width:1.5px,color:#1A1A1A
+  classDef index fill:#EEF6EE,stroke:#2F6B3A,stroke-width:1.5px,color:#1A1A1A
+  classDef retr fill:#F3EAF7,stroke:#6B3A8B,stroke-width:1.5px,color:#1A1A1A
+  classDef red fill:#FDEBEC,stroke:#8B3A3A,stroke-width:1.5px,color:#1A1A1A
+  classDef gen fill:#E8F1FA,stroke:#2F5F8F,stroke-width:1.5px,color:#1A1A1A
+  classDef eval fill:#FFF8E7,stroke:#8B6B14,stroke-width:1.5px,color:#1A1A1A
+
+  class Q,DOC entrada
+  class TOK token
+  class CHK,LATE,RAP,EMB,IDX index
+  class QE,RET,ADP,CAND retr
+  class SUM,PRU,RR,XRG,LNG,CMP red
+  class PRM,LLM,ANS gen
+  class EV eval

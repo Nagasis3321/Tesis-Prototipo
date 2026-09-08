@@ -1,0 +1,13 @@
+# C-RPm — ablación suave de C-RP (keep 0.7).
+
+name: rerank_then_pruning_mild
+description: >
+  Re-ranking top_n=5 y pruning keep_ratio=0.7.
+
+steps:
+  - method: rerank
+    params:
+      top_n: 5
+  - method: pruning
+    params:
+      keep_ratio: 0.7

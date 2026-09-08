@@ -1,0 +1,60 @@
+:host {
+  --load-sky: #6cb6ff;
+  --load-sky-mid: #4a9eef;
+  --load-sky-deep: #2d7ad4;
+  --load-sky-light: #a8d4ff;
+  --load-sky-pale: #d4ebff;
+  --load-sky-ink: #14181f;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+}
+
+.scene {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.stage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.stage > * {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.msg {
+  position: absolute;
+  left: 50%;
+  bottom: 0.85rem;
+  z-index: 2;
+  margin: 0;
+  max-width: 24rem;
+  width: 100%;
+  transform: translateX(-50%);
+  padding: 0 1rem;
+  color: #ececec;
+  font-size: 1rem;
+  line-height: 1.45;
+  text-align: center;
+  pointer-events: none;
+}

@@ -1,0 +1,39 @@
+.git
+**/.git
+**/.gitignore
+
+# Secretos (crítico: COPY prototipo/ no debe meter .env en la imagen)
+**/.env
+**/.env.*
+!**/.env.example
+**/secrets/
+**/App/keys/
+**/*.pem
+
+# Caches y deps
+**/__pycache__/
+**/.pytest_cache/
+**/node_modules/
+**/Dependencies/
+**/.venv/
+**/.hf-cache/
+**/.angular/
+**/dist/
+
+# No necesarios para la imagen API
+ChatBot_ElMisio_Front-GitLab
+Bibliografia
+Cambios
+.cursor
+.pytest-tmp
+.pytest-tmp*
+.tmp-pytest
+prototipo/web/node_modules
+prototipo/lab/data/lab_state.json
+prototipo/deploy/scripts/orquestador_v1_last_report.json
+
+# Backend ruido / KB original (el build usa base_conocimiento_resumido)
+ChatBot_ElMisio-GitLab/backend/logs
+ChatBot_ElMisio-GitLab/backend/reports
+ChatBot_ElMisio-GitLab/backend/base_conocimiento_original
+ChatBot_ElMisio-GitLab/backend/images

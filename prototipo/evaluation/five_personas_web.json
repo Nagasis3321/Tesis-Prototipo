@@ -1,0 +1,152 @@
+{
+  "at": "2026-09-07",
+  "protocol": "web /participante chat A/B/C",
+  "prompt": "prototipo/generation/elmisio_compare_prompt.txt",
+  "note": "P1 corrió sin paquete anthropic (fallback extractivo). P2–P5 con Claude + prompt refinado tras el volcado de P1.",
+  "personas": [
+    {
+      "id": "P1",
+      "name": "María Elena Gómez",
+      "role": "Estudiante",
+      "engine": "extractive_fallback",
+      "turns": [
+        {
+          "q": "¿Qué es el boleto estudiantil provincial?",
+          "kind": "gold",
+          "choice": "A",
+          "answers": {
+            "A": "1. Dónde y cómo tramitar el boleto estudiantil en Posadas. Centros de Atención al Usuario. Requisitos: constancia de inscripción, DNI original.",
+            "B": "1. Dónde y cómo tramitar el boleto estudiantil en Posadas. Truncado a mitad de requisitos.",
+            "C": "1. Dónde y cómo tramitar el boleto estudiantil en Posadas. Volcado largo del instructivo."
+          }
+        },
+        {
+          "q": "¿Dónde se gestiona y qué documentos llevo?",
+          "kind": "followup",
+          "choice": "A",
+          "answers": {
+            "A": "Reenvía el instructivo del boleto estudiantil: sedes de Posadas y documentos (DNI, constancia de inscripción).",
+            "B": "Mismo instructivo del boleto estudiantil truncado.",
+            "C": "Información general de la Municipalidad: intendente, turismo, IMUSA castraciones, Facebook muniposadas. No habla del boleto."
+          }
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "name": "Carlos Benítez",
+      "role": "Empleado público",
+      "engine": "claude",
+      "turns": [
+        {
+          "q": "¿Qué es el boleto estudiantil provincial?",
+          "kind": "gold",
+          "choice": "C",
+          "answers": {
+            "A": "El **Boleto Estudiantil Misionero** es un beneficio que promueve la educación y la inclusión social en la provincia de Misiones. Te permite viajar en colectivo con las mismas características que el boleto común de pasajeros, pero con una cantidad de viajes gratuitos por mes según tu nivel educativo.\n\n**¿Cuántos boletos te dan por mes?**\n- **Nivel inicial (5+ años) y primario:** 40 boletos\n- **Secundario:** 60 boletos  \n- **Secundario técnico, terciario y universitario:** 80 boletos (76 urbanos + 4 interurbanos)\n\nLos boletos vencen el último día del mes y se recargan automáticamente el primer día del mes siguiente si tenés boleto electrónico.\n\n**¿Quiénes pueden acceder?**\nAlumnos regulares de instituciones educativas públicas o privadas autorizadas por el Consejo General de Educación, desde nivel inicial hasta carreras universitarias de grado.\n\n**Contacto:**\n- WhatsApp/Tel: **3764 434079**\n- Email: **beg@misiones.gov.ar** o **boletomisionero@gmail.com**\n- Web: **Boleto Estudiantil Misionero** (buscá en redes como Facebook o X: @BEGmisionero)\n\n¿Necesitás saber cómo tramitarlo o dónde renovarlo?",
+            "B": "El **boleto estudiantil provincial** es un beneficio que promueve la educación y la inclusión social en Misiones. Funciona igual que el boleto común de pasajeros, pero con un descuento para estudiantes.\n\n**¿Quiénes pueden acceder?**\n- Alumnos regulares de instituciones educativas públicas o privadas autorizadas por el Consejo General de Educación (nivel inicial, primario, secundario, terciario).\n- Estudiantes de universidades públicas o privadas (carreras de grado).\n\n**¿Cuántos viajes incluye por mes?**\n- Nivel inicial (5+ años) y primario: 40 boletos.\n- Secundario: 60 boletos.\n- Secundario técnico, terciario y universitario: 80 boletos.\n- Los boletos vencen el último día del mes y se recargan automáticamente el primer día del mes siguiente (si tenés boleto electrónico).\n\n**¿Dónde lo tramitás en Posadas?**\n- Centros de Atención al Usuario de la Municipalidad (lunes a sábados, 8:00 a 17:00).\n- Posadas Plaza Shopping (9:00 a 21:00).\n- Terminal Quaranta y UNaM (8:00 a 13:00 y 14:00 a 17:00).\n- Puntos móviles en barrios.\n\nPara sacar turno, enviá un mensaje al **3765 022276**.",
+            "C": "El **Boleto Estudiantil Misionero** es un beneficio que te permite viajar en colectivo de forma gratuita si sos estudiante regular de una institución educativa pública o privada autorizada en Misiones. Tiene las mismas características que el boleto común de pasajeros y busca promover la educación y la inclusión social.\n\n**¿Cuántos viajes te dan por mes?**\n- Nivel inicial (5+ años) y primario: 40 boletos.\n- Secundario: 60 boletos.\n- Secundario técnico, terciario o universitario: 80 boletos (76 urbanos + 4 interurbanos).\n\nLos boletos vencen el último día del mes y se recargan automáticamente el primer día del mes siguiente si tenés boleto electrónico.\n\n**¿Cómo lo tramitás?**\n1. Creá tu cuenta en el sistema **Boleto Estudiantil Misionero**.\n2. Completá tus datos personales, los del tutor (si sos menor) y de tu institución educativa.\n3. Seleccioná la empresa de transporte que usás.\n4. Presentá la documentación en la empresa elegida: constancia de inscripción, DNI original y fotocopia, y tu tarjeta de boleto electrónico (si la tenés).\n\nEl beneficio es válido durante todo el ciclo lectivo y tenés que revalidar los datos a mitad de año. Para más info o dudas, escribí a **beg@misiones.gov.ar** o llamá al **3764 434079**."
+          }
+        },
+        {
+          "q": "¿Dónde se gestiona y qué documentos llevo?",
+          "kind": "followup",
+          "history": [{"role": "user", "content": "¿Qué es el boleto estudiantil provincial?"}],
+          "choice": "B",
+          "answers": {
+            "A": "Para gestionar el **Boleto Estudiantil Misionero** en Posadas, tenés estas opciones:\n\n**¿Dónde ir?**\n- **Centros de Atención al Usuario (Municipalidad)**: Lunes a sábados, 8:00 a 17:00 hs (horario corrido).\n- **Posadas Plaza Shopping**: 9:00 a 21:00 hs.\n- **Terminal Quaranta y UNaM**: 8:00 a 13:00 y 14:00 a 17:00 hs.\n- **Puntos móviles**: Recorren distintos barrios de Posadas.\n\nPara sacar turno, enviá un mensaje al **3765 022276**.\n\n**¿Qué documentos llevás?**\n- **Constancia de inscripción**: emitida por el sistema o certificada por tu institución educativa si no está validada en el sistema.\n- **DNI original + fotocopia**.\n- **Tarjeta de Boleto Electrónico** (si ya la tenés).\n\nDespués de presentar la documentación en el Centro de Atención, tenés que completarla también en la empresa de transporte que uses. Recordá que primero tenés que crear tu cuenta online en el sistema Boleto Estudiantil Misionero y cargar tus datos antes de ir presencialmente.",
+            "B": "**¿Dónde gestionarlo en Posadas?**\n\n- **Centros de Atención al Usuario (Municipalidad de Posadas):** Lunes a sábados de 8:00 a 17:00 (horario corrido).\n- **Posadas Plaza Shopping:** 9:00 a 21:00.\n- **Terminal Quaranta y UNaM:** 8:00 a 13:00 y 14:00 a 17:00.\n- **Puntos móviles:** Recorren barrios de Posadas.\n\nPara sacar turno, enviá un mensaje al **3765 022276**.\n\n**¿Qué documentos llevás?**\n\n- Constancia de inscripción emitida por tu institución educativa.\n- DNI original y fotocopia.\n- Tarjeta de boleto electrónico (si ya la tenés).\n\nPresentá todo en la empresa de transporte que seleccionaste al completar tu cuenta en el sistema Boleto Estudiantil Misionero. Si sos menor de edad, también necesitarás los datos del tutor al momento de crear la cuenta.",
+            "C": "**¿Dónde gestionás el boleto estudiantil en Posadas?**\n\n- **Centros de Atención al Usuario (Municipalidad):** Lunes a sábados, 8:00 a 17:00 (horario corrido).\n- **Posadas Plaza Shopping:** 9:00 a 21:00.\n- **Terminal Quaranta y UNaM:** 8:00 a 13:00 y 14:00 a 17:00.\n- **Puntos móviles:** Recorren distintos barrios de Posadas.\n\n**Para sacar turno:** Enviá un mensaje al **3765 022276**.\n\n---\n\n**¿Qué documentos llevás?**\n\n1. **Constancia de inscripción:** Emitida por el sistema o certificada por tu institución educativa si no está validada.\n2. **DNI original + fotocopia.**\n3. **Tarjeta de Boleto Electrónico** (si ya la tenés).\n\nDespués de completar tus datos online en el sistema Boleto Estudiantil Misionero, presentás esta documentación en la empresa de transporte que elegiste. Si tenés dudas sobre qué empresa usar o necesitás ayuda con el trámite, contactá al **3764 434079** o escribí a **beg@misiones.gov.ar**."
+          }
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "name": "Ana Duarte",
+      "role": "Docente",
+      "engine": "claude",
+      "turns": [
+        {
+          "q": "¿Cómo saco un turno en un hospital público?",
+          "kind": "gold",
+          "choice": "A",
+          "answers": {
+            "A": "Para sacar un turno en el **Hospital Madariaga** (Posadas), tenés estas opciones:\n\n**Métodos disponibles:**\n1. **Online**: A través de ALEGRAMED → https://alegramed.com/misiones/\n2. **WhatsApp**: \n   - Consultas Médicas: +54 9 376 394832\n   - Diagnóstico por Imágenes: +54 9 376 4397110\n3. **Teléfono**: +54 376 4443700 (Conmutador)\n4. **Presencial**: En el sector central del hospital (Av. Marconi 3736)\n\n**Requisitos:**\n- Para **Médico Clínico**: Presentar DNI\n- Para **Médico Especialista**: Presentar DNI + derivación médica\n\n**Horario de atención general**: Lunes a viernes de 6:30 a 18:00 hs\n\nSi necesitás turno en otro hospital público de Misiones (Materno Neonatal, Pediatría, Fátima en Garupá, u Oberá), decime cuál te interesa y te paso los datos específicos.",
+            "B": "Hola, soy ElMisio, un asistente de consultas sobre organismos de Misiones. Para ayudarte mejor, ¿me podrías decir en qué hospital específico necesitás sacar el turno y para qué tipo de consulta? Por ejemplo, si es para el Hospital Madariaga u otro, y si necesitás médico clínico, especialista o algún estudio en particular.\n\nAsí puedo darte la información exacta sobre cómo gestionar tu turno.",
+            "C": "Para sacar un turno en el **Hospital Madariaga** (hospital público de alta complejidad en Posadas), tenés estas opciones:\n\n**Métodos disponibles:**\n• **Online**: A través de ALEGRAMED → https://alegramed.com/misiones/\n• **WhatsApp**: \n  - Consultas Médicas: +54 9 376 394832\n  - Diagnóstico por Imágenes: +54 9 376 4397110\n• **Teléfono**: +54 376 4443700 (Conmutador)\n• **Presencial**: En el sector central del hospital (Av. Marconi 3736, Posadas)\n\n**Requisitos:**\n• Para **Médico Clínico**: Presentar DNI\n• Para **Médico Especialista**: Presentar DNI + derivación médica\n\n**Horario de atención general**: Lunes a viernes de 6:30 a 18:00 hs (la guardia de emergencias funciona las 24 horas).\n\nSi necesitás turno en otro hospital público de Misiones, decime cuál y te paso la info específica."
+          }
+        },
+        {
+          "q": "¿En el Madariaga hace falta DNI?",
+          "kind": "followup",
+          "history": [{"role": "user", "content": "¿Cómo saco un turno en un hospital público?"}],
+          "choice": "B",
+          "answers": {
+            "A": "Sí, **en el Hospital Madariaga hace falta DNI** para sacar turno.\n\n**Requisitos según el tipo de consulta:**\n- **Médico Clínico**: Presentar DNI\n- **Médico Especialista**: Presentar DNI + derivación médica\n\nTambién necesitás el DNI si vas a internarte (junto con otros documentos como pedido médico, estudios y carnet de obra social si tenés).\n\nEl DNI es obligatorio para identificarte y registrarte en el sistema del hospital.",
+            "B": "Sí, en el **Hospital Madariaga** hace falta DNI:\n\n- **Para turno con Médico Clínico**: Solo DNI\n- **Para turno con Médico Especialista**: DNI + derivación médica\n- **Para internación**: DNI (más pedido médico con fecha de cirugía, estudios solicitados y, si tenés, carnet de obra social con autorización)\n\nEl DNI es requisito básico para cualquier atención programada en el hospital.",
+            "C": "Sí, en el **Hospital Madariaga hace falta DNI**.\n\n**Para turnos:**\n- **Médico Clínico**: DNI\n- **Médico Especialista**: DNI + derivación médica\n\n**Para internación también necesitás:**\n- DNI\n- Pedido médico con fecha de cirugía\n- Estudios solicitados\n- Carnet de obra social (si tenés)\n- Autorización de la obra social\n\nEl DNI es requisito básico para todos los trámites y atención en el hospital. ¿Necesitás saber algo más sobre el Madariaga?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "P4",
+      "name": "Pedro Acosta",
+      "role": "Particular",
+      "engine": "claude",
+      "turns": [
+        {
+          "q": "¿Qué es el boleto estudiantil provincial?",
+          "kind": "gold",
+          "choice": "C",
+          "answers": {
+            "A": "El **Boleto Estudiantil Misionero** es un beneficio que promueve la educación e inclusión social en la provincia de Misiones. Funciona como el boleto común de pasajeros, pero con características especiales para estudiantes.\n\n**¿Quiénes pueden acceder?**\n- Alumnos regulares de instituciones educativas públicas o privadas autorizadas por el Consejo General de Educación\n- Desde nivel inicial (5+ años) hasta universitario (carreras de grado)\n\n**Cantidad de pasajes mensuales:**\n- Nivel inicial y primario: 40 boletos\n- Secundario: 60 boletos\n- Secundario técnico, terciario y universitario: 80 boletos (76 urbanos + 4 interurbanos)\n\n**Características:**\n- Los boletos vencen el último día del mes\n- Se recargan automáticamente el primer día del mes siguiente (boleto electrónico)\n- Válido durante todo el ciclo lectivo\n- Requiere revalidación de datos a mitad del ciclo\n\n**Contacto:**\n- Email: beg@misiones.gov.ar / boletomisionero@gmail.com\n- Teléfono: 3764 434079\n- Facebook: Boleto Estudiantil Misionero Oficial\n\nPara tramitarlo, necesitás crear una cuenta en el sistema de Boleto Estudiantil Misionero y presentar documentación en la empresa de transporte que uses.",
+            "B": "El **boleto estudiantil provincial** es un beneficio que promueve la educación y la inclusión social en Misiones. Funciona como el boleto común de pasajeros, pero con tarifas especiales para estudiantes.\n\n**¿Quiénes pueden acceder?**\n- Alumnos regulares de escuelas públicas o privadas (inicial, primario, secundario, terciario) autorizadas por el Consejo General de Educación\n- Estudiantes de universidades públicas o privadas (carreras de grado)\n\n**Cantidad de viajes por mes:**\n- Nivel inicial (5+ años) y primario: 40 boletos\n- Secundario: 60 boletos\n- Secundario técnico, terciario y universitario: 80 boletos\n\nLos boletos vencen el último día del mes y se recargan automáticamente el primer día del mes siguiente si tenés el boleto electrónico.\n\n**Para tramitarlo en Posadas**, podés acercarte a los Centros de Atención al Usuario de la Municipalidad (lunes a sábados de 8:00 a 17:00), al Posadas Plaza Shopping (9:00 a 21:00) o a la Terminal Quaranta y UNaM (8:00 a 13:00 y 14:00 a 17:00). También hay puntos móviles en barrios. Sacá turno enviando mensaje al **3765 022276**.\n\n¿Necesitás saber qué documentos llevar para tramitarlo?",
+            "C": "El **Boleto Estudiantil Misionero** es un beneficio que promueve la educación y la inclusión social en la provincia de Misiones. Funciona igual que el boleto común de pasajeros, pero está destinado exclusivamente a estudiantes regulares.\n\n**¿Quiénes pueden acceder?**\n- Alumnos de instituciones educativas públicas o privadas autorizadas por el Consejo General de Educación (nivel inicial, primario, secundario, terciario).\n- Estudiantes universitarios de carreras de grado (universidades públicas o privadas).\n\n**Cantidad de pasajes por mes:**\n- Nivel inicial (5+ años) y primario: 40 boletos.\n- Secundario: 60 boletos.\n- Secundario técnico, terciario y universitario: 80 boletos (76 urbanos + 4 interurbanos).\n\nLos boletos vencen el último día del mes y se recargan automáticamente el primer día del mes siguiente si tenés boleto electrónico.\n\n**¿Dónde tramitarlo en Posadas?**\n- Centros de Atención al Usuario (Municipalidad): lunes a sábados de 8:00 a 17:00 hs.\n- Posadas Plaza Shopping: 9:00 a 21:00 hs.\n- Terminal Quaranta y UNaM: 8:00 a 13:00 y 14:00 a 17:00 hs.\n- Puntos móviles en barrios.\n\nPara sacar turno, enviá mensaje al **3765 022276**. Más info: **beg@misiones.gov.ar** o **3764 434079**."
+          }
+        },
+        {
+          "q": "¿Cuántos pasajes me dan si estoy en la universidad?",
+          "kind": "followup",
+          "history": [{"role": "user", "content": "¿Qué es el boleto estudiantil provincial?"}],
+          "choice": "A",
+          "answers": {
+            "A": "Si estás en la **universidad**, te dan **80 boletos por mes**:\n\n- **76 boletos urbanos** (para moverte dentro de la ciudad)\n- **4 boletos interurbanos** (para viajes de más de 30 km)\n\nLos boletos se recargan automáticamente el primer día de cada mes si tenés la tarjeta de boleto electrónico, y vencen el último día del mes.\n\nRecordá que tenés que ser alumno regular de una carrera de grado (universidad pública o privada) y mantener tus datos actualizados en el sistema. A mitad del ciclo lectivo hay que revalidar la información.\n\n¿Necesitás saber cómo inscribirte o dónde tramitar la tarjeta?",
+            "B": "Si estás en la universidad, te dan **80 boletos por mes** (76 urbanos + 4 interurbanos).\n\nEsos boletos vencen el último día del mes y se recargan automáticamente el primer día del mes siguiente si tenés el boleto electrónico.\n\nPara tramitarlo o renovarlo, podés acercarte a los Centros de Atención al Usuario de la Municipalidad de Posadas (lunes a sábados de 8:00 a 17:00 hs), al Posadas Plaza Shopping (9:00 a 21:00 hs) o a la Terminal Quaranta y UNaM (8:00 a 13:00 y 14:00 a 17:00 hs). Sacá turno enviando mensaje al **3765 022276**.",
+            "C": "Si estás en la **universidad**, te dan **80 boletos por mes**:\n\n- **76 boletos urbanos** (para moverte dentro de tu localidad)\n- **4 boletos interurbanos** (para viajes de más de 30 km)\n\nLos boletos vencen el último día del mes y se recargan automáticamente el primer día del mes siguiente si tenés la tarjeta de boleto electrónico.\n\n¿Necesitás saber cómo tramitarlo o qué documentos llevar?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "P5",
+      "name": "Lucía Ferreira",
+      "role": "Estudiante",
+      "engine": "claude",
+      "turns": [
+        {
+          "q": "¿Cómo tramito el DNI en RENAPER?",
+          "kind": "gold",
+          "choice": "A",
+          "answers": {
+            "A": "Para tramitar tu DNI en RENAPER, seguí estos pasos:\n\n**1. Sacá turno online**\nIngresá a https://mi.argentina.gob.ar/turnos (necesitás tener cuenta en Mi Argentina).\n\n**2. Presentate en el centro RENAPER con:**\n- Tu DNI anterior (si lo tenés)\n- Partida de nacimiento certificada (si es primer DNI o no tenés el anterior)\n- Si sos menor de 14 años: ir acompañado de padre/madre con DNI\n\n**3. Costo y vigencia**\n- $7.500 (vigencia de 15 años para mayores de 14 años)\n- Gratis si es primer DNI y lo hacés antes de los 6 meses del bebé\n\n**Centros RENAPER en Misiones:**\n- **RENAPER ANSES Posadas**: 3 de Febrero 1940 (entre La Rioja y Córdoba). Lunes a viernes, 8 a 14 h.\n- **RENAPER ANSES Oberá**: Av. de las Américas 1387. Lunes a viernes, 8 a 14 h.\n\nPodés pagar con tarjeta de débito o crédito. Una vez hecho el trámite, te dan un número de seguimiento para rastrear el envío en https://mitramite.renaper.gob.ar/\n\n¿Necesitás info sobre alguna opción exprés o el DNI en el celular?",
+            "B": "Para tramitar tu DNI en RENAPER, tenés que sacar turno online y presentarte en un Centro de Documentación con los documentos necesarios.\n\n**Pasos:**\n\n1. **Sacá turno online** en: https://tramites.renaper.gob.ar/mi_ejemplar/\n2. **Presentate en el centro** el día y horario asignado.\n3. **Llevá la documentación** requerida (DNI anterior si lo tenés, partida de nacimiento si es primera vez).\n4. **Pagá el trámite** con tarjeta de débito o crédito en el lugar.\n\n**Centros en Misiones:**\n\n- **RENAPER ANSES Posadas**: 3 de Febrero 1940 (entre La Rioja y Córdoba). Lunes a viernes, 8 a 14 h.\n- **RENAPER ANSES Oberá**: Av. de las Américas 1387 (entre Av. Gendarmería Nacional y Salto Tigre). Lunes a viernes, 8 a 14 h.\n\nPodés consultar más centros en: https://www.argentina.gob.ar/interior/dni/mapa-centros-de-documentacion-renaper\n\nSi necesitás el DNI urgente, preguntá por el **DNI Exprés** en el centro.",
+            "C": "Para tramitar tu DNI en RENAPER, seguí estos pasos:\n\n**1. Sacá turno online**\nIngresá a https://mi.argentina.gob.ar/turnos (necesitás tener cuenta en Mi Argentina).\n\n**2. Juntá la documentación**\n- DNI anterior (si tenés)\n- Partida de nacimiento (si es primer DNI o no tenés DNI previo)\n- Si sos menor de 14 años: tenés que ir acompañado de tu padre o madre con DNI\n\n**3. Presentate en el centro RENAPER**\nEn Posadas tenés dos opciones:\n- **RENAPER ANSES Posadas**: 3 de Febrero 1940 (entre La Rioja y Córdoba). Lunes a viernes, 8 a 14 h.\n- **RENAPER ANSES Oberá**: Av. de las Américas 1387. Lunes a viernes, 8 a 14 h.\n\n**Costo:** $7.500 (gratis si es primer DNI y el bebé tiene menos de 6 meses).\n\n**Seguimiento:** Podés rastrear tu trámite con el ID que te dan en https://mitramite.renaper.gob.ar/\n\nEl pago se hace con tarjeta de débito o crédito en el centro."
+          }
+        },
+        {
+          "q": "¿Y en qué horario atiende RENAPER en Posadas?",
+          "kind": "followup",
+          "history": [{"role": "user", "content": "¿Cómo tramito el DNI en RENAPER?"}],
+          "choice": "B",
+          "answers": {
+            "A": "RENAPER en Posadas atiende de **lunes a viernes, de 8 a 14 h** (horario corrido).\n\nLa dirección es **3 de Febrero 1940** (entre La Rioja y Córdoba).\n\nRecordá que es necesario sacar turno antes por https://mi.argentina.gob.ar/turnos y que aceptan pago con tarjeta de débito o crédito.",
+            "B": "RENAPER ANSES Posadas atiende de **lunes a viernes, de 8 a 14 h**.\n\nLa dirección es 3 de Febrero 1940 (entre La Rioja y Córdoba), Posadas, Misiones.\n\nRecordá que necesitás turno previo. Lo sacás en https://mi.argentina.gob.ar/turnos",
+            "C": "RENAPER en Posadas atiende de **lunes a viernes, de 8 a 14 h**.\n\nLa dirección es **3 de Febrero 1940** (entre La Rioja y Córdoba).\n\nRecordá sacar turno antes por https://mi.argentina.gob.ar/turnos y llevá tu DNI anterior o partida de nacimiento según corresponda."
+          }
+        }
+      ]
+    }
+  ]
+}

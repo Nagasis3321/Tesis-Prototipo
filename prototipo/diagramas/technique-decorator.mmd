@@ -1,0 +1,29 @@
+flowchart TD
+  subgraph definicion ["Modulo de definicion"]
+    SEQ[Secuencia YAML]
+    CAT[Catalogo YAML]
+    RUN[run_compression_sequence]
+    BUILD[build_decorator_chain]
+  end
+
+  subgraph cadena ["Cadena de TechniqueDecorator"]
+    D2[Decorator truncate]
+    D1[Decorator rerank]
+    ID[identity_chain]
+  end
+
+  subgraph tecnicas ["Tecnicas: no se conocen entre si"]
+    T1[RerankTechnique.compress]
+    T2[TruncateTechnique.compress]
+  end
+
+  SEQ --> RUN
+  CAT --> RUN
+  RUN --> BUILD
+  BUILD --> D2
+  D2 --> D1
+  D1 --> ID
+  D1 -->|chunks params query| T1
+  D2 -->|chunks params| T2
+  T1 -->|lista de Chunk| D1
+  T2 -->|lista de Chunk| D2

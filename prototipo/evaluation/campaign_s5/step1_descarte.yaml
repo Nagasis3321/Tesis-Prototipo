@@ -1,0 +1,89 @@
+# Paso 1 — descarte lógico (ElMisio, trámites, extractivo > abstractivo)
+# Invariante de orden: filtrar documentos → comprimir texto → tope duro opcional.
+# Invertir el orden tira evidencia antes de que el paso inteligente la vea.
+
+schema: tesis.s5.step1.v1
+caso: ElMisio
+regla_calidad: extractivo_sobre_abstractivo
+regla_orden: rerank_luego_compress_luego_cap
+
+# Anclas que SIEMPRE se miden (no son “ganadoras de compresión”).
+anclas:
+  - id: identity
+    rol: control_C0
+    por_que: sin techo no se sabe si se comprimió de más
+  - id: truncate_chars
+    rol: baseline_producto
+    por_que: es el corte ciego de 1200 caracteres que ElMisio ya aplica
+
+descartadas_solas:
+  - id: rerank
+    motivo: no es política de reducción; si top_n = k de S4 el prompt no achica
+  - id: compact
+    motivo: >
+      sin LM local es un RECOMP iterativo peor; con SmolLM2 reescribe y
+      arriesga plazos/aranceles. Redundante con recomp extractivo.
+  - id: summarization
+    motivo: alias de recomp; no se testea dos veces. Queda el id recomp.
+  - id: longllmlingua
+    motivo: ya es la combinación coarse+fine (rerank + llmlingua2). Se mide C-RL.
+  - id: xrag
+    motivo: Groq no acepta embeddings como prompt
+  - id: icae
+    motivo: igual que xrag; no es texto para el LLM de ElMisio
+  - id: longrag
+    motivo: no es S5; es mandar más contexto (S4) con identity
+
+descartadas_combinaciones:
+  - id: truncate_then_rerank
+    motivo: el rerank no ve las oraciones cortadas
+  - id: llmlingua2_then_rerank
+    motivo: el texto sale token-mezclado; no hay chunks ranqueables
+  - id: summarization_then_pruning
+    motivo: ya no hay spans originales
+  - id: pruning_then_llmlingua2
+    motivo: sobrecompresión (Jha 2024); dos extractivos sobre el mismo texto
+  - id: pruning_then_summarization
+    motivo: lento y pisa tokens dos veces; el resumen no recupera lo podado
+  - id: summarization_then_truncate
+    motivo: redundante; el resumen ya está bajo el cap
+  - id: rerank3_llmlingua2_truncate
+    motivo: agresivo; falla trámites multi-PDF (RENAPER + municipio)
+  - id: rerank3_then_truncate
+    motivo: hiperparámetro de C-RT, no una política distinta
+  - id: rerank_then_llmlingua2_tight
+    motivo: hiperparámetro de C-RL (250 tok), no familia nueva
+  - id: rerank_then_pruning_mild
+    motivo: hiperparámetro de C-RP (keep 0.7)
+  - id: cascada_4_pasos
+    motivo: rerank→pruning→llmlingua2→truncate; el último no recupera lo tirado
+
+# Candidatos que pasan a implementación + test masivo (paso 2 y 3).
+# Más de 6 a propósito: el test elige las 6 finales.
+candidatos_solas:
+  - identity
+  - truncate_chars
+  - pruning
+  - llmlingua2
+  - recomp
+  - exit
+  - cpc
+
+candidatos_combinaciones:
+  - rerank_then_truncate          # C-RT
+  - rerank_then_llmlingua2        # C-RL
+  - rerank_then_pruning           # C-RP
+  - rerank_then_summarization     # C-RS (recomp extractivo)
+  - pruning_then_truncate         # C-PT
+  - rerank_pruning_truncate       # C-RPT
+  - rerank_llmlingua2_truncate    # C-RLT
+  - llmlingua2_then_truncate      # C-LT cap de seguridad
+  - rerank_then_exit              # NUEVA: ventana legal
+  - rerank_exit_truncate          # NUEVA: EXIT + cap producto
+
+mejora_elmisio:
+  scorer: tramite
+  que_hace: >
+    overlap léxico + bonus a dígitos, horarios, URLs y datos literales de
+    trámite. No reemplaza el default overlap (tests viejos). La campaña
+    pasa scorer=tramite en params.

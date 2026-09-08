@@ -1,0 +1,14 @@
+# C-RL — hipótesis fuerte: filtrar PDFs y comprimir tokens query-aware.
+
+name: rerank_then_llmlingua2
+description: >
+  Re-ranking (top_n=7) y después LLMLingua-2 offline a 400 tokens.
+
+steps:
+  - method: rerank
+    params:
+      top_n: 7
+  - method: llmlingua2
+    params:
+      target_tokens: 400
+      backend: offline

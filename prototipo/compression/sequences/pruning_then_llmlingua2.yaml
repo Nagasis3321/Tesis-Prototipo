@@ -1,0 +1,14 @@
+# C-PL — documentada para no usarla por error: dos extractivos seguidos.
+
+name: pruning_then_llmlingua2
+description: >
+  Pruning 0.5 y LLMLingua-2 a 400 tokens. Veredicto de diseño: evitar.
+
+steps:
+  - method: pruning
+    params:
+      keep_ratio: 0.5
+  - method: llmlingua2
+    params:
+      target_tokens: 400
+      backend: offline

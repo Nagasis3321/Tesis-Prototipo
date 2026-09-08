@@ -1,0 +1,14 @@
+# C-RL250 — ablación de presupuesto de C-RL.
+
+name: rerank_then_llmlingua2_tight
+description: >
+  Re-ranking top_n=5 y LLMLingua-2 a 250 tokens.
+
+steps:
+  - method: rerank
+    params:
+      top_n: 5
+  - method: llmlingua2
+    params:
+      target_tokens: 250
+      backend: offline

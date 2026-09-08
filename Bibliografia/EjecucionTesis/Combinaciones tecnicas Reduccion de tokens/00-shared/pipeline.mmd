@@ -1,0 +1,12 @@
+flowchart TD
+  Q["Pregunta del ciudadano"] --> S4["S4 retrieval ElMisio una vez"]
+  S4 --> CS["CandidateSet 5 a 7 chunks"]
+  CS --> A["Rama A identity"]
+  CS --> B["Rama B truncate"]
+  CS --> C["Rama C YAML combinacion"]
+  C --> C1["Paso 1 tecnica"]
+  C1 --> C2["Paso 2 tecnica"]
+  C2 --> C3["Paso 3 opcional"]
+  A --> G["S6 Groq x3"]
+  B --> G
+  C3 --> G

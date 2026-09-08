@@ -1,0 +1,215 @@
+<div class="wrap">
+  <app-participant-progress current="feedback" />
+  <app-page-frame
+    kicker="Paso 5"
+    title="Cierre de la sesión"
+    lead="Acá ves lo que quedó registrado de tu sesión y cómo se compara con el resto, actualizado al momento."
+    [wide]="true"
+  >
+    <div actions>
+      <a class="btn" routerLink="/participante/resumen">Volver al resumen</a>
+      <button type="button" class="btn btn-accent" [disabled]="!overall" (click)="save()">Cerrar sesión</button>
+    </div>
+
+    <div class="stack">
+      <section class="block">
+        <header class="block-head">
+          <h2>Tu registro</h2>
+          <p>Consultas, las tres respuestas que se te ofrecieron y la técnica que había detrás de cada una.</p>
+        </header>
+
+        <div class="kpis">
+          <div class="kpi"><span>Consultas</span><b>{{ recap().length }}</b></div>
+          <div class="kpi">
+            <span>Técnica más elegida</span>
+            <b>{{ topYours() ? methodLabel(topYours()!.methodId) : "—" }}</b>
+          </div>
+          <div class="kpi"><span>Utilidad media</span><b>{{ utilidadMean() ?? "—" }}</b></div>
+          <div class="kpi"><span>Completitud media</span><b>{{ completitudMean() ?? "—" }}</b></div>
+        </div>
+
+        @if (yourCounts().length) {
+          <p class="note picks">
+            Elegiste
+            @for (row of yourCounts(); track row.methodId; let last = $last) {
+              <strong>{{ methodLabel(row.methodId) }}</strong>
+              {{ row.n }} {{ row.n === 1 ? "vez" : "veces" }}{{ last ? "." : "," }}
+            }
+          </p>
+        }
+
+        @if (!recap().length) {
+          <p class="note">Todavía no hay consultas registradas. Completá el chat y volvé.</p>
+        } @else {
+          @for (item of recap(); track $index) {
+            <article class="query">
+              <p class="query-kicker">Consulta {{ $index + 1 }}</p>
+              <h3>{{ item.question }}</h3>
+              <p class="meta">
+                Elegiste la opción {{ item.choice || "—" }}
+                @if (item.chosenMethodId) {
+                  · {{ methodLabel(item.chosenMethodId) }}
+                }
+                @if (item.utilidad && item.completitud) {
+                  · útil {{ item.utilidad }}/5 · completa {{ item.completitud }}/5
+                }
+              </p>
+              <div class="offered" [class.solo]="item.options.length === 1">
+                @for (opt of item.options; track opt.label) {
+                  <div class="offer" [class.on]="opt.chosen">
+                    <div class="offer-top">
+                      <span class="tag">Opción {{ opt.label }}</span>
+                      @if (opt.chosen) {
+                        <span class="picked">Elegida</span>
+                      }
+                    </div>
+                    <p class="tech">{{ methodLabel(opt.methodId) }}</p>
+                    <p class="body">{{ opt.answer }}</p>
+                  </div>
+                }
+              </div>
+            </article>
+          }
+        }
+      </section>
+
+      <section class="block">
+        <header class="block-head">
+          <h2>Frente al resto</h2>
+          <p>Pantallazo unificado, con los números actualizados de todos los participantes válidos.</p>
+        </header>
+
+        <div class="kpis">
+          <div class="kpi"><span>Participantes</span><b>{{ lab.totals().nRegistered }}</b></div>
+          <div class="kpi"><span>Completos</span><b>{{ lab.totals().nComplete }}</b></div>
+          <div class="kpi"><span>Respuestas del corte</span><b>{{ lab.totals().nResponses }}</b></div>
+          <div class="kpi"><span>Selecciones</span><b>{{ lab.totals().nSelections }}</b></div>
+        </div>
+
+        <p class="note highlight">{{ vsLine() }}</p>
+
+        @if (!compareRows().length) {
+          <p class="note">Aún no hay estadísticas de técnicas para mostrar.</p>
+        } @else {
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th>Técnica</th>
+                  <th>Tus elecciones</th>
+                  <th>Vos</th>
+                  <th>Grupo</th>
+                  <th>Win-rate grupo</th>
+                  <th>Likert grupo</th>
+                  <th>Reduce ms</th>
+                  <th>Tok. recortados</th>
+                  <th>USD Claude</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of compareRows(); track row.methodId) {
+                  <tr [class.mine]="row.youPicked">
+                    <td>
+                      {{ methodLabel(row.methodId) }}
+                      <span class="id">{{ row.methodId }}</span>
+                    </td>
+                    <td>{{ row.yours }}</td>
+                    <td>
+                      <div class="meter">
+                        <span [style.width]="bar(row.yoursPct)"></span>
+                      </div>
+                      {{ pct(row.yoursPct) }}
+                    </td>
+                    <td>
+                      <div class="meter group">
+                        <span [style.width]="bar(row.groupPct)"></span>
+                      </div>
+                      {{ row.group }}
+                    </td>
+                    <td>{{ pct(row.groupPct) }}</td>
+                    <td>{{ row.likert ?? "—" }}</td>
+                    <td>{{ fmt(row.reduceMsMean) }}</td>
+                    <td>{{ fmt(row.tokensCutMean) }}</td>
+                    <td>{{ fmt(row.costClaudeUsdMean, 4) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <section class="block">
+        <header class="block-head">
+          <h2>Tus métricas de reducción</h2>
+          <p>Lo que midió S5 en tus propias respuestas: tiempo de recorte, tokens recibidos y recortados.</p>
+        </header>
+        @if (!particularTraces().length) {
+          <p class="note">Todavía no hay trazas propias con métricas.</p>
+        } @else {
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th>Consulta</th>
+                  <th>Técnica</th>
+                  <th>Recibidos</th>
+                  <th>Recorte</th>
+                  <th>Reduce ms</th>
+                  <th>Latencia</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of particularTraces(); track row.id) {
+                  <tr>
+                    <td>{{ row.query }}</td>
+                    <td>{{ methodLabel(row.methodId) }}</td>
+                    <td>{{ row.tokensReceived ?? "—" }}</td>
+                    <td>{{ row.tokensCut ?? "—" }}</td>
+                    <td>{{ row.reduceMs ?? "—" }}</td>
+                    <td>{{ row.latencyMs }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <section class="block close">
+        <header class="block-head">
+          <h2>Cerrar el caso</h2>
+          <p>Sin este envío la sesión queda incompleta y se puede excluir del corte.</p>
+        </header>
+        <div class="panel">
+          <p class="note">¿Qué tan útil te resultó el asistente en esta sesión?</p>
+          <div class="scale" style="margin-top: 0.5rem">
+            @for (n of [1, 2, 3, 4, 5]; track n) {
+              <button type="button" [class.on]="overall === n" (click)="setOverall(n)">{{ n }}</button>
+            }
+          </div>
+        </div>
+        <label class="field">
+          <span>Qué falló</span>
+          <textarea name="failed" [(ngModel)]="failed"></textarea>
+        </label>
+        <label class="field">
+          <span>Qué faltó</span>
+          <textarea name="missing" [(ngModel)]="missing"></textarea>
+        </label>
+        <label class="field">
+          <span>Comentario</span>
+          <textarea name="comment" [(ngModel)]="comment"></textarea>
+        </label>
+        @if (saved) {
+          <p class="note">Sesión marcada como completa. Gracias.</p>
+        }
+      </section>
+
+      <app-share-session
+        heading="Compartir resultados"
+        lead="Mandá por WhatsApp un resumen actualizado o bajá imagen/PDF para Instagram y redes."
+      />
+    </div>
+  </app-page-frame>
+</div>

@@ -1,0 +1,8 @@
+flowchart TD
+  IN["6 chunks S4"]
+  R["rerank"]
+  S["resumen max 256 tok"]
+  OUT["condensado a Groq"]
+  IN --> R
+  R --> S
+  S --> OUT

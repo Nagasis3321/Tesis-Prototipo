@@ -1,0 +1,128 @@
+# Catálogo de métodos de compresión conocidos por el módulo.
+# Cada `class` apunta a un motor extractivo offline (sin Docker ni pesos).
+# Un backend de biblioteca se activa con params.backend=library cuando exista.
+
+methods:
+  identity:
+    class: prototipo.compression.techniques.identity.IdentityTechnique
+    requires_query: false
+    description: Control C0. No modifica el contexto.
+
+  truncate_chars:
+    class: prototipo.compression.techniques.truncate.TruncateTechnique
+    requires_query: false
+    description: Truncado por caracteres a presupuesto global (baseline ElMisio).
+    params:
+      max_chars:
+        type: int
+        default: 1200
+
+  rerank:
+    class: prototipo.compression.techniques.rerank.RerankTechnique
+    requires_query: true
+    description: Re-ranking query-aware de candidatos (overlap léxico offline; no es BERT).
+    params:
+      top_n:
+        type: int
+        default: 7
+
+  summarization:
+    class: prototipo.compression.techniques.summarization.SummarizationTechnique
+    requires_query: true
+    description: Alias de recomp (extractivo query-aware). No usa BART abstractivo.
+    params:
+      max_tokens:
+        type: int
+        default: 256
+
+  llmlingua2:
+    class: prototipo.compression.techniques.llmlingua2.LLMLingua2Technique
+    requires_query: true
+    description: Compresión de prompts. Default offline; backend=library usa llmlingua.
+    params:
+      target_tokens:
+        type: int
+        default: 400
+      backend:
+        type: str
+        default: offline
+
+  pruning:
+    class: prototipo.compression.techniques.pruning.PruningTechnique
+    requires_query: true
+    description: Poda de oraciones query-aware (Selective Context / overlap).
+    params:
+      keep_ratio:
+        type: float
+        default: 0.5
+
+  recomp:
+    class: prototipo.compression.techniques.recomp.RecompTechnique
+    requires_query: true
+    description: RECOMP extractivo (xu2024recomp). Oraciones, no parafraseo.
+    params:
+      max_tokens:
+        type: int
+        default: 256
+
+  compact:
+    class: prototipo.compression.techniques.compact.CompactTechnique
+    requires_query: true
+    description: CompAct (yoon2024compact) iterativo extractivo. Default offline; no carga SmolLM2.
+    params:
+      local_lm:
+        type: str
+        default: HuggingFaceTB/SmolLM2-360M-Instruct
+      max_tokens:
+        type: int
+        default: 400
+      backend:
+        type: str
+        default: offline
+
+  exit:
+    class: prototipo.compression.techniques.exit.ExitTechnique
+    requires_query: true
+    citation: hwang2025exit
+    description: EXIT keep/drop con ventana de oraciones vecinas.
+    params:
+      keep_ratio:
+        type: float
+        default: 0.5
+      window:
+        type: int
+        default: 1
+
+  cpc:
+    class: prototipo.compression.techniques.cpc.CpcTechnique
+    requires_query: true
+    citation: liskavets2024cpc
+    description: >-
+      CPC (Liskavets et al.). Cita de catálogo `liskavets2024cpc`
+      (preprint arXiv:2409.01227; venue AAAI 2025). No usar la key del
+      anteproyecto `liskavets2025cpc`. Score oración-query por coseno BoW;
+      distinto de pruning (aquel usa overlap de cobertura de query terms).
+    params:
+      keep_ratio:
+        type: float
+        default: 0.5
+
+  longllmlingua:
+    class: prototipo.compression.techniques.longllmlingua.LongLLMLinguaTechnique
+    requires_query: true
+    citation: jiang2024longllmlingua
+    description: >-
+      LongLLMLingua (Jiang et al., ACL 2024). Coarse-to-fine: rerank de
+      documentos (`coarse_top_n`) y luego poda de tokens (`target_tokens`).
+      Compone RerankEngine + LLMLingua2Engine. No encadenar en YAML con
+      llmlingua2 (el fine ya es esa poda). No es LongRAG.
+    params:
+      target_tokens:
+        type: int
+        default: 400
+      coarse_top_n:
+        type: int
+        default: 5
+      backend:
+        type: str
+        default: offline
