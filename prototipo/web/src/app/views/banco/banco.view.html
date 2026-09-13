@@ -1,8 +1,9 @@
 <app-page-frame
   kicker="Admin · 04"
   title="Banco de consultas gold"
-  lead="Estímulos del experimento. Cada resultado de la tesis apunta a un ítem de esta lista."
+  lead="Banco de estímulos. Cada tester recibe 10 consultas sorteadas de esta lista. Podés agregar más: entran al pool del próximo participante."
   [chips]="chips()"
+  [wide]="true"
 >
   <div actions>
     <button type="button" class="btn btn-accent" (click)="add()">Agregar consulta</button>
@@ -32,6 +33,7 @@
       <input name="hint" [(ngModel)]="expectedHint" />
     </label>
 
+    <div class="table-scroll">
     <table class="data">
       <thead>
         <tr>
@@ -52,5 +54,6 @@
         }
       </tbody>
     </table>
+    </div>
   </div>
 </app-page-frame>

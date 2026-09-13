@@ -19,6 +19,7 @@ _FALLBACK = (
     "Usá SOLO el contexto de documentos comprimido para preguntas de trámites. "
     "Si el mensaje es un saludo, un gracias o no pide un trámite concreto, "
     "respondé breve presentándote y pedí la consulta. "
+    "Esos casos los filtra un filtro local: una sola respuesta, sin opciones A/B/C. "
     "En esos casos NO copies, listes ni resumas el contexto de documentos. "
     "Si el trámite no está en el contexto, decí qué falta. "
     "No inventes horarios, requisitos, sedes ni costos. "
@@ -52,4 +53,6 @@ REQUIRED_PROMPT_MARKERS = (
     "organismo dominante",
     "no figura",
     "Si es otro hospital",
+    "sin opciones A/B/C",
+    "filtro local",
 )

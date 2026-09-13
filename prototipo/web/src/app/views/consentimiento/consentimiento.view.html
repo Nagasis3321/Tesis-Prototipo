@@ -79,13 +79,15 @@
       <h2>Reglas de la sesión</h2>
       <ul>
         <li>Primero te identificás (nombre, apellido, correo y DNI). En el paso siguiente confirmás nombre y DNI y completás la muestra. Después el chat.</li>
-        <li>Te vamos a indicar tres consultas, de a una. Enviá esa y no otra hasta terminar las tres.</li>
+        <li>Te vamos a indicar diez consultas, de a una y en un orden sorteado para vos. Enviá esa y no otra hasta terminar las diez. Después podés sumar preguntas propias.</li>
         <li>Cuando aparezcan las respuestas, leé las tres, elegí una y marcá qué tan útil y completa te resultó.</li>
         <li>Al final hay un resumen y un cierre breve. Sin eso la sesión no cuenta como completa.</li>
       </ul>
     </div>
 
-    @if (identifiedPerson(); as cur) {
+    @if (autoBusy) {
+      <p class="ok">Reconociendo tu ingreso reciente…</p>
+    } @else if (identifiedPerson(); as cur) {
       <p class="ok">
         Ya estás identificado como
         <strong>{{ cur.firstName }} {{ cur.lastName }}</strong>

@@ -1,8 +1,9 @@
-import { Component, computed, inject } from "@angular/core";
+import { Component, OnInit, computed, inject } from "@angular/core";
 import { Router } from "@angular/router";
 import { FormsModule } from "@angular/forms";
 import { HttpErrorResponse } from "@angular/common/http";
 import { LabStore } from "../../lab.store";
+import { ParticipantRememberService } from "../../participant-remember.service";
 import { ParticipantProgressComponent } from "../../components/participant-progress/participant-progress.component";
 
 @Component({
@@ -12,12 +13,14 @@ import { ParticipantProgressComponent } from "../../components/participant-progr
   templateUrl: "./consentimiento.view.html",
   styleUrl: "./consentimiento.view.css",
 })
-export class ConsentimientoViewComponent {
+export class ConsentimientoViewComponent implements OnInit {
   private router = inject(Router);
+  private remember = inject(ParticipantRememberService);
   protected readonly lab = inject(LabStore);
   accepted = false;
   mode: "register" | "login" = "register";
   busy = false;
+  autoBusy = false;
   error = "";
   form = {
     firstName: "",
@@ -33,6 +36,10 @@ export class ConsentimientoViewComponent {
     }
     return null;
   });
+
+  ngOnInit(): void {
+    void this.tryRememberedLogin();
+  }
 
   useLogin(): void {
     this.mode = "login";
@@ -85,6 +92,37 @@ export class ConsentimientoViewComponent {
       this.error = this.messageFrom(err);
     } finally {
       this.busy = false;
+    }
+  }
+
+  private async tryRememberedLogin(): Promise<void> {
+    if (this.identifiedPerson()) {
+      return;
+    }
+    const saved = this.remember.read();
+    if (!saved) {
+      return;
+    }
+    this.autoBusy = true;
+    this.error = "";
+    try {
+      const result = await this.lab.identify({
+        email: saved.email,
+        dni: saved.dni,
+        create: false,
+      });
+      if (!result.found) {
+        this.remember.clear();
+        this.form.email = saved.email;
+        this.form.dni = saved.dni;
+        this.mode = "login";
+        return;
+      }
+      this.goNext();
+    } catch {
+      this.remember.clear();
+    } finally {
+      this.autoBusy = false;
     }
   }
 

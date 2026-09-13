@@ -1,0 +1,10 @@
+[Unit]
+Description=Timer diario 00:05 UTC — backup lab tesis
+
+[Timer]
+OnCalendar=*-*-* 00:05:00 UTC
+Persistent=true
+Unit=tesis-lab-backup.service
+
+[Install]
+WantedBy=timers.target

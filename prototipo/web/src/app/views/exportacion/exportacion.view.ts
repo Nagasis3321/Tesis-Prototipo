@@ -34,6 +34,10 @@ export class ExportacionViewComponent {
     this.lab.downloadExport("tabla.tex");
   }
 
+  downloadResearch(): void {
+    this.lab.downloadExport("research.csv");
+  }
+
   async freeze(): Promise<void> {
     this.busy = true;
     await this.lab.freezeSnapshot();

@@ -140,7 +140,12 @@ def test_cpc_scorer_differs_from_pruning_overlap():
         TechniqueInput.from_call("cpc", pair, {"keep_ratio": 0.2}, q)
     )
     pruning = PruningEngine().apply(
-        TechniqueInput.from_call("pruning", pair, {"keep_ratio": 0.2}, q)
+        TechniqueInput.from_call(
+            "pruning",
+            pair,
+            {"keep_ratio": 0.2, "scorer": "overlap", "backend": "offline"},
+            q,
+        )
     )
     assert cpc.extras["scorer"] == "bow_cosine"
     assert pruning.extras["scorer"] == "overlap_lexical"

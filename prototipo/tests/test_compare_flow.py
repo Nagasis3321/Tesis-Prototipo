@@ -62,8 +62,5 @@ def test_http_run_compare_hides_technique_by_default():
     assert len(payload["trials"]) == 2
     assert "technique_id" not in payload["trials"][0]
     assert payload["trials"][0]["user_rating"] is None
-    assert payload["trials"][0]["automated_scores"]["ares"]["status"] == "pending"
-    assert payload["trials"][0]["automated_scores"]["adaptive_retrieval"]["source"] == [
-        "asai2024selfrag",
-        "jeong2024adaptive",
-    ]
+    for hidden in ("tokens_in", "tokens_out", "latency_ms", "automated_scores"):
+        assert hidden not in payload["trials"][0]

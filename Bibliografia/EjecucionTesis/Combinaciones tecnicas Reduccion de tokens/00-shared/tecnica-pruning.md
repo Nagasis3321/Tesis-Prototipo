@@ -44,9 +44,11 @@ Tiempo S5: cientos de ms (LM chico). Groq después sigue viendo un prompt median
 
 ## En el prototipo
 
-Id: `pruning`. Default `keep_ratio=0.5`. Motor offline extractivo
-(`modules/pruning/engine.py`): `keep_ratio` sobre tokens aproximados,
-oraciones en orden original, scorer `overlap_lexical` query-aware.
-GAP vs Li 2023: el paper usa autoinformación de un LM; el prototipo no
-carga LM (sin Docker / Groq en S5). No confundir con `llmlingua2`
-(otro id, otro paper: Pan 2024). Notas de tesis: `modules/pruning/NOTES.md`.
+Id: `pruning`. Default `keep_ratio=0.5`, `scorer=semantic`, `backend=library`.
+Motor extractivo (`modules/pruning/engine.py`): parte en oraciones, puntúa
+similitud con la query (coseno MiniLM = mismo checkpoint ElMisio S3/S4),
+conserva hasta `keep_ratio` de tokens y reconstruye en orden original.
+Fallback sin pesos: `overlap_lexical` (`backend=offline` o `scorer=overlap`).
+vs Li 2023: el paper usa autoinformación de un LM; el anteproyecto define
+poda por similitud semántica con la consulta — ver `modules/pruning/NOTES.md`.
+No confundir con `llmlingua2` (otro id, Pan 2024).

@@ -43,8 +43,9 @@ def prune_sentences(chunks: list[Chunk], params: dict, query) -> tuple[list[Chun
 
 
 def extractive_summary(
-    chunks: list[Chunk], params: dict, query, *, method_id: str = "summarization"
+    chunks: list[Chunk], params: dict, query, *, method_id: str = "recomp"
 ) -> tuple[list[Chunk], list[str]]:
+    """Wrapper legacy del motor RECOMP extractivo (no el id abstractivo summarization)."""
     return _run(RecompEngine(), chunks, params, query, method_id=method_id)
 
 

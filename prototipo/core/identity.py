@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from prototipo.core.chitchat import is_smalltalk, smalltalk_reply
+from prototipo.core.message_filter import MODE_SIMPLE, filter_message
 from prototipo.core.context import (
     CandidateSet,
     ChatTurn,
@@ -195,8 +195,14 @@ class ExtractiveLlmClient:
             text = _document_block(turn.content or "")
             if text:
                 blocks.append(text)
-        if is_smalltalk(last_user):
-            answer = smalltalk_reply(last_user)
+        history = [
+            turn
+            for turn in prompt.messages
+            if turn.role in {"user", "assistant"} and turn.content != last_user
+        ]
+        decision = filter_message(last_user, history)
+        if decision.mode == MODE_SIMPLE:
+            answer = decision.reply
             return LlmResult(
                 text=answer,
                 tokens_in=0,
@@ -206,11 +212,6 @@ class ExtractiveLlmClient:
                 provider="identity",
             )
         joined = "\n\n".join(blocks).strip()
-        history = [
-            turn
-            for turn in prompt.messages
-            if turn.role in {"user", "assistant"} and turn.content != last_user
-        ]
         if joined:
             from prototipo.generation.tramite_focus import extractive_citizen_answer
 

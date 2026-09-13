@@ -24,12 +24,14 @@ from prototipo.data.db.models import (
     LabPendingBlind,
     LabProtocol,
     LabQueryIndex,
+    LabRagasScore,
     LabSnapshot,
     LabSnapshotPayload,
     LabTechniqueStat,
     LabTrace,
 )
 from prototipo.data.ledger import empty_ledger, ensure_ledger
+from prototipo.data.ragas_metrics import build_metrics_json
 from prototipo.data.s5_metrics import apply_to_orm, dump_from_orm, pick_metrics
 
 
@@ -64,6 +66,7 @@ def load_state(session: Session) -> dict[str, Any]:
                 "difficulty": row.difficulty,
                 "prompt": row.prompt,
                 "expected_hint": row.expected_hint,
+                "gold_answer": row.gold_answer or "",
             }
             for row in gold_rows
         ]
@@ -223,6 +226,7 @@ def table_counts(session: Session) -> dict[str, int]:
         "lab_snapshot_payloads": LabSnapshotPayload,
         "lab_audit_log": LabAuditLog,
         "lab_blocked_ips": LabBlockedIp,
+        "lab_ragas_scores": LabRagasScore,
     }
     out: dict[str, int] = {}
     for name, model in models.items():
@@ -391,6 +395,7 @@ def _sync_gold(session: Session, gold: list[dict[str, Any]]) -> None:
         row.difficulty = str(item.get("difficulty") or "media")
         row.prompt = str(item.get("prompt") or "")
         row.expected_hint = str(item.get("expected_hint") or "")
+        row.gold_answer = str(item.get("gold_answer") or "")
 
     _sync_simple(session, LabGoldQuery, "gold_id", incoming, apply)
 
@@ -480,7 +485,7 @@ def _sync_traces(session: Session, traces: list[dict[str, Any]]) -> None:
         row.tokens_out = item.get("tokens_out")
         row.latency_ms = int(item.get("latency_ms") or 0)
         apply_to_orm(row, item)
-        row.metrics_json = pick_metrics(item) or None
+        row.metrics_json = build_metrics_json(item)
         row.retrieved = int(item.get("retrieved") or 0)
         row.kb_fingerprint = item.get("kb_fingerprint")
         row.api_version = item.get("api_version")
@@ -555,6 +560,7 @@ def _sync_compare_runs(session: Session, runs: list[dict[str, Any]]) -> None:
         session.flush()
         for position, arm in enumerate(item.get("arms") or []):
             metrics = pick_metrics(arm)
+            metrics_json = build_metrics_json(arm)
             session.add(
                 LabCompareArm(
                     run_id=run_id,
@@ -578,7 +584,7 @@ def _sync_compare_runs(session: Session, runs: list[dict[str, Any]]) -> None:
                     cost_claude_usd=metrics.get("cost_claude_usd"),
                     cost_groq_usd=metrics.get("cost_groq_usd"),
                     compression_ratio=metrics.get("compression_ratio"),
-                    metrics_json=metrics or None,
+                    metrics_json=metrics_json,
                 )
             )
     for run_id, row in existing.items():

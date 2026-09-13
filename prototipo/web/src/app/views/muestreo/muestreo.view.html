@@ -1,8 +1,9 @@
 <app-page-frame
   kicker="Admin · 03"
   title="Muestreo y protocolo"
-  lead="Todos los testers hacen el mismo instrumento: 3 consultas gold, elección ciega A/B/C y dos ítems Likert (utilidad y completitud) sobre la elegida."
+  lead="Cada tester recibe 10 consultas gold sorteadas del banco, elección ciega A/B/C y dos ítems Likert (utilidad y completitud) sobre la elegida."
   [chips]="chips()"
+  [wide]="true"
 >
   <div actions>
     <button type="button" class="btn" [disabled]="form.frozen" (click)="save()">Guardar</button>

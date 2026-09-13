@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS lab_protocol (
     n_target INTEGER NOT NULL DEFAULT 30,
     quota_likert INTEGER NOT NULL DEFAULT 0,
     quota_compare INTEGER NOT NULL DEFAULT 30,
-    gold_per_session INTEGER NOT NULL DEFAULT 3,
+    gold_per_session INTEGER NOT NULL DEFAULT 10,
     inclusion TEXT NOT NULL DEFAULT '',
     exclusion TEXT NOT NULL DEFAULT '',
     seed VARCHAR(64) NOT NULL DEFAULT '',
@@ -271,3 +271,45 @@ CREATE TABLE IF NOT EXISTS lab_blocked_ips (
     created_at VARCHAR(40) NOT NULL DEFAULT '',
     last_hit_at TIMESTAMPTZ
 );
+
+-- Análisis no humano (RAGAS). Canónico para ≥1000 preguntas × técnicas.
+CREATE TABLE IF NOT EXISTS lab_ragas_scores (
+    score_id VARCHAR(64) PRIMARY KEY,
+    run_id VARCHAR(64) NOT NULL,
+    query_id VARCHAR(64),
+    query_hash VARCHAR(32) NOT NULL DEFAULT '',
+    technique_id VARCHAR(64) NOT NULL,
+    order_index INTEGER NOT NULL DEFAULT 0,
+    question TEXT NOT NULL DEFAULT '',
+    answer TEXT NOT NULL DEFAULT '',
+    compressed_context TEXT NOT NULL DEFAULT '',
+    gold_answer TEXT,
+    status VARCHAR(16) NOT NULL DEFAULT 'pending',
+    source VARCHAR(64) NOT NULL DEFAULT 'es2024ragas',
+    judge_model VARCHAR(128),
+    faithfulness DOUBLE PRECISION,
+    answer_relevancy DOUBLE PRECISION,
+    context_precision DOUBLE PRECISION,
+    reason TEXT,
+    extras JSONB,
+    participant_id VARCHAR(32),
+    conversation_id VARCHAR(48),
+    kb_fingerprint VARCHAR(128),
+    trace_id VARCHAR(48),
+    compare_run_id VARCHAR(48),
+    tokens_pre INTEGER,
+    tokens_post INTEGER,
+    compression_ratio DOUBLE PRECISION,
+    tokens_in INTEGER,
+    tokens_out INTEGER,
+    t_comp_ms INTEGER,
+    t_inf_ms INTEGER,
+    at VARCHAR(40) NOT NULL DEFAULT '',
+    UNIQUE (run_id, technique_id)
+);
+CREATE INDEX IF NOT EXISTS ix_ragas_technique ON lab_ragas_scores (technique_id);
+CREATE INDEX IF NOT EXISTS ix_ragas_status ON lab_ragas_scores (status);
+CREATE INDEX IF NOT EXISTS ix_ragas_query_hash ON lab_ragas_scores (query_hash);
+CREATE INDEX IF NOT EXISTS ix_ragas_technique_status ON lab_ragas_scores (technique_id, status);
+CREATE INDEX IF NOT EXISTS ix_ragas_run ON lab_ragas_scores (run_id);
+CREATE INDEX IF NOT EXISTS ix_ragas_at ON lab_ragas_scores (at);

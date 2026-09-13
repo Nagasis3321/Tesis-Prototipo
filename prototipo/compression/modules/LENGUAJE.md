@@ -26,6 +26,9 @@ No inventar claves. Usar:
 Oraciones: `offline.units.SentenceUnit` (pruning, RECOMP, EXIT, CPC, CompAct).
 Tokens aproximados: `offline.text.count_tokens` (~4 chars, mismo que S2).
 
+`summarization` (abstractivo DistilBART / proxy offline) ≠ `recomp`
+(extractivo). Misma familia `summarize`, motores distintos.
+
 ## Qué no se toca al profundizar una técnica
 
 `decorator.py`, `runner.py`, `sequence.py`, `core/`, `POST /answer/`, Docker.

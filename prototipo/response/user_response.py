@@ -178,23 +178,24 @@ def _trial_to_display_dict(
         "compressed_context": trial.compressed_context,
         "answer": trial.answer,
         "user_rating": trial.user_rating,
-        "tokens_in": trial.tokens_in,
-        "tokens_out": trial.tokens_out,
-        "latency_ms": trial.latency_ms,
-        "automated_scores": _scores_to_dict(trial.automated_scores),
     }
     if reveal_technique:
         payload["technique_id"] = trial.technique_id
+        payload["tokens_in"] = trial.tokens_in
+        payload["tokens_out"] = trial.tokens_out
+        payload["latency_ms"] = trial.latency_ms
+        payload["automated_scores"] = _scores_to_dict(trial.automated_scores)
     return payload
 
 
 def to_display_dict(
     response: UserFacingResponse, *, reveal_technique: bool = False
 ) -> dict:
-    """JSON-serializable para UI. Por defecto NO incluye technique_id (ciego).
+    """JSON-serializable para UI. Por defecto oculta técnica y telemetría (ciego).
 
-    Siempre incluye mensaje, historial, contexto, respuesta, user_rating,
-    tokens, latency_ms, automated_scores.
+    El DTO interno `UserFacingTrial` conserva tokens, latencia y scores.
+    Con `reveal_technique=True` el display incluye technique_id, tokens,
+    latency_ms y automated_scores (uso admin / post-análisis).
     """
     return {
         "conversation_id": response.conversation_id,

@@ -33,6 +33,7 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  padding: 0.4rem 0.6rem 5.1rem;
 }
 
 .stage > * {
@@ -42,19 +43,31 @@
   min-height: 0;
 }
 
-.msg {
+.caption {
   position: absolute;
   left: 50%;
-  bottom: 0.85rem;
+  bottom: 0.7rem;
   z-index: 2;
-  margin: 0;
-  max-width: 24rem;
-  width: 100%;
+  width: min(24rem, calc(100% - 1.5rem));
   transform: translateX(-50%);
-  padding: 0 1rem;
-  color: #ececec;
-  font-size: 1rem;
-  line-height: 1.45;
   text-align: center;
   pointer-events: none;
+}
+
+.msg,
+.eta {
+  margin: 0;
+  color: #ececec;
+  line-height: 1.4;
+}
+
+.msg {
+  font-size: 1rem;
+}
+
+.eta {
+  margin-top: 0.28rem;
+  color: #b4b4b4;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
 }

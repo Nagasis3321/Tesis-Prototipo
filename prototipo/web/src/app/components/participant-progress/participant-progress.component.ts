@@ -1,7 +1,9 @@
 import { Component, Input, computed, inject } from "@angular/core";
 import { Router } from "@angular/router";
 import { LabStore } from "../../lab.store";
+import { ParticipantRememberService } from "../../participant-remember.service";
 import { ParticipantSessionStore } from "../../participant-session.store";
+import { UiStateService } from "../../ui-state.service";
 
 export type ParticipantStep = "consentimiento" | "ficha" | "chat" | "resumen" | "feedback";
 
@@ -17,48 +19,167 @@ const PATHS: Record<ParticipantStep, string> = {
   selector: "app-participant-progress",
   standalone: true,
   template: `
-    <ol class="steps" aria-label="Progreso de la sesión">
-      @for (step of steps; track step.id) {
-        <li
-          [class.on]="step.id === current"
-          [class.done]="isDone(step.id)"
-          [class.ready]="isReady(step.id)"
-          [class.locked]="isLocked(step.id)"
-        >
-          @if (canGo(step.id)) {
-            <button
-              type="button"
-              [attr.aria-current]="step.id === current ? 'step' : null"
-              [attr.title]="hint(step.id)"
-              (click)="go(step.id)"
-            >
-              <span class="n">{{ $index + 1 }}</span>
-              {{ step.label }}
-            </button>
+    <div class="chrome" [class.collapsed]="collapsed()">
+      <div class="chrome-bar">
+        <p class="chrome-label">
+          @if (collapsed()) {
+            Paso {{ indexOf(current) + 1 }} · {{ currentLabel() }}
           } @else {
-            <span
-              class="idle"
-              [attr.aria-current]="step.id === current ? 'step' : null"
-              [attr.title]="hint(step.id)"
-            >
-              <span class="n">{{ $index + 1 }}</span>
-              {{ step.label }}
-            </span>
+            Progreso de la sesión
           }
-        </li>
+        </p>
+        <div class="chrome-actions">
+          <button
+            type="button"
+            class="chrome-toggle"
+            [attr.aria-expanded]="!collapsed()"
+            [attr.aria-controls]="listId"
+            (click)="toggle()"
+          >
+            {{ collapsed() ? "Expandir" : "Comprimir" }}
+          </button>
+          <button type="button" class="chrome-logout" (click)="logout()">
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+
+      @if (!collapsed()) {
+        <ol class="steps" [attr.id]="listId" aria-label="Progreso de la sesión">
+          @for (step of steps; track step.id) {
+            <li
+              [class.on]="step.id === current"
+              [class.done]="isDone(step.id)"
+              [class.ready]="isReady(step.id)"
+              [class.locked]="isLocked(step.id)"
+            >
+              @if (canGo(step.id)) {
+                <button
+                  type="button"
+                  [attr.aria-current]="step.id === current ? 'step' : null"
+                  [attr.title]="hint(step.id)"
+                  (click)="go(step.id)"
+                >
+                  <span class="n">{{ $index + 1 }}</span>
+                  {{ step.label }}
+                </button>
+              } @else {
+                <span
+                  class="idle"
+                  [attr.aria-current]="step.id === current ? 'step' : null"
+                  [attr.title]="hint(step.id)"
+                >
+                  <span class="n">{{ $index + 1 }}</span>
+                  {{ step.label }}
+                </span>
+              }
+            </li>
+          }
+        </ol>
+      } @else {
+        <ol class="steps compact" [attr.id]="listId" aria-label="Progreso de la sesión">
+          @for (step of steps; track step.id) {
+            <li
+              [class.on]="step.id === current"
+              [class.done]="isDone(step.id)"
+              [class.ready]="isReady(step.id)"
+              [class.locked]="isLocked(step.id)"
+            >
+              @if (canGo(step.id)) {
+                <button
+                  type="button"
+                  [attr.aria-current]="step.id === current ? 'step' : null"
+                  [attr.title]="hint(step.id)"
+                  (click)="go(step.id)"
+                >
+                  <span class="n">{{ $index + 1 }}</span>
+                </button>
+              } @else {
+                <span
+                  class="idle"
+                  [attr.aria-current]="step.id === current ? 'step' : null"
+                  [attr.title]="hint(step.id)"
+                >
+                  <span class="n">{{ $index + 1 }}</span>
+                </span>
+              }
+            </li>
+          }
+        </ol>
       }
-    </ol>
+    </div>
   `,
   styles: `
+    .chrome {
+      flex-shrink: 0;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg);
+    }
+    .chrome-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.45rem 1.25rem 0.35rem;
+    }
+    .chrome-label {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.72rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .chrome.collapsed .chrome-label {
+      text-transform: none;
+      letter-spacing: 0;
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .chrome-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-shrink: 0;
+    }
+    .chrome-toggle,
+    .chrome-logout {
+      font: inherit;
+      font-size: 0.72rem;
+      letter-spacing: 0.02em;
+      color: var(--text);
+      background: var(--bg-card);
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      padding: 0.25rem 0.7rem;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .chrome-toggle:hover,
+    .chrome-toggle:focus-visible,
+    .chrome-logout:hover,
+    .chrome-logout:focus-visible {
+      border-color: var(--accent);
+      color: var(--accent);
+      outline: none;
+    }
+    .chrome-logout {
+      color: var(--muted);
+    }
     .steps {
       display: flex;
       flex-wrap: wrap;
       gap: 0.45rem 1rem;
       list-style: none;
       margin: 0;
-      padding: 0.85rem 1.25rem 0;
+      padding: 0.2rem 1.25rem 0.7rem;
       color: var(--muted);
       font-size: 0.78rem;
+    }
+    .steps.compact {
+      gap: 0.35rem;
+      padding-top: 0;
+      padding-bottom: 0.45rem;
     }
     li button,
     li .idle {
@@ -129,8 +250,13 @@ export class ParticipantProgressComponent {
   private router = inject(Router);
   private lab = inject(LabStore);
   private session = inject(ParticipantSessionStore);
+  private remember = inject(ParticipantRememberService);
+  private ui = inject(UiStateService);
 
   @Input({ required: true }) current: ParticipantStep = "consentimiento";
+
+  readonly listId = "participant-steps";
+  readonly collapsed = this.ui.participantChromeCollapsed;
 
   readonly steps: { id: ParticipantStep; label: string }[] = [
     { id: "consentimiento", label: "Consentimiento" },
@@ -147,7 +273,7 @@ export class ParticipantProgressComponent {
     const goldDone = (() => {
       const block = person?.assigned;
       if (!block?.goldQueryIds?.length) {
-        return this.session.turns().length >= 3;
+        return this.session.turns().length >= (this.lab.state().protocol.goldPerSession || 10);
       }
       return (
         block.currentQueryIndex >= block.goldQueryIds.length ||
@@ -162,6 +288,21 @@ export class ParticipantProgressComponent {
       feedback: goldDone,
     } satisfies Record<ParticipantStep, boolean>;
   });
+
+  currentLabel(): string {
+    return this.steps.find((step) => step.id === this.current)?.label ?? this.current;
+  }
+
+  toggle(): void {
+    this.ui.toggleParticipantChrome();
+  }
+
+  logout(): void {
+    this.remember.clear();
+    this.session.clearPersisted();
+    this.lab.resetLocal();
+    void this.router.navigateByUrl("/participante/consentimiento");
+  }
 
   indexOf(id: ParticipantStep): number {
     return this.steps.findIndex((step) => step.id === id);
@@ -203,9 +344,9 @@ export class ParticipantProgressComponent {
       case "chat":
         return "Completá tus datos de muestra para ir al chat";
       case "resumen":
-        return "Completá las tres consultas asignadas para ver el resumen";
+        return "Completá las diez consultas asignadas para ver el resumen";
       case "feedback":
-        return "Completá las tres consultas asignadas para ir al cierre";
+        return "Completá las diez consultas asignadas para ir al cierre";
       default:
         return label;
     }

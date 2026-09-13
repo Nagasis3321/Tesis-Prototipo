@@ -41,4 +41,7 @@ Truncate **después** de un resumen de 256 tok (C-ST, C-RST) casi nunca recorta:
 
 ## En el prototipo
 
-Id: `summarization`. Default `max_tokens=256`. Stub. Ancla teórica: RECOMP + BART en el núcleo de reducción.
+Id: `summarization`. Default `max_tokens=256`, `backend=library` (DistilBART
+abstractivo si hay pesos en caché; si no, fallback offline extractivo marcado
+como NO abstractivo). Id hermano `recomp` = solo extractivo Xu. Ancla teórica:
+RECOMP extractivo + BART abstractivo como dos motores distintos.

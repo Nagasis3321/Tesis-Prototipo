@@ -684,3 +684,35 @@ Append-only. Plantilla: [`_plantilla-entrada.md`](_plantilla-entrada.md).
 - Cómo verificar:
   - `py -3 -m pytest prototipo/tests/test_metric_glossary.py -q --tb=short`
 - Estado: hecho
+
+## 2026-09-08 — Filtro local de mensajes (respuesta simple vs contexto)
+- Autor: Isaac
+- Ámbito: back | front
+- Qué se hizo:
+  - Un filtro local (sin LLM) clasifica cada turno en `simple` o `context`.
+  - `simple`: saludo, gracias, identidad, charla trivial u off-topic. Una sola respuesta, sin retrieve, sin A/B/C y sin puntuación.
+  - `context`: consultas de trámite o follow-up del hilo. Sigue S4–S5 y hasta tres técnicas de compresión.
+  - El contrato HTTP (`/v1/chat`, `/v1/compare`) y el chat Angular respetan los dos modos.
+- Por qué:
+  - Un “Hola” no debe pedir elegir entre tres opciones ni Likert: no usa el contenido ni las técnicas.
+- Archivos tocados:
+  - `prototipo/core/message_filter.py`
+  - `prototipo/core/identity.py`
+  - `prototipo/http/contracts.py`
+  - `prototipo/http/chat.py`
+  - `prototipo/http/compare.py`
+  - `prototipo/http/prompting.py`
+  - `prototipo/generation/elmisio_compare_prompt.txt`
+  - `prototipo/web/src/app/api.types.ts`
+  - `prototipo/web/src/app/views/chat/`
+  - `prototipo/web/src/app/views/comparacion/`
+  - `prototipo/tests/test_message_filter.py`
+  - `prototipo/tests/test_http_compare.py`
+  - `prototipo/tests/test_http_app.py`
+  - `.cursor/skills/cierre-tests-fases/suite.md`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - En el chat, mandar `Hola`: una burbuja de ElMisio, sin modal A/B/C.
+  - Mandar `¿Cómo tramito el DNI en RENAPER?`: tres opciones y puntuación.
+  - `py -3 -m pytest prototipo/tests -q --tb=short` (cwd `d:\Tesis`)
+- Estado: hecho

@@ -40,30 +40,36 @@
   </div>
 
   @if (columnsOpen()) {
-    <div class="col-panel" role="region" aria-label="Columnas">
-      <p class="hint">Mostrá, ocultá o reordená columnas. El export usa las visibles.</p>
-      <ul>
-        @for (c of orderedColumns(); track c.id) {
-          <li>
-            <label>
-              <input
-                type="checkbox"
-                [checked]="visible()[c.id] !== false"
-                (change)="toggleVisible(c.id)"
-              />
-              {{ c.label }}
-            </label>
-            <span class="moves">
-              <button type="button" class="btn tiny" (click)="moveColumn(c.id, -1)" aria-label="Subir">
-                ↑
-              </button>
-              <button type="button" class="btn tiny" (click)="moveColumn(c.id, 1)" aria-label="Bajar">
-                ↓
-              </button>
-            </span>
-          </li>
-        }
-      </ul>
+    <div class="overlay" (click)="columnsOpen.set(false)">
+      <div class="dialog" role="dialog" aria-label="Columnas" (click)="$event.stopPropagation()">
+        <header>
+          <h3>Columnas</h3>
+          <button type="button" class="x" (click)="columnsOpen.set(false)" aria-label="Cerrar">×</button>
+        </header>
+        <p class="hint">Mostrá, ocultá o reordená columnas. El export usa las visibles.</p>
+        <ul>
+          @for (c of orderedColumns(); track c.id) {
+            <li>
+              <label>
+                <input
+                  type="checkbox"
+                  [checked]="visible()[c.id] !== false"
+                  (change)="toggleVisible(c.id)"
+                />
+                {{ c.label }}
+              </label>
+              <span class="moves">
+                <button type="button" class="btn tiny" (click)="moveColumn(c.id, -1)" aria-label="Subir">
+                  ↑
+                </button>
+                <button type="button" class="btn tiny" (click)="moveColumn(c.id, 1)" aria-label="Bajar">
+                  ↓
+                </button>
+              </span>
+            </li>
+          }
+        </ul>
+      </div>
     </div>
   }
 

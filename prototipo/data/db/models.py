@@ -38,7 +38,7 @@ class LabProtocol(Base):
     n_target: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
     quota_likert: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     quota_compare: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
-    gold_per_session: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    gold_per_session: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     inclusion: Mapped[str] = mapped_column(Text, nullable=False, default="")
     exclusion: Mapped[str] = mapped_column(Text, nullable=False, default="")
     seed: Mapped[str] = mapped_column(String(64), nullable=False, default="")
@@ -61,6 +61,7 @@ class LabGoldQuery(Base):
     difficulty: Mapped[str] = mapped_column(String(16), nullable=False, default="media")
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
     expected_hint: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    gold_answer: Mapped[str] = mapped_column(Text, nullable=False, default="")
     position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
@@ -393,3 +394,61 @@ class LabBlockedIp(Base):
     created_by: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     created_at: Mapped[str] = mapped_column(String(40), nullable=False, default="")
     last_hit_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class LabRagasScore(Base):
+    """Análisis no humano (RAGAS): una fila = técnica × pregunta × corrida.
+
+    Tabla canónica para miles de preguntas; no vive en el dict de estado del lab
+    para no inflar cada mutate. Consultas/agregados van por SQL.
+    """
+
+    __tablename__ = "lab_ragas_scores"
+    __table_args__ = (
+        UniqueConstraint("run_id", "technique_id", name="uq_ragas_run_technique"),
+        Index("ix_ragas_technique", "technique_id"),
+        Index("ix_ragas_status", "status"),
+        Index("ix_ragas_query_hash", "query_hash"),
+        Index("ix_ragas_technique_status", "technique_id", "status"),
+        Index("ix_ragas_at", "at"),
+    )
+
+    score_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    query_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    query_hash: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    technique_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    order_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    question: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    answer: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    compressed_context: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    gold_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    source: Mapped[str] = mapped_column(String(64), nullable=False, default="es2024ragas")
+    judge_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    faithfulness: Mapped[float | None] = mapped_column(Float, nullable=True)
+    answer_relevancy: Mapped[float | None] = mapped_column(Float, nullable=True)
+    context_precision: Mapped[float | None] = mapped_column(Float, nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    extras: Mapped[dict | None] = mapped_column(JsonType, nullable=True)
+    participant_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    conversation_id: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    kb_fingerprint: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    trace_id: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    compare_run_id: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    tokens_pre: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tokens_post: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    compression_ratio: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tokens_in: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tokens_out: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    t_comp_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    t_inf_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    retrieved_context: Mapped[list | None] = mapped_column(JsonType, nullable=True)
+    t_total_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cr_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    oh_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cost_aux_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cost_claude_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cost_identity_claude_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    delta_cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    at: Mapped[str] = mapped_column(String(40), nullable=False, default="")

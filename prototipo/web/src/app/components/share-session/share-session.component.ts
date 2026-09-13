@@ -30,6 +30,7 @@ export class ShareSessionComponent {
   @Input() heading = "Compartir tu sesión";
   @Input() lead =
     "Generá una imagen o PDF con tus datos reales y actualizados, o mandalo por WhatsApp.";
+  @Input() compact = false;
 
   protected readonly status = signal("");
   protected readonly busy = signal(false);

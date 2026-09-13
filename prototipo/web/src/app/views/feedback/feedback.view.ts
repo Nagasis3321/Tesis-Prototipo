@@ -8,6 +8,7 @@ import { ParticipantSessionStore, SessionTurn } from "../../participant-session.
 import { displayAnswer } from "../../text-display";
 import { methodLabel } from "../../method-label";
 import { ShareSessionComponent } from "../../components/share-session/share-session.component";
+import { campaignMethodsForTurn } from "../../campaign-methods";
 
 export interface RecapOption {
   label: string;
@@ -255,43 +256,10 @@ export class FeedbackViewComponent implements OnInit {
   }
 
   private inferredMethods(index: number): string[] {
-    const cap = 3;
-    const canonical = ["identity", "truncate_chars", "rerank_then_truncate"];
-    const assigned = (this.lab.current()?.assigned?.methodIds ?? []).filter(Boolean);
-    const seed = assigned.length >= 2 ? assigned : canonical;
-    const unique: string[] = [];
-    for (const id of seed) {
-      if (id && !unique.includes(id)) {
-        unique.push(id);
-      }
-      if (unique.length >= cap) {
-        break;
-      }
-    }
-    while (unique.length < cap) {
-      const extra = canonical[unique.length] || "identity";
-      if (!unique.includes(extra)) {
-        unique.push(extra);
-      } else {
-        break;
-      }
-    }
-    const key = `${this.lab.current()?.assigned?.seed || "elm"}-${index}`;
-    return this.shuffle(unique.slice(0, cap), key);
-  }
-
-  private shuffle(items: string[], seed: string): string[] {
-    const copy = [...items];
-    let h = 2166136261;
-    for (const ch of seed) {
-      h ^= ch.charCodeAt(0);
-      h = Math.imul(h, 16777619);
-    }
-    for (let i = copy.length - 1; i > 0; i--) {
-      h = Math.imul(h, 1664525) + 1013904223;
-      const j = Math.abs(h) % (i + 1);
-      [copy[i], copy[j]] = [copy[j], copy[i]];
-    }
-    return copy;
+    return campaignMethodsForTurn(
+      this.lab.current()?.assigned?.methodIds,
+      index,
+      this.lab.current()?.assigned?.seed || "elm",
+    );
   }
 }

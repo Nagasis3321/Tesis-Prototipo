@@ -47,8 +47,8 @@ Fuente del gráfico: [`flujo.mmd`](flujo.mmd).
 | Tiempo de respuesta total | ~1,3 s |
 | Calidad esperada (trámites) | Media (3/5) si extractivo; baja si abstractivo. |
 | Veredicto | Candidata — solo con resumen extractivo |
-| YAML | `rerank_then_summarization` (a crear) |
-| Params | top_n=5, luego max_tokens=256 |
+| YAML | `rerank_then_summarization` |
+| Params | top_n=5, luego max_tokens=256, backend=library (fallback offline si no hay modelo) |
 
 
 **Riesgo principal:** Abstractivo: 'turno de 8 a 14 en sede web' mezclado. Medir faithfulness.

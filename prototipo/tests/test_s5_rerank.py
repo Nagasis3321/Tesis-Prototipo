@@ -1,7 +1,15 @@
-"""Rerank: reordena y recorta cantidad de chunks. Offline léxico, no BERT."""
+"""Rerank: reordena y recorta cantidad de chunks.
+
+`backend=offline` = overlap léxico (CI).
+`backend=library` = CrossEncoder si hay sentence-transformers+pesos; si no, fallback offline.
+"""
+
+import importlib.util
+from unittest.mock import MagicMock, patch
 
 from prototipo.compression.catalog import MethodCatalog
 from prototipo.compression.contract import (
+    BACKEND_LIBRARY,
     BACKEND_OFFLINE,
     FAMILY_RERANK,
     META_BACKEND,
@@ -99,6 +107,7 @@ def test_catalog_requires_query_and_defaults():
     assert spec.default_params["top_n"] == 7
     assert spec.default_params.get("scorer", "overlap") == "overlap"
     assert spec.default_params.get("backend", "offline") == "offline"
+    assert "cross-encoder" in (spec.default_params.get("model") or "")
 
 
 def test_apply_signature_stays_usable_by_longllmlingua():
@@ -129,9 +138,77 @@ def test_empty_query_keeps_original_order_when_cutting():
     assert any("query vacía" in w for w in out.warnings)
 
 
-def test_library_backend_does_not_download_and_stays_offline():
-    out = _apply({"top_n": 1, "backend": "library"})
+def test_library_backend_falls_back_offline_without_sentence_transformers():
+    """Sin sentence-transformers: library → offline + warning; CI no descarga."""
+    with patch(
+        "prototipo.compression.modules.rerank.library.sentence_transformers_available",
+        return_value=False,
+    ):
+        out = _apply({"top_n": 1, "backend": "library"})
     assert out.chunks[0].id == "dni"
     assert out.extras["backend"] == BACKEND_OFFLINE
-    assert any("no se descarga" in w.lower() or "no está implementado" in w.lower() for w in out.warnings)
+    assert out.extras["requested_backend"] == BACKEND_LIBRARY
+    assert out.chunks[0].text == DNI  # integridad post-rerank
+    assert any("sentence-transformers" in w.lower() or "offline" in w.lower() for w in out.warnings)
     assert any("nogueira2019passage" in w for w in out.warnings)
+
+
+def test_library_backend_uses_cross_encoder_when_scores_available():
+    """Camino paper: scores del CrossEncoder reordenan; texto intacto; s5_backend=library."""
+    # Scores artificiales: faq > dni > tax → top_n=2 = faq, dni
+    fake_scores = [0.1, 0.5, 0.9]
+
+    with patch(
+        "prototipo.compression.modules.rerank.engine.score_pairs_cross_encoder",
+        return_value=(fake_scores, None),
+    ):
+        out = _apply({"top_n": 2, "backend": "library"})
+
+    assert [c.id for c in out.chunks] == ["faq", "dni"]
+    assert out.extras["backend"] == BACKEND_LIBRARY
+    assert out.extras["scorer"] == "cross_encoder"
+    assert out.chunks[0].metadata.get(META_BACKEND) == BACKEND_LIBRARY
+    assert out.chunks[0].text == FAQ
+    assert out.chunks[1].text == DNI
+    assert any("CrossEncoder" in w for w in out.warnings)
+
+
+def test_library_backend_ce_failure_falls_back_with_warning():
+    with patch(
+        "prototipo.compression.modules.rerank.engine.score_pairs_cross_encoder",
+        return_value=(None, "rerank: no se pudo cargar CrossEncoder 'x'; se usa offline"),
+    ):
+        out = _apply({"top_n": 1, "backend": "library"})
+    assert out.chunks[0].id == "dni"
+    assert out.extras["backend"] == BACKEND_OFFLINE
+    assert any("CrossEncoder" in w or "offline" in w for w in out.warnings)
+
+
+def test_text_integrity_after_rerank_top_n_default_seven():
+    """Con top_n=7 sobre 3 chunks no se altera el texto de ninguno."""
+    originals = {c.id: c.text for c in _chunks()}
+    out = _apply({"top_n": 7, "backend": "offline"})
+    assert len(out.chunks) == 3
+    for chunk in out.chunks:
+        assert chunk.text == originals[chunk.id]
+
+
+def _st_installed() -> bool:
+    return importlib.util.find_spec("sentence_transformers") is not None
+
+
+def test_cross_encoder_predict_path_mocked_model():
+    """Cubre library.py: predict sobre pares mockeados."""
+    from prototipo.compression.modules.rerank import library as lib
+
+    mock_model = MagicMock()
+    mock_model.predict.return_value = [0.2, 0.9, 0.1]
+    lib.clear_cache()
+    with patch.object(lib, "sentence_transformers_available", return_value=True):
+        with patch.object(lib, "_get_or_load", return_value=mock_model):
+            scores, warning = lib.score_pairs_cross_encoder(
+                QUESTION, [TAX, DNI, FAQ], model_name="mock-model"
+            )
+    assert warning is None
+    assert scores == [0.2, 0.9, 0.1]
+    mock_model.predict.assert_called_once()

@@ -1,13 +1,17 @@
 <section class="gate">
   <app-participant-progress current="ficha" />
-  <div class="inner">
-    <p class="kicker">Paso 2</p>
-    <h1>Tus datos de muestra</h1>
-    <p class="lead">
-      Confirmá nombre y DNI (el correo ya quedó en el paso anterior) y describí
-      la muestra. Sin valores por defecto: elegí lo que más se acerque a tu
-      situación real.
-    </p>
+  <div class="inner" [class.chrome-collapsed]="chromeCollapsed()">
+    @if (!chromeCollapsed()) {
+      <header class="step-head">
+        <p class="kicker">Paso 2</p>
+        <h1>Tus datos de muestra</h1>
+        <p class="lead">
+          Confirmá nombre y DNI (el correo ya quedó en el paso anterior) y describí
+          la muestra. Sin valores por defecto: elegí lo que más se acerque a tu
+          situación real.
+        </p>
+      </header>
+    }
     @if (lab.current(); as cur) {
       @if (cur.email) {
         <p class="who">{{ cur.email }}</p>
@@ -40,59 +44,59 @@
           </select>
         </label>
         <label class="field">
-          <span>Ámbito</span>
+          <span>¿En qué ámbito trabaja?</span>
           <select name="scope" [(ngModel)]="profile.scope">
             <option value="" disabled>Elegí una opción</option>
-            <option>Posadas</option>
-            <option>Interior de Misiones</option>
-            <option>Otra provincia o país</option>
+            <option>Vivo o trabajo en Posadas</option>
+            <option>Vivo o trabajo en el interior de Misiones</option>
+            <option>Vivo o trabajo en otra provincia o en el exterior</option>
           </select>
         </label>
         <label class="field">
-          <span>Vínculo con el estudio</span>
+          <span>¿Qué vínculo tiene con el estudio?</span>
           <select name="link" [(ngModel)]="profile.studyLink">
             <option value="" disabled>Elegí una opción</option>
-            <option>Independiente</option>
-            <option>Estudiante de la misma universidad</option>
-            <option>Conocido de los autores</option>
-            <option>Colaboró en ElMisio</option>
+            <option>No tengo vínculo con los autores ni con la universidad (independiente)</option>
+            <option>Soy estudiante de la misma universidad</option>
+            <option>Conozco personalmente a los autores del estudio</option>
+            <option>Colaboré en el desarrollo de ElMisio</option>
           </select>
         </label>
         <label class="field">
-          <span>Ocupación</span>
+          <span>¿Cuál es su ocupación?</span>
           <select name="role" [(ngModel)]="profile.role">
             <option value="" disabled>Elegí una opción</option>
-            <option>Estudiante</option>
-            <option>Empleado público</option>
-            <option>Docente</option>
-            <option>Trabajador privado</option>
-            <option>Particular</option>
+            <option>Estudio (estudiante)</option>
+            <option>Trabajo en el sector público</option>
+            <option>Soy docente</option>
+            <option>Trabajo en el sector privado</option>
+            <option>Particular / independiente / otra situación</option>
           </select>
         </label>
         <label class="field">
-          <span>Trámites en Misiones (12 meses)</span>
+          <span>¿Cuántos trámites hizo en Misiones en los últimos 12 meses?</span>
           <select name="tramite" [(ngModel)]="profile.tramiteExperience">
             <option value="" disabled>Elegí una opción</option>
-            <option>Ninguno</option>
-            <option>1 o 2</option>
-            <option>Varios</option>
-            <option>Los hago por trabajo o estudio</option>
+            <option>Ninguno en el último año</option>
+            <option>Uno o dos trámites</option>
+            <option>Varios trámites</option>
+            <option>Los hago con frecuencia por trabajo o estudio</option>
           </select>
         </label>
         <label class="field">
-          <span>Uso de chatbots o IA de texto</span>
+          <span>¿Con qué frecuencia usa chatbots o IA de texto?</span>
           <select name="bot" [(ngModel)]="profile.chatbotExperience">
             <option value="" disabled>Elegí una opción</option>
-            <option>Nunca</option>
-            <option>Alguna vez</option>
+            <option>Nunca los usé</option>
+            <option>Los usé alguna vez</option>
             <option>Los uso seguido</option>
           </select>
         </label>
         <label class="field">
-          <span>Dispositivo de esta sesión</span>
+          <span>¿Con qué dispositivo está haciendo esta sesión?</span>
           <select name="device" [(ngModel)]="profile.device">
             <option value="" disabled>Elegí una opción</option>
-            <option>Notebook</option>
+            <option>Notebook o computadora</option>
             <option>Celular</option>
             <option>Tablet</option>
           </select>

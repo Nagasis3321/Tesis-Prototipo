@@ -3,6 +3,7 @@ import { HttpClient } from "@angular/common/http";
 import { AdminAuthService } from "./admin-auth.service";
 import { INITIAL_LAB } from "./data/lab-seed";
 import { deepCamel } from "./lab-map";
+import { ParticipantRememberService } from "./participant-remember.service";
 import {
   AuditRow,
   BlockedIp,
@@ -32,6 +33,7 @@ const STATUS_LABEL: Record<Participant["status"], string> = {
 export class LabStore {
   private http = inject(HttpClient);
   private auth = inject(AdminAuthService);
+  private remember = inject(ParticipantRememberService);
   private readonly base = "/api/v1/lab";
   readonly state = signal<LabState>(structuredClone(INITIAL_LAB));
   readonly online = signal(false);
@@ -311,7 +313,12 @@ export class LabStore {
           next: (bundle) => {
             this.apply(bundle);
             const raw = bundle as { found?: boolean; created?: boolean };
-            resolve({ found: !!raw.found, created: !!raw.created });
+            const found = !!raw.found;
+            const created = !!raw.created;
+            if (found || created) {
+              this.remember.save(input.email, input.dni);
+            }
+            resolve({ found, created });
           },
           error: (err: unknown) => reject(err),
         });
@@ -418,6 +425,65 @@ export class LabStore {
     });
   }
 
+  researchP1() {
+    return this.http.get<unknown>(`${this.base}/research/p1`);
+  }
+
+  researchP2() {
+    return this.http.get<unknown>(`${this.base}/research/p2`);
+  }
+
+  researchP3() {
+    return this.http.get<unknown>(`${this.base}/research/p3`);
+  }
+
+  researchInstances(params?: Record<string, string | number>) {
+    return this.http.get<unknown>(`${this.base}/research/instances`, { params });
+  }
+
+  researchAudit(compareRunId: string) {
+    return this.http.get<unknown>(`${this.base}/research/audit/${encodeURIComponent(compareRunId)}`);
+  }
+
+  researchAuditByConversation(conversationId: string) {
+    return this.http.get<unknown>(`${this.base}/research/audit`, {
+      params: { conversation_id: conversationId },
+    });
+  }
+
+  researchDashboard(params?: Record<string, string | number>) {
+    return this.http.get<unknown>(`${this.base}/research/dashboard`, { params });
+  }
+
+  researchSideBySide(queryHash: string, techniques?: string) {
+    const params: Record<string, string> = { query_hash: queryHash };
+    if (techniques) {
+      params["techniques"] = techniques;
+    }
+    return this.http.get<unknown>(`${this.base}/research/dashboard/side-by-side`, { params });
+  }
+
+  researchInspect(scoreId: string) {
+    return this.http.get<unknown>(
+      `${this.base}/research/dashboard/inspect/${encodeURIComponent(scoreId)}`,
+    );
+  }
+
+  downloadPipelineConfig(params?: Record<string, string | number>): void {
+    this.http
+      .get(`${this.base}/research/dashboard/config.json`, { params, responseType: "blob" })
+      .subscribe({
+        next: (blob) => {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "pipeline_config.json";
+          a.click();
+          URL.revokeObjectURL(url);
+        },
+      });
+  }
+
   downloadExport(name: string): void {
     this.http.get(`${this.base}/export/${name}`, { responseType: "blob" }).subscribe({
       next: (blob) => {
@@ -494,7 +560,7 @@ export class LabStore {
     mapped.lastTurn = mapped.lastTurn ?? null;
     mapped.protocol = {
       ...mapped.protocol,
-      goldPerSession: mapped.protocol.goldPerSession || 3,
+      goldPerSession: mapped.protocol.goldPerSession || 10,
     };
     mapped.participants = mapped.participants.map((row) => ({
       ...row,

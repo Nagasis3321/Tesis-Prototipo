@@ -1,9 +1,17 @@
-"""Adapter LLMLingua-2 → ContextReducer. El núcleo no importa llmlingua."""
+"""Adapter LLMLingua-2 → ContextReducer. El núcleo no importa llmlingua.
+
+Camino paper-faithful (Pan et al., Findings ACL 2024):
+  PromptCompressor(model_name=..., use_llmlingua2=True)
+  → clasificador token-level extractivo, task-agnostic.
+
+NO usar PromptCompressor() sin use_llmlingua2: eso es LLMLingua-1
+(perplejidad causal / question-aware), no el paper de esta ficha.
+"""
 
 from __future__ import annotations
 
 import time
-from typing import Optional
+from typing import Any, Optional, Sequence
 
 from prototipo.core.context import (
     CandidateSet,
@@ -11,19 +19,60 @@ from prototipo.core.context import (
     ReducedContext,
     RepresentationKind,
 )
-from prototipo.core.exceptions import RequiresQueryError
 from prototipo.core.ports import TokenCounter
+
+# Modelo chico multilingual del paper (mBERT MeetingBank). Alternativa large:
+# microsoft/llmlingua-2-xlm-roberta-large-meetingbank
+DEFAULT_LLMLINGUA2_MODEL = (
+    "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank"
+)
+
+
+def _as_int_list(value: Any) -> list[int]:
+    """Acepta list[int], tupla o string '0,2,3' para force_context_ids."""
+    if value is None or value == "":
+        return []
+    if isinstance(value, str):
+        parts = [p.strip() for p in value.replace(";", ",").split(",") if p.strip()]
+        return [int(p) for p in parts]
+    if isinstance(value, (list, tuple)):
+        return [int(x) for x in value]
+    return [int(value)]
 
 
 class LLMLingua2Reducer:
-    """Strategy S5. requires_query=True (question-aware / prompt compression)."""
+    """Strategy S5 paper-faithful. Compresión extractiva task-agnostic.
+
+    `requires_query` en el puerto ContextReducer es histórico del registro:
+    el motor S5 puede pasar query, pero este adapter **no condiciona** la
+    poda a la pregunta (modo Pan 2024). Para coarse-to-fine question-aware
+    usar LongLLMLingua / cadena rerank→llmlingua2, no este flag.
+    """
 
     method_id = "llmlingua2"
-    requires_query = True
+    requires_query = False
 
-    def __init__(self, target_tokens: int = 400, rate: Optional[float] = None):
+    def __init__(
+        self,
+        target_tokens: int = 400,
+        rate: Optional[float] = None,
+        model_name: str = DEFAULT_LLMLINGUA2_MODEL,
+        force_context_ids: Optional[Sequence[int]] = None,
+        use_context_level_filter: bool = False,
+        force_tokens: Optional[Sequence[str]] = None,
+        force_reserve_digit: bool = True,
+        device_map: str = "cpu",
+    ):
         self.target_tokens = target_tokens
         self.rate = rate
+        self.model_name = model_name
+        self.force_context_ids = list(force_context_ids or [])
+        # False = solo filtro token-level (alineado al paper fino / task-agnostic).
+        # True activa etapa de documentos (más cerca de LongLLMLingua coarse).
+        self.use_context_level_filter = bool(use_context_level_filter)
+        self.force_tokens = list(force_tokens) if force_tokens is not None else ["\n", ".", "?", "!"]
+        self.force_reserve_digit = bool(force_reserve_digit)
+        self.device_map = device_map
 
     def reduce(
         self,
@@ -32,26 +81,49 @@ class LLMLingua2Reducer:
         budget: Optional[int],
         token_counter: TokenCounter,
     ) -> ReducedContext:
-        if query is None:
-            raise RequiresQueryError("llmlingua2")
+        # Import perezoso: core/ y tests offline nunca cargan pesos.
         try:
             from llmlingua import PromptCompressor  # type: ignore
         except ImportError as exc:
             raise ImportError(
-                "LLMLingua no está instalado. Ver prototipo/docs/receta-adopcion-biblioteca.md"
+                "LLMLingua no está instalado. "
+                "pip install llmlingua — ver prototipo/docs/receta-adopcion-biblioteca.md"
             ) from exc
 
         t0 = time.perf_counter()
         context = [c.text for c in candidates.chunks]
         origin = "\n\n".join(context)
         tokens_in = token_counter.count(origin)
-        compressor = PromptCompressor()
         target = budget if budget is not None else self.target_tokens
-        kwargs = {"context": context, "question": query.text, "instruction": ""}
+
+        # Paso 1 — instanciar el clasificador destilado (no Llama causal).
+        compressor = PromptCompressor(
+            model_name=self.model_name,
+            use_llmlingua2=True,
+            device_map=self.device_map,
+        )
+
+        # Paso 2 — compress_prompt con use_llmlingua2 despacha a
+        # compress_prompt_llmlingua2: keep/drop token-level, sin question.
+        # instruction/question vacíos = task-agnostic (no LongLLMLingua).
+        kwargs: dict[str, Any] = {
+            "context": context,
+            "instruction": "",
+            "question": "",
+            "force_context_ids": self.force_context_ids,
+            "use_context_level_filter": self.use_context_level_filter,
+            "use_token_level_filter": True,
+            "force_tokens": self.force_tokens,
+            "force_reserve_digit": self.force_reserve_digit,
+        }
         if self.rate is not None:
             kwargs["rate"] = self.rate
         else:
             kwargs["target_token"] = target
+
+        # query se ignora a propósito (task-agnostic). Queda en firma del puerto.
+        _ = query
+
         out = compressor.compress_prompt(**kwargs)
         compressed = out.get("compressed_prompt") or out.get("compressed_prompt_list") or ""
         if isinstance(compressed, list):
@@ -63,9 +135,21 @@ class LLMLingua2Reducer:
             kind=RepresentationKind.TEXT,
             text=str(compressed),
             method_id=self.method_id,
-            params={"target_tokens": target, "rate": self.rate},
+            params={
+                "target_tokens": target,
+                "rate": self.rate,
+                "model_name": self.model_name,
+                "use_llmlingua2": True,
+                "task_agnostic": True,
+                "force_context_ids": list(self.force_context_ids),
+                "use_context_level_filter": self.use_context_level_filter,
+            },
             tokens_in=origin_tokens,
             tokens_out=tokens_out,
             ratio=ratio,
             latency_ms=int((time.perf_counter() - t0) * 1000),
+            warnings=[
+                "llmlingua2: backend=library PromptCompressor(use_llmlingua2=True); "
+                "task-agnostic (sin condicionar a la pregunta)"
+            ],
         )

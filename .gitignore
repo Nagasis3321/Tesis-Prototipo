@@ -13,6 +13,7 @@
 **/serviceAccount*.json
 prototipo/deploy/scripts/orquestador_v1_last_report.json
 prototipo/lab/data/lab_state.json
+prototipo/data/runs/**/*.jsonl
 
 # --- Python / Node / caches ---
 **/__pycache__/

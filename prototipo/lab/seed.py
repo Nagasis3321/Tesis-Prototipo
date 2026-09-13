@@ -22,7 +22,16 @@ def _protocol_kb_fingerprint() -> str:
 
 DEFAULT_KB_FINGERPRINT = _protocol_kb_fingerprint()
 DEFAULT_API_VERSION = "v1"
-PROTOCOL_VERSION = "v1.3"
+PROTOCOL_VERSION = "v1.4"
+GOLD_PER_SESSION = 10
+INCLUSION_TEXT = (
+    "Mayor de 18 años, lee español, completa consentimiento "
+    "y al menos 10 consultas gold con elección ciega y valoración."
+)
+EXCLUSION_TEXT = (
+    "Sesión incompleta, consentimiento rechazado, "
+    "fingerprint de KB distinto al del corte."
+)
 
 GOLD: list[dict[str, Any]] = [
     {
@@ -31,6 +40,12 @@ GOLD: list[dict[str, Any]] = [
         "difficulty": "baja",
         "prompt": "¿Cómo tramito el DNI en RENAPER?",
         "expected_hint": "Requisitos, turno y lugares de emisión.",
+        "gold_answer": (
+            "El DNI se tramita ante el RENAPER. Hay que reunir los requisitos vigentes, "
+            "sacar turno y presentarse en un lugar de emisión habilitado. El trámite puede "
+            "ser de documento nuevo, renovación o actualización de datos. Conviene confirmar "
+            "en el canal oficial el turno, la sede y la documentación antes de acercarse."
+        ),
     },
     {
         "id": "G02",
@@ -38,6 +53,12 @@ GOLD: list[dict[str, Any]] = [
         "difficulty": "media",
         "prompt": "¿Qué es el boleto estudiantil provincial?",
         "expected_hint": "Beneficio, requisitos y dónde se gestiona.",
+        "gold_answer": (
+            "El boleto estudiantil provincial es un beneficio de transporte para estudiantes. "
+            "Para acceder hay que cumplir los requisitos del programa y gestionarlo en el "
+            "organismo que lo administra. Suele pedirse documentación que acredite la "
+            "condición de estudiante. El canal oficial de la provincia indica el alta o la renovación."
+        ),
     },
     {
         "id": "G03",
@@ -45,13 +66,25 @@ GOLD: list[dict[str, Any]] = [
         "difficulty": "baja",
         "prompt": "¿Dónde saco el certificado de domicilio?",
         "expected_hint": "Autoridad emisora y documentación.",
+        "gold_answer": (
+            "El certificado de domicilio lo emite la autoridad local competente, en general "
+            "la policía o el municipio según el lugar. Se presenta la documentación que "
+            "acredite identidad y el domicilio. El trámite suele ser presencial. Conviene "
+            "confirmar en la dependencia de tu domicilio qué papeles piden y el horario."
+        ),
     },
     {
         "id": "G04",
-        "category": "ANSES",
+        "category": "Energía",
         "difficulty": "media",
-        "prompt": "¿Cómo consulto o tramito el CUIL?",
-        "expected_hint": "ANSES, Mi ANSES, documentación.",
+        "prompt": "¿Cómo doy de alta el servicio de luz en EMSA y qué papeles necesito?",
+        "expected_hint": "Alta de servicio, DNI y deuda no excluyente.",
+        "gold_answer": (
+            "El alta de luz en EMSA se inicia como trámite de servicio. Suele pedirse DNI "
+            "y datos del inmueble; la deuda no es excluyente para gestionar. Se puede "
+            "comenzar por la plataforma digital o en una oficina comercial. Conviene "
+            "confirmar requisitos vigentes y el estado de la cuenta antes de presentarse."
+        ),
     },
     {
         "id": "G05",
@@ -59,6 +92,12 @@ GOLD: list[dict[str, Any]] = [
         "difficulty": "alta",
         "prompt": "¿Cómo saco un turno en un hospital público?",
         "expected_hint": "Vía digital o presencial, documentación.",
+        "gold_answer": (
+            "Un turno en un hospital público se saca por vía digital o de forma presencial, "
+            "según el establecimiento. Suele pedirse documentación de identidad y, si aplica, "
+            "cobertura o residencia. Cada hospital informa el canal de turnos y los requisitos. "
+            "Conviene consultar el sitio o la mesa de entradas del hospital antes de acercarse."
+        ),
     },
     {
         "id": "G06",
@@ -66,8 +105,135 @@ GOLD: list[dict[str, Any]] = [
         "difficulty": "media",
         "prompt": "¿Qué necesito para renovar la licencia de conducir?",
         "expected_hint": "Exámenes, vencimiento y municipio.",
+        "gold_answer": (
+            "Para renovar la licencia de conducir hay que cumplir los exámenes que pide el "
+            "municipio y hacerlo antes o al vencimiento. La documentación y los controles "
+            "médico, teórico o práctico los fija cada municipio. El trámite se gestiona en "
+            "la municipalidad o el organismo de tránsito del domicilio. Conviene verificar "
+            "el vencimiento y el turno en el canal oficial del municipio."
+        ),
+    },
+    {
+        "id": "G07",
+        "category": "Energía",
+        "difficulty": "baja",
+        "prompt": "¿Cuál es el horario de la oficina comercial de EMSA en Posadas?",
+        "expected_hint": "Días y horas de atención de la oficina comercial.",
+        "gold_answer": (
+            "EMSA informa el horario de su oficina comercial de Posadas en el canal oficial "
+            "y en las oficinas de atención. El horario puede variar por feriados o guardias. "
+            "Conviene confirmar el día, la hora de cierre y si el trámite que necesitás "
+            "se hace en esa sede o por la plataforma digital."
+        ),
+    },
+    {
+        "id": "G08",
+        "category": "Municipio",
+        "difficulty": "baja",
+        "prompt": "¿Cómo puedo contactar a la Municipalidad de Posadas?",
+        "expected_hint": "Sitio web, redes y 0800-888-2483.",
+        "gold_answer": (
+            "La Municipalidad de Posadas se contacta por su sitio web oficial, redes sociales "
+            "o por teléfono al 0800-888-2483. Ese canal sirve para orientarse sobre trámites, "
+            "turnos y oficinas. Conviene tener a mano DNI y el dato del trámite antes de llamar."
+        ),
+    },
+    {
+        "id": "G09",
+        "category": "Identidad",
+        "difficulty": "media",
+        "prompt": "¿Qué trámites relacionados con el DNI se pueden realizar?",
+        "expected_hint": "DNI en el celular, primer DNI, actualización, 24 horas y exprés.",
+        "gold_answer": (
+            "Los trámites de DNI incluyen documento en el celular, primer DNI, actualización "
+            "de datos, nuevo ejemplar, DNI 24 horas y DNI exprés. Cada modalidad tiene "
+            "requisitos y plazos propios. El canal oficial de RENAPER indica cuál corresponde "
+            "y qué documentación llevar."
+        ),
+    },
+    {
+        "id": "G10",
+        "category": "Tributos",
+        "difficulty": "alta",
+        "prompt": "¿Cómo consulto la situación fiscal en ATM con clave fiscal?",
+        "expected_hint": "ATM, clave fiscal e ingresos brutos.",
+        "gold_answer": (
+            "La situación fiscal se consulta en la Agencia Tributaria de Misiones (ATM) "
+            "con clave fiscal. Desde ese acceso se ven obligaciones como ingresos brutos "
+            "y el estado de la cuenta. Si no tenés clave, el organismo indica cómo obtenerla. "
+            "Conviene usar el canal oficial de ATM y no compartir la clave."
+        ),
+    },
+    {
+        "id": "G11",
+        "category": "Identidad",
+        "difficulty": "media",
+        "prompt": "¿Qué necesito para sacar el pasaporte en RENAPER?",
+        "expected_hint": "DNI vigente, turno y requisitos de pasaporte.",
+        "gold_answer": (
+            "El pasaporte se tramita ante el RENAPER con DNI vigente, turno y la "
+            "documentación que pida el organismo. El arancel y si hace falta partida o "
+            "fotos los informa el canal oficial. Conviene confirmar sede y requisitos "
+            "antes de acercarse."
+        ),
+    },
+    {
+        "id": "G12",
+        "category": "Salud",
+        "difficulty": "media",
+        "prompt": "¿Cuáles son las vacunas del calendario de vacunación en Misiones?",
+        "expected_hint": "Calendario, grupos y vacunatorios.",
+        "gold_answer": (
+            "El calendario de vacunación de Misiones cubre las vacunas del programa "
+            "nacional y refuerzos según la edad o el grupo de riesgo. Se aplican en "
+            "vacunatorios y centros de salud. El listado vigente y si hace falta turno "
+            "lo informa Salud Pública."
+        ),
+    },
+    {
+        "id": "G13",
+        "category": "Energía",
+        "difficulty": "media",
+        "prompt": "¿Cómo me doy de baja del servicio de luz en EMSA?",
+        "expected_hint": "Baja de servicio y deuda pendiente.",
+        "gold_answer": (
+            "La baja de luz en EMSA es el trámite de Baja de Servicio. Suele pedirse DNI "
+            "y datos de la cuenta; la deuda no es excluyente para iniciar. Se gestiona "
+            "en oficina comercial o por el canal digital oficial. Conviene confirmar "
+            "el estado de la cuenta antes de presentarse."
+        ),
+    },
+    {
+        "id": "G14",
+        "category": "Municipio",
+        "difficulty": "baja",
+        "prompt": "¿Qué servicios y trámites ofrece la Municipalidad de Posadas?",
+        "expected_hint": "Barrios, transporte, denuncias, IMUSA, licencia, cultura y pagos.",
+        "gold_answer": (
+            "La Municipalidad de Posadas cubre trámites de barrios y ciudad, transporte "
+            "público, denuncias, IMUSA, licencia de conducir, cultura y turismo, y pagos "
+            "municipales. Cada área tiene requisitos propios. El sitio oficial o el "
+            "0800-888-2483 orientan el canal correcto."
+        ),
+    },
+    {
+        "id": "G15",
+        "category": "Municipio",
+        "difficulty": "baja",
+        "prompt": "¿Qué es el IMUSA?",
+        "expected_hint": "Instituto Municipal de Sanidad Animal.",
+        "gold_answer": (
+            "El IMUSA es el Instituto Municipal de Sanidad Animal de Posadas. Atiende "
+            "servicios vinculados a mascotas y sanidad animal en el municipio. El canal "
+            "oficial de la Municipalidad indica horarios, requisitos y cómo iniciar un "
+            "trámite."
+        ),
     },
 ]
+
+# Ítems que no entran sí o sí en el bloque de 10: quedan en el pool para el
+# sorteo por tester y, si no salieron, como sugerencias extra.
+SUGGESTED_EXTRA: list[dict[str, Any]] = [dict(item) for item in GOLD[10:]]
 
 METHODS = [
     "identity",
@@ -78,8 +244,165 @@ METHODS = [
     "compact",
 ]
 
-# Campaña humana del TFC: techo, baseline de producto, hipótesis S5.
-CANONICAL_COMPARE = ("identity", "truncate_chars", "rerank_then_truncate")
+# Campaña humana del TFC = freeze_six (evaluation/campaign_s5/freeze_six.yaml).
+# El compare HTTP admite ≤3 a la vez: se asignan las 6 y se rota una terna por turno.
+CANONICAL_COMPARE = (
+    "identity",
+    "truncate_chars",
+    "llmlingua2",
+    "pruning",
+    "rerank_then_llmlingua2",
+    "rerank_then_summarization",
+)
+
+COMPARE_PARALLEL = 3
+CANONICAL_GOLD_IDS = tuple(item["id"] for item in GOLD)
+# Asignaciones previas a freeze_six (solo 3 políticas fijas).
+_LEGACY_COMPARE_TRIPLES = (
+    frozenset({"identity", "truncate_chars", "rerank_then_truncate"}),
+    frozenset({"identity", "truncate_chars", "pruning"}),
+    frozenset({"identity", "pruning", "llmlingua2"}),
+    frozenset({"identity", "llmlingua2", "compact"}),
+)
+
+
+def _hash_seed(seed: str) -> int:
+    h = 2166136261
+    for ch in seed or "":
+        h ^= ord(ch)
+        h = (h * 16777619) & 0xFFFFFFFF
+    return h
+
+
+def shuffle_methods(items: list[str] | tuple[str, ...], seed: str) -> list[str]:
+    """Baraja estable (misma familia que el front `shuffleMethods`)."""
+    copy = [str(item) for item in items]
+    h = _hash_seed(seed)
+    for i in range(len(copy) - 1, 0, -1):
+        h = (h * 1664525 + 1013904223) & 0xFFFFFFFF
+        j = h % (i + 1)
+        copy[i], copy[j] = copy[j], copy[i]
+    return copy
+
+
+def freeze_six_methods(seed: str) -> list[str]:
+    """Pool freeze_six barajado por seed de participante."""
+    return shuffle_methods(CANONICAL_COMPARE, seed)
+
+
+def covers_freeze_six(method_ids: list[str] | tuple[str, ...] | None) -> bool:
+    got = {str(item).strip() for item in (method_ids or []) if item and str(item).strip()}
+    return set(CANONICAL_COMPARE) <= got
+
+
+def next_gold_id(gold: list[dict[str, Any]]) -> str:
+    nums: list[int] = []
+    for item in gold:
+        gid = str(item.get("id") or "")
+        if gid[:1] == "G" and gid[1:].isdigit():
+            nums.append(int(gid[1:]))
+    return f"G{(max(nums) + 1) if nums else 1:02d}"
+
+
+def _upgrade_stale_compare_assignments(state: dict[str, Any]) -> bool:
+    """Reescribe bloques compare viejos (3 políticas) al pool freeze_six."""
+    changed = False
+    for person in state.get("participants") or []:
+        assigned = person.get("assigned")
+        if not isinstance(assigned, dict):
+            continue
+        methods = [str(m).strip() for m in (assigned.get("method_ids") or []) if m]
+        protocol = str(assigned.get("protocol") or "")
+        legacy = frozenset(methods) in _LEGACY_COMPARE_TRIPLES
+        compare_stale = protocol == "compare" and not covers_freeze_six(methods)
+        if not (legacy or compare_stale):
+            continue
+        seed = str(assigned.get("seed") or person.get("id") or "elm")
+        assigned["protocol"] = "compare"
+        assigned["method_ids"] = freeze_six_methods(seed)
+        changed = True
+    return changed
+
+
+def apply_canonical_campaign(state: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """Upsert G01–G15, gold_per_session=10 y pool freeze_six en compare."""
+    changed = False
+    canonical = {item["id"]: dict(item) for item in GOLD}
+    existing = list(state.get("gold") or [])
+    extras = [dict(item) for item in existing if str(item.get("id") or "") not in canonical]
+    merged = [dict(item) for item in GOLD]
+    merged.extend(extras)
+
+    def _sig(rows: list[dict[str, Any]]) -> list[tuple[str, str, str, str]]:
+        out: list[tuple[str, str, str, str]] = []
+        for row in rows:
+            out.append(
+                (
+                    str(row.get("id") or ""),
+                    str(row.get("prompt") or ""),
+                    str(row.get("category") or ""),
+                    str(row.get("gold_answer") or ""),
+                )
+            )
+        return out
+
+    if _sig(existing) != _sig(merged):
+        state["gold"] = merged
+        changed = True
+
+    proto = state.setdefault("protocol", {})
+    if str(proto.get("version") or "") != PROTOCOL_VERSION:
+        proto["version"] = PROTOCOL_VERSION
+        changed = True
+    if int(proto.get("gold_per_session") or 0) != GOLD_PER_SESSION:
+        proto["gold_per_session"] = GOLD_PER_SESSION
+        changed = True
+    if proto.get("inclusion") != INCLUSION_TEXT:
+        proto["inclusion"] = INCLUSION_TEXT
+        changed = True
+    if proto.get("exclusion") != EXCLUSION_TEXT:
+        proto["exclusion"] = EXCLUSION_TEXT
+        changed = True
+    if _upgrade_stale_compare_assignments(state):
+        changed = True
+    return state, changed
+
+
+def compare_triple(pool: list[str] | tuple[str, ...], turn: int, seed: str = "") -> list[str]:
+    """Elige hasta 3 técnicas del pool para el turno (rotación sobre C(n,3)).
+
+    El orden del pool ya viene barajado por participante. El `seed` + `turn`
+    eligen qué combinación de esa lista corre en ese gold; el caller puede
+    barajar de nuevo las etiquetas A/B/C.
+    """
+    from itertools import combinations
+
+    methods = [str(item).strip() for item in pool if item and str(item).strip()]
+    unique: list[str] = []
+    for method_id in methods:
+        if method_id not in unique:
+            unique.append(method_id)
+    if len(unique) <= COMPARE_PARALLEL:
+        return unique
+    combos = list(combinations(unique, COMPARE_PARALLEL))
+    idx = (_hash_seed(seed) + max(0, int(turn))) % len(combos)
+    return list(combos[idx])
+
+
+def campaign_methods_for_turn(
+    assigned_method_ids: list[str] | tuple[str, ...] | None,
+    turn: int,
+    seed: str = "",
+    cap: int = COMPARE_PARALLEL,
+) -> list[str]:
+    """Terna del turno gold: misma lógica que el front `campaignMethodsForTurn`.
+
+    Si el bloque asignado no cubre freeze_six, usa el pool canónico de 6.
+    """
+    assigned = [str(item).strip() for item in (assigned_method_ids or []) if item and str(item).strip()]
+    pool = assigned if covers_freeze_six(assigned) else list(CANONICAL_COMPARE)
+    triple = compare_triple(pool, turn, seed)[: max(1, int(cap))]
+    return shuffle_methods(triple, f"{seed or 'elm'}-{int(turn)}")
 
 CODEBOOK = [
     {"key": "participant_id", "desc": "Identificador interno del tester."},
@@ -88,7 +411,7 @@ CODEBOOK = [
     {"key": "email", "desc": "Correo de contacto / clave de reingreso."},
     {"key": "dni", "desc": "Documento; clave de reingreso y confirmación de muestra."},
     {"key": "session_id", "desc": "Sesión de captura ligada al participante."},
-    {"key": "query_id", "desc": "Ítem del banco gold."},
+    {"key": "query_id", "desc": "Ítem del banco gold (G01–G15, 10 sorteadas por tester) o consulta libre (L01, L02, …)."},
     {"key": "query", "desc": "Texto de la consulta (asignada o libre)."},
     {"key": "method_id", "desc": "Técnica o secuencia aplicada (oculta al tester)."},
     {"key": "eval_kind", "desc": "Instrumento del turno: compare (elección A/B/C) y, si hay puntaje, Likert sobre la elegida."},
@@ -135,15 +458,9 @@ def empty_state() -> dict[str, Any]:
             "n_target": 30,
             "quota_likert": 0,
             "quota_compare": 30,
-            "gold_per_session": 3,
-            "inclusion": (
-                "Mayor de 18 años, lee español, completa consentimiento "
-                "y al menos 3 consultas gold con elección ciega y valoración."
-            ),
-            "exclusion": (
-                "Sesión incompleta, consentimiento rechazado, "
-                "fingerprint de KB distinto al del corte."
-            ),
+            "gold_per_session": GOLD_PER_SESSION,
+            "inclusion": INCLUSION_TEXT,
+            "exclusion": EXCLUSION_TEXT,
             "seed": "ELM-2026-09",
             "frozen": True,
             "kb_fingerprint": DEFAULT_KB_FINGERPRINT,
@@ -188,7 +505,7 @@ def demo_state() -> dict[str, Any]:
             {"age_range": "25-34", "role": "Empleado público", "tramite_experience": "Alta", "chatbot_experience": "Media", "device": "Celular"},
             "compare",
             ["G01", "G04", "G06"],
-            ["identity", "truncate_chars", "pruning"],
+            list(CANONICAL_COMPARE),
             3,
         ),
         _person(
@@ -221,9 +538,9 @@ def demo_state() -> dict[str, Any]:
             {"age_range": "45-54", "role": "Particular", "tramite_experience": "Alta", "chatbot_experience": "Baja", "device": "Notebook"},
             "compare",
             ["G03", "G04", "G05"],
-            ["identity", "pruning", "llmlingua2"],
+            list(CANONICAL_COMPARE),
             0,
-            exclude="Sesión incompleta: menos de 3 consultas gold.",
+            exclude="Sesión incompleta: menos de 10 consultas gold.",
         ),
         _person("P-1006", "T-61F2", "invited", None, None, None, [], [], 0),
         _person(
@@ -234,7 +551,7 @@ def demo_state() -> dict[str, Any]:
             {"age_range": "25-34", "role": "Estudiante", "tramite_experience": "Media", "chatbot_experience": "Media", "device": "Notebook"},
             "compare",
             ["G02", "G03", "G06"],
-            ["identity", "llmlingua2", "compact"],
+            list(CANONICAL_COMPARE),
             3,
         ),
         _person("P-1008", "T-88H5", "in_progress", None, None, None, [], [], 0),
@@ -244,7 +561,7 @@ def demo_state() -> dict[str, Any]:
         _trace("TR-02", "P-1001", "G02", "¿Qué es el boleto estudiantil provincial?", "identity", 1620, 190, 1980, 3, "likert", {"utilidad": 4, "claridad": 4, "completitud": 3, "confianza": 4, "overall": 4}, None, None, "2026-08-28T14:40:00.000Z", fp, api),
         _trace("TR-03", "P-1001", "G03", "¿Dónde saco el certificado de domicilio?", "identity", 1410, 160, 1750, 3, "likert", {"utilidad": 4, "claridad": 5, "completitud": 4, "confianza": 4, "overall": 4}, None, None, "2026-08-28T14:58:00.000Z", fp, api),
         _trace("TR-04", "P-1002", "G01", "¿Cómo tramito el DNI en RENAPER?", "truncate_chars", 720, 180, 1320, 4, "compare", None, "A", "identity", "2026-08-29T10:30:00.000Z", fp, api),
-        _trace("TR-05", "P-1002", "G04", "¿Cómo consulto o tramito el CUIL?", "pruning", 910, 170, 1540, 4, "compare", None, "B", "pruning", "2026-08-29T10:48:00.000Z", fp, api),
+        _trace("TR-05", "P-1002", "G04", "¿Cómo doy de alta el servicio de luz en EMSA y qué papeles necesito?", "pruning", 910, 170, 1540, 4, "compare", None, "B", "pruning", "2026-08-29T10:48:00.000Z", fp, api),
         _trace("TR-06", "P-1002", "G06", "¿Qué necesito para renovar la licencia de conducir?", "identity", 2010, 240, 2400, 5, "compare", None, "C", "identity", "2026-08-29T11:10:00.000Z", fp, api),
         _trace("TR-07", "P-1003", "G02", "¿Qué es el boleto estudiantil provincial?", "llmlingua2", 640, 150, 1680, 3, "likert", {"utilidad": 3, "claridad": 3, "completitud": 2, "confianza": 3, "overall": 3}, None, None, "2026-09-01T09:28:00.000Z", fp, api),
         _trace("TR-08", "P-1004", "G01", "¿Cómo tramito el DNI en RENAPER?", "rerank_then_truncate", 880, 200, 1460, 3, "likert", {"utilidad": 4, "claridad": 4, "completitud": 4, "confianza": 3, "overall": 4}, None, None, "2026-09-02T16:36:00.000Z", fp, api),

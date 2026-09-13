@@ -1,5 +1,10 @@
-<div class="page" [class.fill]="fill" [class.wide]="wide">
-  <header class="page-top">
+<div
+  class="page"
+  [class.fill]="fill"
+  [class.wide]="wide"
+  [class.chrome-collapsed]="collapsibleHeader && chromeCollapsed()"
+>
+  <header class="page-top" [attr.hidden]="collapsibleHeader && chromeCollapsed() ? true : null">
     <div class="page-titles">
       <p class="kicker">{{ kicker }}</p>
       <h1>{{ title }}</h1>

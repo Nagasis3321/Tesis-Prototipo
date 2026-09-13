@@ -1,5 +1,11 @@
-"""Rúbrica offline de lógica y calidad de respuestas ciudadanas."""
+"""Evaluación del prototipo (campaña S5, non_human/RAGAS, rúbricas).
 
-from prototipo.evaluation.answer_logic import evaluate_compare_turn, evaluate_reply
+Importá submódulos explícitos:
+  prototipo.evaluation.non_human
+  prototipo.evaluation.answer_logic
+  prototipo.evaluation.technique_eval
+"""
 
-__all__ = ["evaluate_reply", "evaluate_compare_turn"]
+from __future__ import annotations
+
+__all__: list[str] = []

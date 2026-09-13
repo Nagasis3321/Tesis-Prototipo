@@ -59,6 +59,8 @@ export interface ChatRequest {
   participant_id?: string | null;
 }
 
+export type ResponseMode = "simple" | "context";
+
 export interface ChatResponse {
   conversation_id: number | null;
   reply: string;
@@ -68,6 +70,9 @@ export interface ChatResponse {
   libraries: string;
   method_id: string;
   method_kind: "technique" | "sequence";
+  mode: ResponseMode;
+  intent: string;
+  needs_rating: boolean;
 }
 
 export interface CatalogItem {
@@ -95,13 +100,44 @@ export interface CatalogResponse {
 
 export type AnswerLabel = "A" | "B" | "C";
 
+/** Scores RAGAS por técnica (contrato es2024ragas). Los llena el evaluador S7. */
+export interface RagasScores {
+  status?: "pending" | "ready" | "skipped" | "error" | string;
+  source?: string;
+  faithfulness?: number | null;
+  answer_relevancy?: number | null;
+  context_precision?: number | null;
+  reason?: string;
+  judge_model?: string | null;
+}
+
 export interface CompareAnswer {
   label: AnswerLabel;
   order: number;
   answer: string;
-  tokens_in: number | null;
-  tokens_out: number | null;
-  latency_ms: number;
+}
+
+/** Métricas S5 + RAGAS por brazo; llegan en POST /compare/choice tras elegir. */
+export interface CompareArmStats {
+  label: AnswerLabel;
+  technique_id?: string | null;
+  tokens_in?: number | null;
+  tokens_out?: number | null;
+  latency_ms?: number | null;
+  retrieve_ms?: number | null;
+  reduce_ms?: number | null;
+  reduce_done_from_t0_ms?: number | null;
+  llm_send_from_t0_ms?: number | null;
+  llm_ms?: number | null;
+  answer_from_t0_ms?: number | null;
+  tokens_received?: number | null;
+  tokens_reduced_to?: number | null;
+  tokens_cut?: number | null;
+  processing_speed_tok_s?: number | null;
+  compression_ratio?: number | null;
+  cost_claude_usd?: number | null;
+  cost_groq_usd?: number | null;
+  ragas?: RagasScores | null;
 }
 
 export interface UiMessage {
@@ -110,6 +146,7 @@ export interface UiMessage {
   sources?: SourceHit[];
   retrieved?: number;
   methodId?: string;
+  mode?: ResponseMode;
   options?: CompareAnswer[];
   choice?: AnswerLabel;
   optionsOpen?: boolean;
@@ -118,8 +155,12 @@ export interface UiMessage {
 export interface CompareResponse {
   conversation_id: number | null;
   question: string;
+  mode: ResponseMode;
+  intent: string;
+  reply: string;
   answers: CompareAnswer[];
   technique_count: number;
+  needs_rating: boolean;
 }
 
 export interface CompareChoiceResponse {
@@ -127,6 +168,19 @@ export interface CompareChoiceResponse {
   choice: AnswerLabel;
   technique_id: string | null;
   reveal?: Record<string, string>;
+  arms?: CompareArmStats[];
+}
+
+export interface CompareRagasArm {
+  label?: AnswerLabel | null;
+  technique_id?: string | null;
+  question?: string;
+  ragas?: RagasScores | null;
+}
+
+export interface CompareRagasResponse {
+  conversation_id?: number | null;
+  arms?: CompareRagasArm[];
 }
 
 export interface LibraryItem {

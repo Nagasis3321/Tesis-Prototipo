@@ -95,7 +95,7 @@ def test_llmlingua2_tramite_keeps_a_digit():
     assert out.extras["scorer"] == "tramite_token"
 
 
-def test_pruning_default_scorer_stays_overlap_lexical():
-    out = _pruning(_chunks(), keep_ratio=0.5)
-    assert out.extras["scorer"] == SCORER_ID
+def test_pruning_overlap_path_stays_deterministic():
+    out = _pruning(_chunks(), keep_ratio=0.5, scorer="overlap", backend="offline")
     assert out.extras["scorer"] == "overlap_lexical"
+    assert SCORER_ID == "semantic_cosine"

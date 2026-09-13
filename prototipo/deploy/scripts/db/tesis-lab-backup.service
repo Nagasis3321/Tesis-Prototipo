@@ -1,0 +1,8 @@
+[Unit]
+Description=Tesis lab Postgres backup decide (4d o trafico)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/isaac/Tesis-Prototipo/prototipo/deploy/scripts/db/backup_decide.sh
+WorkingDirectory=/home/isaac/Tesis-Prototipo

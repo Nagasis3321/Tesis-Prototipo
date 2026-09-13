@@ -85,10 +85,48 @@ def csv_traces(state: dict[str, Any]) -> str:
         "kb_fingerprint",
         "api_version",
         "at",
+        "ragas_faithfulness",
+        "ragas_answer_relevancy",
+        "ragas_context_precision",
+        "cr_pct",
+        "t_comp_ms",
+        "t_inf_ms",
+        "t_total_ms",
     ]
     lines = [",".join(headers)]
+    from prototipo.data.ragas_metrics import pick_ragas
+
     for row in valid_traces(state):
         likert = row.get("likert") or {}
+        metrics = row.get("metrics_json") if isinstance(row.get("metrics_json"), dict) else {}
+        ragas = pick_ragas(row) or {}
+        t_comp = row.get("reduce_ms")
+        if t_comp is None:
+            t_comp = metrics.get("t_comp_ms") or metrics.get("reduce_ms")
+        t_inf = row.get("llm_ms")
+        if t_inf is None:
+            t_inf = metrics.get("t_inf_ms") or metrics.get("llm_ms")
+        t_total = row.get("latency_ms")
+        if t_total is None and (t_comp is not None or t_inf is not None):
+            t_total = int(t_comp or 0) + int(t_inf or 0)
+        pre = row.get("tokens_received")
+        if pre is None:
+            pre = metrics.get("tokens_received") or metrics.get("tokens_pre")
+        post = row.get("tokens_reduced_to")
+        if post is None:
+            post = metrics.get("tokens_reduced_to") or metrics.get("tokens_post")
+        cr_pct = ""
+        try:
+            from prototipo.evaluation.research.formulas import compression_rate_pct
+
+            computed = compression_rate_pct(pre, post)
+            cr_pct = "" if computed is None else computed
+        except Exception:
+            try:
+                if pre and float(pre) > 0 and post is not None:
+                    cr_pct = round((1.0 - float(post) / float(pre)) * 100.0, 2)
+            except (TypeError, ValueError):
+                cr_pct = ""
         lines.append(
             ",".join(
                 _csv_cell(v)
@@ -128,6 +166,13 @@ def csv_traces(state: dict[str, Any]) -> str:
                     row.get("kb_fingerprint"),
                     row.get("api_version"),
                     row.get("at"),
+                    ragas.get("faithfulness") if ragas.get("faithfulness") is not None else "",
+                    ragas.get("answer_relevancy") if ragas.get("answer_relevancy") is not None else "",
+                    ragas.get("context_precision") if ragas.get("context_precision") is not None else "",
+                    cr_pct,
+                    t_comp if t_comp is not None else "",
+                    t_inf if t_inf is not None else "",
+                    t_total if t_total is not None else "",
                 ]
             )
         )

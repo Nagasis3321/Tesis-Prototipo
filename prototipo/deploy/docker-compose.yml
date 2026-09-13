@@ -1,9 +1,15 @@
 # Prototipo de tesis: API + Angular + PostgreSQL + Redis.
 # Contexto de build: raíz d:\Tesis
 # Testers, compare y auditoría viven en Postgres (puerto host 5433).
+# DNS interno = nombre de servicio (api/postgres/redis/web).
+# Nombre visible en Docker Desktop = ELMISIO-TESIS-*.
+
+name: ELMISIO-TESIS
 
 services:
   api:
+    container_name: ELMISIO-TESIS-API
+    hostname: ELMISIO-TESIS-API
     build:
       context: ../..
       dockerfile: prototipo/deploy/api.Dockerfile
@@ -17,6 +23,9 @@ services:
       ELMISIO_BACKEND_ROOT: /app/ChatBot_ElMisio-GitLab/backend
       TESIS_DATABASE_URL: postgresql://tesis:tesis@postgres:5432/tesis_lab
       TESIS_REDIS_URL: redis://redis:6379/0
+      # PROTOTIPO_RAGAS_ENGINE solo vía env_file (prototipo/.env).
+      # No redefinir acá con ${VAR:-}: el host vacío pisa .env (igual que ANTHROPIC_*).
+      # Valores: llm | auto | content — nunca stub en lab (notas idénticas).
       # No poner TESIS_LAB_SEED=demo en V1/corte real (contamina participantes/trazas).
       # Solo para demos locales: TESIS_LAB_SEED=demo en prototipo/.env
     volumes:
@@ -44,6 +53,8 @@ services:
       start_period: 60s
 
   postgres:
+    container_name: ELMISIO-TESIS-DB
+    hostname: ELMISIO-TESIS-DB
     image: postgres:15-alpine
     environment:
       POSTGRES_USER: tesis
@@ -61,6 +72,8 @@ services:
       retries: 10
 
   redis:
+    container_name: ELMISIO-TESIS-REDIS
+    hostname: ELMISIO-TESIS-REDIS
     image: redis:7-alpine
     command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
     ports:
@@ -75,6 +88,8 @@ services:
       retries: 10
 
   web:
+    container_name: ELMISIO-TESIS-FRONTEND
+    hostname: ELMISIO-TESIS-FRONTEND
     build:
       context: ../web
       dockerfile: ../deploy/web.Dockerfile
@@ -87,4 +102,10 @@ services:
 
 volumes:
   pg-lab:
+    name: ELMISIO-TESIS-pg-lab
   redis-data:
+    name: ELMISIO-TESIS-redis-data
+
+networks:
+  default:
+    name: ELMISIO-TESIS-NET

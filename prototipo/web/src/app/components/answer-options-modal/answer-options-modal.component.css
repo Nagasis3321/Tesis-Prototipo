@@ -131,6 +131,13 @@ h2 {
   border-radius: 18px;
   overflow: hidden;
   box-shadow: inset 4px 0 0 var(--accent-local);
+  cursor: pointer;
+  transition: border-color 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
+}
+
+.option:focus-visible {
+  outline: 2px solid var(--accent-local);
+  outline-offset: 2px;
 }
 
 .option[data-tone="amber"] {
@@ -167,7 +174,7 @@ h2 {
   background: color-mix(in srgb, var(--accent-local) 12%, transparent);
   color: #ececec;
   padding: 0.7rem 0.9rem;
-  cursor: pointer;
+  pointer-events: none;
 }
 
 .badge {

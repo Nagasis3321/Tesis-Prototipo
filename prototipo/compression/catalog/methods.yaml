@@ -1,6 +1,6 @@
 # Catálogo de métodos de compresión conocidos por el módulo.
 # Cada `class` apunta a un motor extractivo offline (sin Docker ni pesos).
-# Un backend de biblioteca se activa con params.backend=library cuando exista.
+# backend=auto|library activa la lib cuando exista (p. ej. llmlingua2).
 
 methods:
   identity:
@@ -16,45 +16,84 @@ methods:
       max_chars:
         type: int
         default: 1200
+      cut:
+        type: str
+        default: char
 
   rerank:
     class: prototipo.compression.techniques.rerank.RerankTechnique
     requires_query: true
-    description: Re-ranking query-aware de candidatos (overlap léxico offline; no es BERT).
+    description: >
+      Re-ranking query-aware de candidatos. backend=library = CrossEncoder
+      (sentence-transformers, paper-faithful); backend=offline = overlap/bow
+      (CI / fallback). Texto interno de chunks intacto.
     params:
       top_n:
         type: int
         default: 7
+      backend:
+        type: str
+        default: offline
+      model:
+        type: str
+        default: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
 
   summarization:
     class: prototipo.compression.techniques.summarization.SummarizationTechnique
     requires_query: true
-    description: Alias de recomp (extractivo query-aware). No usa BART abstractivo.
+    description: >
+      Condensación abstractiva query-aware (DistilBART/BART). Default
+      backend=library; si no hay modelo en caché, fallback offline extractivo
+      (NO abstractivo). Distinto de recomp (extractivo). Riesgo de alucinación.
     params:
       max_tokens:
         type: int
         default: 256
+      backend:
+        type: str
+        default: library
+      model_name:
+        type: str
+        default: sshleifer/distilbart-cnn-12-6
 
   llmlingua2:
     class: prototipo.compression.techniques.llmlingua2.LLMLingua2Technique
     requires_query: true
-    description: Compresión de prompts. Default offline; backend=library usa llmlingua.
+    citation: pan2024llmlingua2
+    description: >-
+      LLMLingua-2 (Pan et al. 2024). Compresión dura extractiva token-level,
+      task-agnostic. backend=auto → library (PromptCompressor use_llmlingua2)
+      si llmlingua está instalado; si no, offline (proxy léxico para CI).
     params:
       target_tokens:
         type: int
         default: 400
       backend:
         type: str
-        default: offline
+        default: auto
+      task_agnostic:
+        type: bool
+        default: true
+      force_context_ids:
+        type: list
+        default: []
 
   pruning:
     class: prototipo.compression.techniques.pruning.PruningTechnique
     requires_query: true
-    description: Poda de oraciones query-aware (Selective Context / overlap).
+    description: >
+      Poda semántica extractiva de oraciones (similitud query–oración).
+      Default backend=library usa MiniLM; offline/overlap es proxy léxico.
     params:
       keep_ratio:
         type: float
         default: 0.5
+      scorer:
+        type: str
+        default: semantic
+      backend:
+        type: str
+        default: library
 
   recomp:
     class: prototipo.compression.techniques.recomp.RecompTechnique

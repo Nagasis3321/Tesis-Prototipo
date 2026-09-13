@@ -37,6 +37,8 @@ SECRET_CONTENT_RE = re.compile(
 ALLOWLIST_CONTENT = {
     "prototipo/tests/test_secrets.py",
     "prototipo/deploy/scripts/preflight_github.py",
+    # Genera secretos en el VPS; el sed pisa el scanner de TESIS_ADMIN_PASSWORD=.
+    "prototipo/deploy/scripts/vps_prep_env.sh",
 }
 REQUIRED_FOR_BUILD = [
     ROOT / "prototipo" / "deploy" / "docker-compose.yml",

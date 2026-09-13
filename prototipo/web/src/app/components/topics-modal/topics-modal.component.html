@@ -1,0 +1,86 @@
+@if (open) {
+  <div class="overlay" (click)="close()">
+    <div
+      class="dialog"
+      role="dialog"
+      aria-labelledby="topics-title"
+      aria-modal="true"
+      (click)="$event.stopPropagation()"
+    >
+      <header>
+        <div>
+          <p class="kicker">Paso 3 · temas</p>
+          <h2 id="topics-title">Temas por los que podés preguntar</h2>
+        </div>
+        <button type="button" class="x" (click)="close()" aria-label="Cerrar">×</button>
+      </header>
+      <p class="lead">
+        Elegí un organismo: aparecen las preguntas posibles. Tocá una para enviarla.
+      </p>
+
+      <div class="mosaic">
+        @for (topic of topics(); track topic.id) {
+          <button
+            type="button"
+            class="tile"
+            [class.on]="selectedId === topic.id"
+            (click)="select(topic.id)"
+          >
+            <span class="code">{{ topic.code }}</span>
+            <strong>{{ topic.short }}</strong>
+            <span class="blurb">{{ topic.blurb }}</span>
+            <span class="n">{{ answeredCount(topic) }}/{{ topic.count }} contestadas</span>
+          </button>
+        }
+      </div>
+
+      @if (selected(); as topic) {
+        <section class="detail">
+          <p class="detail-kicker">{{ topic.category }}</p>
+          <p class="blurb-copy">{{ topic.blurb }}</p>
+
+          <p class="path-label">Preguntas de este tema</p>
+          <div class="q-list" role="list">
+            @for (row of questions(); track row.id) {
+              <button
+                type="button"
+                class="q-row"
+                role="listitem"
+                [class.done]="answered(row)"
+                [disabled]="!canAsk || answered(row)"
+                (click)="pick(row)"
+              >
+                <span class="mark" aria-hidden="true">{{ answered(row) ? "✓" : "·" }}</span>
+                <span class="text">
+                  <span class="prompt">{{ row.prompt }}</span>
+                  <span class="meta">
+                    <span>{{ row.difficulty }}</span>
+                    @if (answered(row)) {
+                      <span class="tag">Ya la contestaste</span>
+                    }
+                  </span>
+                </span>
+              </button>
+            }
+          </div>
+
+          @if (guideText()) {
+            <div class="guide-bar">
+              <p class="guide-copy">{{ guideText() }}</p>
+              <button type="button" class="ghost" (click)="guideNow()" [disabled]="!canAsk">
+                Usar esta guía
+              </button>
+            </div>
+          }
+
+          @if (!canAsk) {
+            <p class="hint">
+              Podés elegir el tema ahora. Enviar una pregunta se habilita después de las
+              {{ goldTotal }} consultas asignadas.
+            </p>
+          }
+        </section>
+      }
+    </div>
+  </div>
+}

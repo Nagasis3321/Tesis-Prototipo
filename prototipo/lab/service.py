@@ -28,7 +28,15 @@ from prototipo.lab.export import (
     manifest,
     sha256_hex,
 )
-from prototipo.lab.seed import CANONICAL_COMPARE, GOLD, demo_state
+from prototipo.lab.seed import (
+    CANONICAL_COMPARE,
+    GOLD,
+    GOLD_PER_SESSION,
+    SUGGESTED_EXTRA,
+    campaign_methods_for_turn,
+    demo_state,
+    next_gold_id,
+)
 from prototipo.lab.stats import alerts, method_stats, totals, user_stats, valid_traces
 from prototipo.lab.store import LabStore, get_store
 
@@ -52,13 +60,15 @@ def _hash(text: str) -> int:
 
 
 def _pick_gold(gold: list[dict[str, Any]], n: int, seed: str) -> list[str]:
-    copy = list(gold)
+    """Sortea hasta `n` ids del banco. Con pool > n, cada semilla (tester) ve otro subconjunto."""
+    copy = [item for item in gold if item.get("id")]
     h = _hash(seed)
     for i in range(len(copy) - 1, 0, -1):
         h = (h * 1664525 + 1013904223) & 0xFFFFFFFF
         j = h % (i + 1)
         copy[i], copy[j] = copy[j], copy[i]
-    return [item["id"] for item in copy[:n]]
+    take = max(0, int(n))
+    return [str(item["id"]) for item in copy[:take]]
 
 
 def _shuffle(items: list[str], seed: str) -> list[str]:
@@ -72,7 +82,9 @@ def _shuffle(items: list[str], seed: str) -> list[str]:
 
 
 def _canonical_methods(seed: str) -> list[str]:
-    return _shuffle(list(CANONICAL_COMPARE), seed)
+    from prototipo.lab.seed import freeze_six_methods
+
+    return freeze_six_methods(seed)
 
 
 def _normalize_likert(scores: dict[str, Any]) -> dict[str, int]:
@@ -193,6 +205,7 @@ class LabService:
             "methods": method_stats(state),
             "users": user_stats(state),
             "alerts": alerts(state) if include_alerts else [],
+            "suggested_queries": [dict(item) for item in SUGGESTED_EXTRA],
         }
 
     def _scope_state(self, state: dict[str, Any], pid: str) -> dict[str, Any]:
@@ -296,7 +309,7 @@ class LabService:
         def mut(state: dict[str, Any]) -> dict[str, Any]:
             person = self._require(state, participant_id)
             protocol_cfg = state["protocol"]
-            n_gold = int(protocol_cfg.get("gold_per_session") or 3)
+            n_gold = int(protocol_cfg.get("gold_per_session") or GOLD_PER_SESSION)
             gold_ids = _pick_gold(
                 state["gold"] or GOLD,
                 n_gold,
@@ -321,6 +334,30 @@ class LabService:
 
         self.store.mutate(mut)
         return self.session_bundle(participant_id)
+
+    def campaign_techniques_for_compare(
+        self, participant_id: Optional[str]
+    ) -> Optional[list[str]]:
+        """Terna rotativa del turno gold. None si no hay bloque compare de campaña."""
+        if not participant_id:
+            return None
+        state = self.store.snapshot()
+        person = None
+        for row in state.get("participants") or []:
+            if row.get("id") == participant_id:
+                person = row
+                break
+        if not person:
+            return None
+        assigned = person.get("assigned") or {}
+        if str(assigned.get("protocol") or "") != "compare":
+            return None
+        methods = [str(m).strip() for m in (assigned.get("method_ids") or []) if m]
+        if not methods:
+            return None
+        turn = int(assigned.get("current_query_index") or 0)
+        seed = str(assigned.get("seed") or person.get("id") or "elm")
+        return campaign_methods_for_turn(methods, turn, seed)
 
     def set_current(self, participant_id: str) -> dict[str, Any]:
         def mut(state: dict[str, Any]) -> dict[str, Any]:
@@ -476,17 +513,17 @@ class LabService:
 
     def add_gold(self, body: dict[str, Any]) -> dict[str, Any]:
         def mut(state: dict[str, Any]) -> dict[str, Any]:
-            n = len(state["gold"]) + 1
             prompt = (body.get("prompt") or "").strip()
             if not prompt:
                 raise LabError("Hace falta la consulta gold.")
             state["gold"].append(
                 {
-                    "id": f"G{n:02d}",
+                    "id": next_gold_id(state["gold"]),
                     "category": (body.get("category") or "General").strip(),
                     "difficulty": body.get("difficulty") or "media",
                     "prompt": prompt,
                     "expected_hint": (body.get("expected_hint") or body.get("expectedHint") or "").strip(),
+                    "gold_answer": (body.get("gold_answer") or body.get("goldAnswer") or "").strip(),
                 }
             )
             return state
@@ -521,7 +558,7 @@ class LabService:
             if not person.get("consent_at"):
                 return state
             proto = state["protocol"]
-            gold_id, gold_prompt = self._current_gold(person, state)
+            gold_id, gold_prompt = self._resolve_query_id(person, state, question)
             from prototipo.http.request_context import set_participant
             from prototipo.data.s5_metrics import apply_to_mapping
 
@@ -595,7 +632,7 @@ class LabService:
             if not person.get("consent_at"):
                 return state
             proto = state["protocol"]
-            gold_id, gold_prompt = self._current_gold(person, state)
+            gold_id, gold_prompt = self._resolve_query_id(person, state, question)
             from prototipo.http.request_context import set_participant
 
             set_participant(person["id"])
@@ -638,6 +675,15 @@ class LabService:
                     "s4_fallback": bool(s4_fallback),
                     "at": now_iso(),
                 }
+                if run.get("ragas") is not None:
+                    row["ragas"] = run.get("ragas")
+                if run.get("compressed_context"):
+                    row["compressed_context"] = run.get("compressed_context")
+                from prototipo.data.ragas_metrics import build_metrics_json
+
+                metrics_json = build_metrics_json(row)
+                if metrics_json:
+                    row["metrics_json"] = metrics_json
                 state["traces"].append(row)
                 last_turn = {
                     "question": row["query"],
@@ -693,7 +739,9 @@ class LabService:
             patched = self._patch_unrated_trace(state, person["id"], attach)
             if not patched:
                 turn = state.get("last_turn") or {}
-                gold_id, gold_prompt = self._current_gold(person, state)
+                gold_id, gold_prompt = self._resolve_query_id(
+                    person, state, str(turn.get("question") or "")
+                )
                 proto = state["protocol"]
                 state["traces"].append(
                     {
@@ -753,7 +801,9 @@ class LabService:
             )
             if not patched:
                 turn = state.get("last_turn") or {}
-                gold_id, gold_prompt = self._current_gold(person, state)
+                gold_id, gold_prompt = self._resolve_query_id(
+                    person, state, str(turn.get("question") or "")
+                )
                 proto = state["protocol"]
                 state["traces"].append(
                     {
@@ -866,13 +916,58 @@ class LabService:
         assigned = person.get("assigned") or {}
         ids = assigned.get("gold_query_ids") or []
         idx = int(assigned.get("current_query_index") or 0)
-        if not ids:
+        if not ids or idx >= len(ids):
             return None, ""
-        gold_id = ids[min(idx, len(ids) - 1)]
+        gold_id = ids[idx]
         for item in state.get("gold") or []:
             if item.get("id") == gold_id:
                 return gold_id, item.get("prompt") or ""
         return gold_id, ""
+
+    def _match_gold_prompt(self, state: dict[str, Any], question: str) -> tuple[Optional[str], str]:
+        q = (question or "").strip()
+        if not q:
+            return None, ""
+        for item in state.get("gold") or []:
+            if str(item.get("prompt") or "").strip() == q:
+                return str(item.get("id") or ""), str(item.get("prompt") or "")
+        for item in SUGGESTED_EXTRA:
+            if str(item.get("prompt") or "").strip() == q:
+                return str(item.get("id") or ""), str(item.get("prompt") or "")
+        return None, ""
+
+    def _libre_query_id(self, person: dict[str, Any], state: dict[str, Any], question: str) -> str:
+        q = (question or "").strip()
+        pid = person.get("id")
+        for row in state.get("traces") or []:
+            if row.get("participant_id") != pid:
+                continue
+            if str(row.get("query") or "").strip() != q:
+                continue
+            existing = str(row.get("query_id") or "").strip()
+            if existing:
+                return existing
+        used = {
+            str(row.get("query_id") or "")
+            for row in (state.get("traces") or [])
+            if row.get("participant_id") == pid
+        }
+        n = 1
+        while f"L{n:02d}" in used:
+            n += 1
+        return f"L{n:02d}"
+
+    def _resolve_query_id(
+        self, person: dict[str, Any], state: dict[str, Any], question: str
+    ) -> tuple[Optional[str], str]:
+        gold_id, gold_prompt = self._current_gold(person, state)
+        if gold_id:
+            return gold_id, gold_prompt
+        matched_id, matched_prompt = self._match_gold_prompt(state, question)
+        if matched_id:
+            return matched_id, matched_prompt
+        q = (question or "").strip()
+        return self._libre_query_id(person, state, q), q
 
     def _patch_open_trace(
         self,
@@ -928,7 +1023,110 @@ class LabService:
             "totals": totals(state),
             "techniques": method_stats(state),
             "participants": user_stats(state),
+            "non_human": self.non_human_metrics()["table"],
         }
+
+    def non_human_metrics(self) -> dict[str, Any]:
+        store = self.store
+        aggregate = store.ragas_aggregate()
+        from prototipo.evaluation.non_human import resolve_engine
+        from prototipo.evaluation.non_human.contract import METRIC_KEYS
+
+        engine = resolve_engine()
+        sample = store.list_ragas(limit=50)
+        return {
+            "table": {
+                "schema": "tesis.non_human.ui_table.v1",
+                "source": "lab_ragas_scores",
+                "n_records": aggregate.get("n_records") or 0,
+                "techniques": aggregate.get("techniques") or [],
+                "columns": [
+                    "technique_id",
+                    "n_ready",
+                    *[f"mean_{k}" for k in METRIC_KEYS],
+                    "tokens_pre",
+                    "tokens_post",
+                    "compression_ratio",
+                    "t_comp_ms",
+                    "t_inf_ms",
+                ],
+                "metrics": list(METRIC_KEYS),
+                "meaning": {
+                    "faithfulness": "Acierto de la respuesta vs contexto inyectado (alucinación)",
+                    "answer_relevancy": "Acierto de la respuesta vs la pregunta",
+                    "context_precision": "Valor del contexto comprimido respecto a la pregunta",
+                },
+            },
+            "store": aggregate,
+            "engine": type(engine).__name__,
+            "sample": sample,
+        }
+
+    def rescore_non_human(self, run_id: Optional[str] = None) -> dict[str, Any]:
+        """Re-puntúa pending/skipped/error, stub y fallbacks no-LLM."""
+        from prototipo.evaluation.non_human import NonHumanAnalysisService
+
+        store = self.store
+        # Reencolar stub y jueces léxicos para obtener scores del motor activo (llm/auto).
+        requeue_rows = [
+            row
+            for row in store.list_ragas(limit=5000)
+            if (row.get("source") or "").startswith("stub")
+            or row.get("judge_model") == "stub"
+            or (row.get("source") or "") in ("content_reference_free", "content_judge")
+            or str(row.get("judge_model") or "").startswith("content")
+        ]
+        for row in requeue_rows:
+            store.update_ragas_score(
+                str(row["score_id"]),
+                {
+                    "status": "pending",
+                    "source": row.get("source") or "queued_rescore",
+                    "faithfulness": None,
+                    "answer_relevancy": None,
+                    "context_precision": None,
+                    "judge_model": None,
+                    "reason": "queued_rescore_for_active_engine",
+                },
+            )
+        service = NonHumanAnalysisService()
+        updated = service.rescore_pending_from_db(run_id=run_id)
+        return {
+            "updated": len(updated),
+            "stub_queued": len(requeue_rows),
+            "requeued": len(requeue_rows),
+            "engine": type(service.engine).__name__,
+            "records": updated[:50],
+        }
+
+    def save_ragas_scores(
+        self,
+        records: list[dict[str, Any]],
+        *,
+        participant_id: Optional[str] = None,
+        conversation_id: Optional[int] = None,
+        kb_fingerprint: Optional[str] = None,
+        question: Optional[str] = None,
+        compare_run_id: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Upsert canónico en lab_ragas_scores (escala miles de preguntas)."""
+        if not records:
+            return {"saved": 0}
+        from prototipo.data.db.ragas_repo import row_from_record
+
+        rows = [
+            row_from_record(
+                record,
+                participant_id=participant_id,
+                conversation_id=conversation_id,
+                kb_fingerprint=kb_fingerprint,
+                question=question,
+                compare_run_id=compare_run_id,
+            )
+            for record in records
+        ]
+        saved = self.store.upsert_ragas_scores(rows)
+        return {"saved": saved, "run_id": rows[0].get("run_id") if rows else None}
 
     def metrics_for_technique(self, method_id: str) -> dict[str, Any]:
         state = self.store.snapshot()
@@ -940,12 +1138,24 @@ class LabService:
             if (row.get("method_id") or "identity") == method_id
         ]
         if not techniques and not traces:
-            raise LabError(f"No hay métricas para la técnica {method_id}.", 404)
+            # Aún puede haber solo scores RAGAS sin trazas humanas.
+            db_rows = self.store.list_ragas(technique_id=method_id, limit=200)
+            if not db_rows:
+                raise LabError(f"No hay métricas para la técnica {method_id}.", 404)
+        else:
+            db_rows = self.store.list_ragas(technique_id=method_id, limit=500)
+        from prototipo.evaluation.non_human import aggregate_records
+
         return {
             "method_id": method_id,
             "stats": techniques[0] if techniques else None,
             "traces": traces,
             "n_traces": len(traces),
+            "non_human": {
+                "source": "lab_ragas_scores",
+                "records": db_rows,
+                "aggregate": (aggregate_records(db_rows) or [None])[0],
+            },
         }
 
     def metrics_for_participant(self, participant_id: str) -> dict[str, Any]:
@@ -996,6 +1206,32 @@ class LabService:
                 "traces": scoped.get("traces") or [],
             },
         }
+
+
+    def research_p1(self, **kw):
+        from prototipo.evaluation.research.queries import p1_faithfulness_vs_compression
+
+        return p1_faithfulness_vs_compression(**kw)
+
+    def research_p2(self, **kw):
+        from prototipo.evaluation.research.queries import p2_latency_cost_table
+
+        return p2_latency_cost_table(**kw)
+
+    def research_p3(self, **kw):
+        from prototipo.evaluation.research.queries import p3_human_vs_ragas
+
+        return p3_human_vs_ragas(**kw)
+
+    def list_instances(self, **kw):
+        from prototipo.evaluation.research.queries import list_instances
+
+        return list_instances(**kw)
+
+    def audit_card(self, compare_run_id: str, **kw):
+        from prototipo.evaluation.research.queries import audit_card
+
+        return audit_card(compare_run_id, **kw)
 
 
 def lab_service() -> LabService:

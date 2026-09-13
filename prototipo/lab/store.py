@@ -15,8 +15,15 @@ from prototipo.data.db.engine import database_url, dialect_name, make_engine, ma
 from prototipo.data.db.mapper import load_state, persist_state, table_counts
 from prototipo.data.db.migrate import ensure_columns
 from prototipo.data.db.models import Base, LabAuditLog, LabProtocol
+from prototipo.data.db.ragas_repo import (
+    aggregate_by_technique as ragas_aggregate_by_technique,
+    apply_ragas_update,
+    list_rescore_candidates,
+    list_scores as list_ragas_scores,
+    upsert_scores as upsert_ragas_rows,
+)
 from prototipo.data.ledger import bump_revision, ensure_ledger
-from prototipo.lab.seed import demo_state, empty_state
+from prototipo.lab.seed import apply_canonical_campaign, demo_state, empty_state
 
 _lock = threading.RLock()
 _store: Optional["LabStore"] = None
@@ -131,6 +138,79 @@ class LabStore:
         with self._factory() as session:
             return table_counts(session)
 
+    def upsert_ragas_scores(self, rows: list[dict[str, Any]]) -> int:
+        """Persiste análisis no humano en lab_ragas_scores (canónico)."""
+        if not rows:
+            return 0
+        with _lock:
+            with self._factory() as session:
+                n = upsert_ragas_rows(session, rows)
+                session.commit()
+                return n
+
+    def ragas_aggregate(self) -> dict[str, Any]:
+        with self._factory() as session:
+            return ragas_aggregate_by_technique(session)
+
+    def list_ragas(
+        self,
+        *,
+        technique_id: Optional[str] = None,
+        run_id: Optional[str] = None,
+        status: Optional[str] = None,
+        conversation_id: Optional[str | int] = None,
+        limit: int = 500,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        with self._factory() as session:
+            return list_ragas_scores(
+                session,
+                technique_id=technique_id,
+                run_id=run_id,
+                status=status,
+                conversation_id=str(conversation_id) if conversation_id is not None else None,
+                limit=limit,
+                offset=offset,
+            )
+
+    def ragas_rescore_candidates(
+        self, *, run_id: Optional[str] = None, limit: int = 500
+    ) -> list[dict[str, Any]]:
+        with self._factory() as session:
+            return list_rescore_candidates(session, run_id=run_id, limit=limit)
+
+    def update_ragas_score(self, score_id: str, ragas: dict[str, Any]) -> Optional[dict[str, Any]]:
+        with _lock:
+            with self._factory() as session:
+                row = apply_ragas_update(session, score_id, ragas)
+                session.commit()
+                return row
+
+    def research_p1(self, **kw: Any) -> dict[str, Any]:
+        from prototipo.evaluation.research.queries import p1_faithfulness_vs_compression
+
+        return p1_faithfulness_vs_compression(**kw)
+
+    def research_p2(self, **kw: Any) -> dict[str, Any]:
+        from prototipo.evaluation.research.queries import p2_latency_cost_table
+
+        return p2_latency_cost_table(**kw)
+
+    def research_p3(self, **kw: Any) -> dict[str, Any]:
+        from prototipo.evaluation.research.queries import p3_human_vs_ragas
+
+        return p3_human_vs_ragas(**kw)
+
+    def research_instances(self, **kw: Any) -> dict[str, Any]:
+        from prototipo.evaluation.research.queries import list_instances
+
+        return list_instances(**kw)
+
+    def research_audit(self, compare_run_id: str, **kw: Any) -> Optional[dict[str, Any]]:
+        from prototipo.evaluation.research.queries import audit_card
+
+        return audit_card(compare_run_id, **kw)
+
     def _bootstrap(self) -> None:
         with self._factory() as session:
             proto = session.get(LabProtocol, 1)
@@ -147,6 +227,15 @@ class LabStore:
                 if not state.get("participants"):
                     persist_state(session, demo_state(), previous=state)
                     session.commit()
+            self._ensure_canonical_campaign(session)
+
+    def _ensure_canonical_campaign(self, session: Session) -> None:
+        state = load_state(session)
+        next_state, changed = apply_canonical_campaign(state)
+        if not changed:
+            return
+        persist_state(session, next_state, previous=state)
+        session.commit()
 
     def _import_legacy_json(self, session: Session) -> bool:
         raw_path = os.environ.get("TESIS_LAB_IMPORT_JSON", "").strip()

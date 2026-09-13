@@ -1,14 +1,12 @@
-# RECOMP / summarization — extractivo query-aware (inferencia sobre top-k)
+# RECOMP — extractivo query-aware (inferencia sobre top-k)
 
-Motor: `engine.py`. Fachadas: `techniques/recomp.py` (`method_id=recomp`) y
-`techniques/summarization.py` (alias, `method_id=summarization`). Ambas
-hablan el mismo `RecompEngine`. El catálogo apunta las dos claves a
-`RecompTechnique`; `MethodCatalog.build` pisa `method_id` con el id pedido.
-Mismos params → **el mismo texto**.
+Motor: `engine.py`. Fachada: `techniques/recomp.py` (`method_id=recomp`).
+**No** comparte motor con `summarization` (ese id es abstractivo DistilBART
+en `modules/summarization/`). Desacople deliberado extractivo vs abstractivo.
 
-Anclas: `xu2024recomp` (ICLR 2024, OpenReview mlJLVigNHp / arXiv 2310.04408)
-y `lewis2020bart` (ACL 2020) como **lo que no se implementa**. Docs:
-`tecnica-summarization.md`, `nucleo-reduccion.md` §5–6.
+Anclas: `xu2024recomp` (ICLR 2024, OpenReview mlJLVigNHp / arXiv 2310.04408).
+La rama abstractiva del paper (BART) se experimenta vía el id `summarization`,
+no aquí. Docs: `tecnica-summarization.md`, `nucleo-reduccion.md` §5–6.
 
 ---
 
@@ -34,7 +32,7 @@ En Xu hay dos compresores. El prototipo implementa **solo el extractivo**.
 
 | Cosa | Por qué no es esto |
 |------|-------------------|
-| **BART abstractivo** (`lewis2020bart`) | Encoder–decoder que *escribe* un párrafo nuevo. Puede fundir “turno web” de un PDF con “turno presencial” de otro e inventar un requisito. **No se carga, no se descarga, no hay rama `backend=library`.** |
+| **BART abstractivo** (`lewis2020bart`) | Encoder–decoder que *escribe* un párrafo nuevo. Vive en `modules/summarization` (`backend=library`), no en este motor. |
 | **RAPTOR** (`sarthi2024raptor`) | Árbol de clustering + resúmenes *offline* sobre el índice. Es **S3** (`Chunker` / `IndexWriter`), no un paso S5 sobre el top-k. No implementar acá. |
 | **LLMLingua / LongLLMLingua / LLMLingua-2** | Poda de *tokens* del prompt (PPL / encoder de token). RECOMP elige *oraciones enteras* del retrieval. |
 | **pruning / EXIT / CPC** | Misma unidad oración, otra familia (`prune`) y otro criterio (ratio / vecinas / coseno BoW). RECOMP presupuesta **tokens**, no `keep_ratio`. |
@@ -59,8 +57,8 @@ horario “de 8 a 14” o un arancel mal parafraseado es un error de producto,
 no un matiz estilístico. Por eso el default es **extractivo**. Wang EMNLP
 2024 recomienda RECOMP en RAG *si se puede*; se puede, sin BART.
 
-El id de catálogo `summarization` **no es ambiguo**: es este extractivo,
-alias de `recomp`. No hay segundo motor abstractivo “por si acaso”.
+El id `recomp` es **solo** este extractivo. El id `summarization` es otro
+motor (abstractivo / proxy offline) — no confundir en campañas ni YAML.
 
 ---
 
@@ -114,7 +112,7 @@ chico cuando hay overlap.
 | `s5_unit` | `sentence` |
 | `s5_extractive` | `true` |
 | `s5_backend` | `offline` |
-| `s5_method` | `recomp` o `summarization` según el id del input |
+| `s5_method` | `recomp` |
 
 **Entrada.** Chunks del top-k + pregunta. Params: `max_tokens`.
 
@@ -132,10 +130,10 @@ No se mutan los `Chunk` de entrada. No hay Docker ni pesos.
 
 ## 7. Cómo se encadena
 
-RECOMP/summarization es un paso S5 sobre el texto del retrieval. Si
-**antes** corre rerank (C-RS, C-RST), el resumen solo ve PDFs ya
-filtrados: menos fusión cruzada entre trámites. Si pruning corre antes
-(C-PS), trabaja sobre texto agujereado: peor; el diseño lo evita.
+RECOMP es un paso S5 extractivo sobre el texto del retrieval. La cadena
+C-RS usa `summarization` (abstractivo), no este id. Si pruning corre
+antes (C-PS), un resumen trabaja sobre texto agujereado: peor; el
+diseño lo evita.
 
 Truncate **después** de 256 tok (C-ST, C-RST) casi nunca recorta: el cap
 de 1 200 caracteres es más holgado. RAPTOR no se “simula” encadenando

@@ -1,0 +1,124 @@
+@if (open && turn) {
+  <div class="overlay" (click)="close()">
+    <div
+      class="dialog"
+      role="dialog"
+      aria-labelledby="audit-title"
+      aria-modal="true"
+      (click)="$event.stopPropagation()"
+    >
+      <header>
+        <div>
+          <p class="kicker">Auditoría A/B</p>
+          <h2 id="audit-title">Consulta {{ index + 1 }} · métricas de prueba</h2>
+        </div>
+        <button type="button" class="x" (click)="close()" aria-label="Cerrar">×</button>
+      </header>
+
+      <p class="question">
+        <span>Consulta</span>
+        {{ turn.question }}
+      </p>
+
+      <div class="meta">
+        <span>Elegida: opción {{ turn.choice || "—" }}</span>
+        <span>{{ humanLine() }}</span>
+        @if (turn.at) {
+          <span>{{ turn.at | date: "dd/MM/yyyy HH:mm" }}</span>
+        }
+      </div>
+
+      <div class="arms">
+        @for (opt of arms(); track opt.label) {
+          <article class="arm" [class.chosen]="isChosen(opt)">
+            <div class="arm-head">
+              <strong>Opción {{ opt.label }}</strong>
+              <span class="pipe">{{ methodLabel(opt.methodId) }}</span>
+              @if (isChosen(opt)) {
+                <span class="badge">Preferida</span>
+              }
+            </div>
+            @if (opt.methodId) {
+              <p class="method-id">Pipeline: <code>{{ opt.methodId }}</code></p>
+            }
+
+            <ul class="rows">
+              <li>
+                <span class="label">RAGAS</span>
+                <span class="value">
+                  Faithfulness {{ fmtRagas(opt.ragas?.faithfulness) }}
+                  · Relevancy {{ fmtRagas(opt.ragas?.answer_relevancy) }}
+                  · Precision {{ fmtRagas(opt.ragas?.context_precision) }}
+                  <em>({{ ragasStatus(opt) }})</em>
+                </span>
+              </li>
+              <li>
+                <span class="label">Tokens LLM</span>
+                <span class="value">
+                  in {{ fmtNum(opt.tokensIn) }} · out {{ fmtNum(opt.tokensOut) }}
+                </span>
+              </li>
+              <li>
+                <span class="label">Contexto</span>
+                <span class="value">
+                  recibidos {{ fmtNum(opt.tokensReceived) }}
+                  · reducidos a {{ fmtNum(opt.tokensReducedTo) }}
+                  · recortados {{ fmtNum(opt.tokensCut) }}
+                  · {{ compressionPct(opt) }}
+                </span>
+              </li>
+              <li>
+                <span class="label">Latencia total</span>
+                <span class="value">
+                  {{ fmtMs(opt.latencyMs) }}
+                  @if (opt.answerFromT0Ms != null && opt.answerFromT0Ms !== opt.latencyMs) {
+                    <em>(t0→respuesta {{ fmtMs(opt.answerFromT0Ms) }})</em>
+                  }
+                </span>
+              </li>
+              <li>
+                <span class="label">Tiempos</span>
+                <span class="value">
+                  T_retrieve {{ fmtMs(opt.retrieveMs) }}
+                  · T_comp {{ fmtMs(opt.reduceMs) }}
+                  · T_inf {{ fmtMs(opt.llmMs) }}
+                </span>
+              </li>
+              <li>
+                <span class="label">Hitos desde t0</span>
+                <span class="value">
+                  reduce listo {{ fmtMs(opt.reduceDoneFromT0Ms) }}
+                  · envío LLM {{ fmtMs(opt.llmSendFromT0Ms) }}
+                  · respuesta {{ fmtMs(opt.answerFromT0Ms) }}
+                </span>
+              </li>
+              <li>
+                <span class="label">Velocidad</span>
+                <span class="value">
+                  {{
+                    opt.processingSpeedTokS != null
+                      ? fmtNum(opt.processingSpeedTokS, 1) + " tok/s (compresión)"
+                      : "—"
+                  }}
+                </span>
+              </li>
+              <li>
+                <span class="label">Costo est.</span>
+                <span class="value">
+                  Claude {{ fmtUsd(opt.costClaudeUsd) }}
+                  · Groq {{ fmtUsd(opt.costGroqUsd) }}
+                </span>
+              </li>
+              @if (isChosen(opt)) {
+                <li>
+                  <span class="label">Valoración humana</span>
+                  <span class="value">{{ humanLine() }} (opción preferida)</span>
+                </li>
+              }
+            </ul>
+          </article>
+        }
+      </div>
+    </div>
+  </div>
+}

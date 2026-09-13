@@ -49,20 +49,34 @@ Fuente del gráfico: [`flujo.mmd`](flujo.mmd).
 | Tiempo de respuesta total | ~0,7 s |
 | Calidad esperada (trámites) | Alta (4/5): extractivo, query-aware, no parafrasea plazos. |
 | Veredicto | Recomendada — hipótesis fuerte del TFC |
-| YAML | `rerank_then_llmlingua2` (a crear) |
-| Params | top_n=7, luego target_tokens=400 |
+| YAML | `rerank_then_llmlingua2` (implementado) |
+| Params | top_n=7 + backend=library (rerank); target_tokens=400 (llmlingua2) |
 
 
 **Riesgo principal:** Si S4 no trajo la sede, Lingua no la alucina (bien) y Groq tampoco la sabe (mal de retrieval, no de S5).
 
-Cifras = orden de magnitud (escenario 6 chunks × ~800 tok). Los stubs del prototipo aún no comprimen. Groq caja negra: el tiempo total incluye S6.
+Cifras = orden de magnitud (escenario 6 chunks × ~800 tok). Groq caja negra: el tiempo total incluye S6.
 
-## Cómo se haría en el prototipo
+## Cómo se hace en el prototipo
 
-1. Confirmar que cada `method` del YAML existe en `compression/catalog/methods.yaml` (ya están los ids).
-2. Crear `prototipo/compression/sequences/rerank_then_llmlingua2.yaml` con `name: rerank_then_llmlingua2` y los `steps` de esta combinación.
+YAML: [`prototipo/compression/sequences/rerank_then_llmlingua2.yaml`](../../../../prototipo/compression/sequences/rerank_then_llmlingua2.yaml).
+
+```yaml
+name: rerank_then_llmlingua2
+steps:
+  - method: rerank
+    params: { top_n: 7, backend: library }   # CrossEncoder; fallback offline
+  - method: llmlingua2
+    params: { target_tokens: 400, backend: auto }  # library si hay llmlingua; offline en CI
+```
+
+1. Métodos en `compression/catalog/methods.yaml` (`rerank`, `llmlingua2`).
+2. Rerank paper-faithful: `modules/rerank/` con `backend=library` (CrossEncoder). CI sin deps → offline + warning.
 3. No tocar S1, S3, S6 ni `POST /answer/`.
 4. Correrla como **una** rama: `["identity", "truncate_chars", "rerank_then_llmlingua2"]`.
-5. Reusar modelos en memoria según [`matriz-reuso.md`](../00-shared/matriz-reuso.md).
+5. Llamada: `run_compression_sequence("rerank_then_llmlingua2", ...)`.
+6. Reusar modelos en memoria según [`matriz-reuso.md`](../00-shared/matriz-reuso.md).
+
+NOTES: `prototipo/compression/sequences/rerank_then_llmlingua2.NOTES.md`.
 
 Contrato de cadena: [`pipeline-comun.md`](../00-shared/pipeline-comun.md).

@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from prototipo.data.ids import durable_id
+from prototipo.data.ragas_metrics import build_metrics_json, pick_ragas
 from prototipo.data.s5_metrics import pick_metrics
 
 _WS = re.compile(r"\s+")
@@ -265,17 +266,22 @@ def record_compare_run(
     for index, run in enumerate(runs):
         method_id = str(run.get("technique_id") or run.get("method_id") or "identity")
         label = tags[index] if index < len(tags) else chr(65 + index)
-        arms.append(
-            {
-                "label": label,
-                "technique_id": method_id,
-                "answer": str(run.get("answer") or ""),
-                "tokens_in": run.get("tokens_in"),
-                "tokens_out": run.get("tokens_out"),
-                "latency_ms": int(run.get("latency_ms") or 0),
-                **pick_metrics(run),
-            }
-        )
+        arm = {
+            "label": label,
+            "technique_id": method_id,
+            "answer": str(run.get("answer") or ""),
+            "tokens_in": run.get("tokens_in"),
+            "tokens_out": run.get("tokens_out"),
+            "latency_ms": int(run.get("latency_ms") or 0),
+            **pick_metrics(run),
+        }
+        if run.get("compressed_context"):
+            arm["compressed_context"] = str(run.get("compressed_context") or "")
+        ragas = pick_ragas(run)
+        if ragas is not None:
+            arm["ragas"] = ragas
+            arm["metrics_json"] = build_metrics_json(run)
+        arms.append(arm)
         touch_technique(state, method_id, n_shown=1, n_responses=1)
         if question:
             hit_query(state, question, technique_id=method_id, count_hit=False)

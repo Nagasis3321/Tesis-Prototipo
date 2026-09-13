@@ -77,7 +77,7 @@ def test_rerank_puts_relevant_chunk_first_and_drops_tail():
 
 
 def test_pruning_is_shorter_and_extractive():
-    state = _run("pruning", keep_ratio=0.4)
+    state = _run("pruning", keep_ratio=0.4, scorer="overlap", backend="offline")
     out = joined_text(state.candidates.chunks)
     origin = "\n\n".join(c["text"] for c in CANDIDATES)
     assert len(out) < len(origin)
@@ -85,17 +85,19 @@ def test_pruning_is_shorter_and_extractive():
 
 
 def test_summarization_respects_max_tokens():
-    state = _run("summarization", max_tokens=40)
+    state = _run("summarization", max_tokens=40, backend="offline")
     assert count_tokens(joined_text(state.candidates.chunks)) <= 48
     assert "DNI" in joined_text(state.candidates.chunks) or "horario" in joined_text(
         state.candidates.chunks
     ).lower()
 
 
-def test_recomp_alias_is_extractive_like_summarization():
+def test_summarization_is_decoupled_from_recomp():
     recomp = _run("recomp", max_tokens=40)
-    summary = _run("summarization", max_tokens=40)
-    assert joined_text(recomp.candidates.chunks) == joined_text(summary.candidates.chunks)
+    summary = _run("summarization", max_tokens=40, backend="offline")
+    # Mismos fixtures pueden solaparse en texto, pero la forma de salida difiere.
+    assert [c.id for c in summary.candidates.chunks] == ["summary"]
+    assert "summary" not in [c.id for c in recomp.candidates.chunks]
 
 
 def test_llmlingua2_offline_hits_token_budget():
@@ -125,7 +127,11 @@ def test_compact_exit_and_cpc_reduce():
 def test_compare_identity_truncate_and_pruning_are_distinct_on_long_text():
     bundle = generate_labeled_contexts(
         QUESTION,
-        ["identity", "truncate_chars", "pruning"],
+        [
+            "identity",
+            "truncate_chars",
+            {"id": "pruning", "params": {"scorer": "overlap", "backend": "offline"}},
+        ],
         candidates=CANDIDATES,
     )
     by_id = bundle.by_technique()

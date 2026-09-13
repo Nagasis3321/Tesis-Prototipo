@@ -159,16 +159,19 @@ def test_to_display_dict_hides_technique_id_by_default():
         assert "compressed_context" in card
         assert "answer" in card
         assert "user_rating" in card
-        assert "tokens_in" in card
-        assert "tokens_out" in card
-        assert "latency_ms" in card
-        assert "automated_scores" in card
+        for hidden in ("tokens_in", "tokens_out", "latency_ms", "automated_scores", "technique_id"):
+            assert hidden not in card
 
     assert "technique_id" not in json.dumps(blind)
     assert [card["technique_id"] for card in revealed["trials"]] == [
         "truncate_chars",
         "identity",
     ]
+    for card in revealed["trials"]:
+        assert "tokens_in" in card
+        assert "tokens_out" in card
+        assert "latency_ms" in card
+        assert "automated_scores" in card
 
 
 def test_automated_scores_pending_shape():

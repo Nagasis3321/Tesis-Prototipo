@@ -1,0 +1,80 @@
+# Override Hostinger + Nginx Proxy Manager.
+# No publica 80/443 (los tiene nginx-proxy-manager).
+# web y api entran a la red pública para que NPM resuelva tesis-web / tesis-api.
+#
+#   docker compose -f prototipo/deploy/docker-compose.yml \
+#     -f prototipo/deploy/docker-compose.vps.yml \
+#     -f prototipo/deploy/docker-compose.npm.yml up -d --build
+
+services:
+  api:
+    container_name: tesis-api
+    volumes: !override
+      # Dataset ElMisio (S4 retrieve + contexto para S5). No bind-mountear prototipo/.
+      - ../../ChatBot_ElMisio-GitLab/backend/base_conocimiento_resumido:/app/ChatBot_ElMisio-GitLab/backend/base_conocimiento_resumido:ro
+      - ../../ChatBot_ElMisio-GitLab/backend/base_conocimiento_original:/app/ChatBot_ElMisio-GitLab/backend/base_conocimiento_original:ro
+      - ../../ChatBot_ElMisio-GitLab/backend/App/faiss_index:/app/ChatBot_ElMisio-GitLab/backend/App/faiss_index
+      - ../../ChatBot_ElMisio-GitLab/backend/data:/app/ChatBot_ElMisio-GitLab/backend/data:ro
+      - ../../.hf-cache:/app/.hf-cache
+    ports: !override
+      - "127.0.0.1:8000:8000"
+    networks:
+      - default
+      - publica
+
+  postgres:
+    container_name: tesis-postgres
+    ports: !override
+      - "127.0.0.1:5433:5432"
+    networks:
+      - default
+
+  redis:
+    container_name: tesis-redis
+    ports: !reset []
+    networks:
+      - default
+
+  web:
+    container_name: tesis-web
+    ports: !reset []
+    networks:
+      - default
+      - publica
+
+  # Backup diario 00:05 America/Sao_Paulo (cada 4 días o si hubo mucho tráfico).
+  db-backup:
+    image: docker:27-cli
+    container_name: tesis-db-backup
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./scripts/db:/scripts:ro
+      - /home/isaac/backups/tesis-lab:/home/isaac/backups/tesis-lab
+      - /home/isaac/.config/tesis-lab:/home/isaac/.config/tesis-lab:ro
+    environment:
+      BACKUP_ROOT: /home/isaac/backups/tesis-lab
+      SECRETS_FILE: /home/isaac/.config/tesis-lab/db.env
+      REPO_ROOT: /home/isaac/Tesis-Prototipo
+    entrypoint:
+      - /bin/sh
+      - -c
+      - apk add --no-cache bash coreutils tzdata >/dev/null && exec bash /scripts/backup_loop_entrypoint.sh
+
+  # UI web tipo DBeaver (usuario/contraseña) — exponer solo vía NPM + HTTPS.
+  adminer:
+    image: adminer:4
+    container_name: tesis-adminer
+    restart: unless-stopped
+    environment:
+      ADMINER_DEFAULT_SERVER: tesis-postgres
+      ADMINER_DESIGN: pepa-linha-dark
+    ports: []
+    networks:
+      - default
+      - publica
+
+networks:
+  publica:
+    external: true
+    name: infraestructura_red-publica

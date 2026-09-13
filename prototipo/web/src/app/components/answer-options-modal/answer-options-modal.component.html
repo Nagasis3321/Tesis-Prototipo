@@ -33,11 +33,18 @@
               [class.on]="picked === item.label"
               [class.dim]="picked && picked !== item.label"
               [attr.data-tone]="tone(item.label)"
+              role="button"
+              tabindex="0"
+              [attr.aria-pressed]="picked === item.label"
+              [attr.aria-label]="'Elegir opción ' + item.label"
+              (click)="pick(item.label)"
+              (keydown.enter)="pick(item.label)"
+              (keydown.space)="$event.preventDefault(); pick(item.label)"
             >
-              <button type="button" class="pick" (click)="pick(item.label)">
+              <div class="pick">
                 <span class="badge">{{ item.label }}</span>
                 <span class="hint">{{ picked === item.label ? "Elegida" : "Elegir esta" }}</span>
-              </button>
+              </div>
               <div class="body">
                 <app-answer-rich-text [text]="item.answer" />
               </div>

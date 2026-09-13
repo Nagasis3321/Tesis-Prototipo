@@ -38,10 +38,10 @@ def test_prune_and_cpc_wrappers_shorten():
 
 def test_extractive_summary_wrapper_uses_method_id():
     out, warnings = engines.extractive_summary(
-        CHUNKS, {"max_tokens": 40}, QUESTION, method_id="summarization"
+        CHUNKS, {"max_tokens": 40}, QUESTION, method_id="recomp"
     )
     assert out
-    assert any("summarization" in w for w in warnings)
+    assert any("recomp" in w for w in warnings)
     assert "DNI" in joined_text(out) or "RENAPER" in joined_text(out)
 
 

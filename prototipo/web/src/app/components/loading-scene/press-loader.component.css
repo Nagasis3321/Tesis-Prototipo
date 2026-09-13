@@ -6,16 +6,16 @@
   min-height: 0;
   overflow: hidden;
   container-type: size;
-  --color-bg: var(--load-sky-ink, #14181f);
-  --color-grounds: #1a3d66;
-  --color-coffee: rgb(108 182 255 / 0.88);
-  --color-water: rgb(108 182 255 / 0.18);
-  --color-lid: #1e3a5f;
-  --color-accent: #4a7eb8;
-  --color-carafe: rgb(168 212 255 / 0.22);
-  --color-filter: #1e3a5f;
-  --color-shading: rgb(0 0 0 / 0.18);
-  --color-highlight: rgb(168 212 255 / 0.14);
+  --color-bg: #14181f;
+  --color-grounds: #332409;
+  --color-coffee: rgb(51 36 9 / 0.85);
+  --color-water: rgb(94 230 235 / 0.15);
+  --color-lid: #332532;
+  --color-accent: #734952;
+  --color-carafe: rgb(255 246 235 / 0.2);
+  --color-filter: #332532;
+  --color-shading: rgb(0 0 0 / 0.12);
+  --color-highlight: rgb(255 255 255 / 0.1);
 }
 
 .wrapper {
@@ -132,7 +132,7 @@
   bottom: 5%;
   left: 5%;
   box-sizing: border-box;
-  background: rgb(168 212 255 / 0.05);
+  background: rgb(255 246 235 / 0.05);
   border-radius: 0 0 1rem 1rem;
   z-index: -1;
   overflow: hidden;

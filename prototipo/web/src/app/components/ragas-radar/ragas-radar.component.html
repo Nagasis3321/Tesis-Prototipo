@@ -1,0 +1,111 @@
+<section class="radar-card" aria-label="Comparación visual RAGAS y compresión">
+  <header class="head">
+    <div>
+      <p class="kicker">Comparativa de opciones</p>
+      <h3>{{ title }}</h3>
+      <p class="lead">
+        Cada color es una opción A/B/C y su técnica. Los cinco ejes (0–100) son fidelidad, relevancia,
+        precisión del contexto, tokens comprimidos y velocidad (menos latencia = más afuera).
+      </p>
+    </div>
+    @if (prepared.length >= 2) {
+      <div class="modes" role="group" aria-label="Cantidad de opciones en el gráfico">
+        <button type="button" [class.on]="compareCount === 2" (click)="setCompareCount(2)">
+          Ver 2
+        </button>
+        <button
+          type="button"
+          [class.on]="compareCount === 3"
+          [disabled]="prepared.length < 3"
+          (click)="setCompareCount(3)"
+        >
+          Ver 3
+        </button>
+      </div>
+    }
+  </header>
+
+  <div class="layout">
+    <div class="chart-wrap">
+      <svg
+        [attr.viewBox]="'0 0 ' + size + ' ' + size"
+        role="img"
+        [attr.aria-label]="title"
+      >
+        @for (ring of rings; track $index) {
+          <polygon class="ring" [attr.points]="ring" />
+        }
+        @for (line of axisLines; track $index) {
+          <line
+            class="spoke"
+            [attr.x1]="center"
+            [attr.y1]="center"
+            [attr.x2]="line.x2"
+            [attr.y2]="line.y2"
+          />
+        }
+        @for (row of visible; track row.id) {
+          @if (row.ready) {
+            <polygon
+              class="area"
+              [attr.points]="row.points"
+              [attr.fill]="row.color"
+              [attr.stroke]="row.color"
+            />
+          }
+        }
+        @for (lab of axisLabels; track lab.title) {
+          <text class="axis" [attr.x]="lab.x" [attr.y]="lab.y">{{ lab.title }}</text>
+        }
+      </svg>
+      @if (!anyReady) {
+        <p class="pending">{{ pendingCopy() }}</p>
+      }
+    </div>
+
+    <aside class="legend">
+      <p class="legend-title">Opciones, técnica y ficha</p>
+      <ul>
+        @for (row of prepared; track row.id) {
+          <li>
+            <button
+              type="button"
+              class="swatch"
+              [class.on]="isSelected(row.id)"
+              [class.chosen]="row.chosen"
+              [disabled]="prepared.length < 2"
+              (click)="toggleSeries(row.id)"
+            >
+              <span class="dot" [style.background]="row.color"></span>
+              <span class="meta">
+                <strong>Opción {{ row.label }} · {{ row.methodLabel }}</strong>
+                @if (row.chosen) {
+                  <em>Elegida por vos</em>
+                }
+              </span>
+            </button>
+            <dl class="scores">
+              @for (axis of axes; track axis.key; let i = $index) {
+                <div>
+                  <dt>{{ axis.title }}</dt>
+                  <dd>{{ (row.values[i] * 100) | number: "1.0-0" }}%</dd>
+                </div>
+              }
+            </dl>
+            <dl class="facts">
+              @for (fact of row.facts; track fact.label) {
+                <div>
+                  <dt>{{ fact.label }}</dt>
+                  <dd>{{ fact.value }}</dd>
+                </div>
+              }
+            </dl>
+            @if (row.status !== "ready") {
+              <p class="muted">{{ statusLabel(row) }}</p>
+            }
+          </li>
+        }
+      </ul>
+    </aside>
+  </div>
+</section>

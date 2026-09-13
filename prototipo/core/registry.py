@@ -26,7 +26,6 @@ from prototipo.core.pipeline import DEFAULT_TEMPLATE, Pipeline
 from prototipo.core.strategies.truncate import TruncateCharsReducer
 from prototipo.patterns.decorators import MetricsLlmClient, RerankingRetriever
 from prototipo.patterns.observers import DebugPrintObserver, MetricsObserver, RecordingObserver
-from prototipo.data.observer import DataManagerObserver
 
 
 Factory = Callable[..., Any]
@@ -36,6 +35,12 @@ def _sequence_reducer_factory(**kwargs: Any):
     from prototipo.compression.reducer import SequenceContextReducer
 
     return SequenceContextReducer(**kwargs)
+
+
+def _data_manager_observer_factory(**kwargs: Any):
+    from prototipo.data.observer import DataManagerObserver
+
+    return DataManagerObserver(**kwargs)
 
 
 class Registry:
@@ -186,7 +191,7 @@ def build_default_registry() -> Registry:
     reg.register("observer", "metrics", MetricsObserver)
     reg.register("observer", "debug", DebugPrintObserver)
     reg.register("observer", "recording", RecordingObserver)
-    reg.register("observer", "data_manager", DataManagerObserver)
+    reg.register("observer", "data_manager", _data_manager_observer_factory)
     return reg
 
 

@@ -1,8 +1,7 @@
 # LLMLingua-2 — `pan2024llmlingua2` (memoria TFC)
 
-Técnica del catálogo S5: `llmlingua2`. Motor: `LLMLingua2Engine` +
-`drop_tokens_to_budget`. Fachada:
-`prototipo.compression.techniques.llmlingua2.LLMLingua2Technique`.
+Técnica del catálogo S5: `llmlingua2`. Motor: `LLMLingua2Engine`.
+Fachada: `prototipo.compression.techniques.llmlingua2.LLMLingua2Technique`.
 Habla el lenguaje de `contract.py` (`TechniqueInput` → `TechniqueOutput`,
 sellos `s5_*`).
 
@@ -28,7 +27,18 @@ pero **las palabras que quedan salieron del PDF**. No reescribe.
 En el paper la señal de keep/drop se destila desde un LLM maestro hacia
 ese encoder. El presupuesto se pide en tokens (`target_tokens=400` por
 defecto; `250` en C-RL250). Familia de catálogo: `prompt`. Unidad:
-`token`. Extractivo: `true`. Query-aware en ElMisio (`requires_query`).
+`token`. Extractivo: `true`.
+
+**Task-agnostic (tesis):** la poda **no** se condiciona a la pregunta.
+En la API Microsoft eso es `PromptCompressor(..., use_llmlingua2=True)`
++ `question=""` / sin `condition_in_question` de LongLLMLingua.
+`force_context_ids` fuerza índices de contexto a conservar (lista de
+enteros); no es ranking question-aware. No confundir con LongLLMLingua
+(`rank_method="longllmlingua"`, coarse-to-fine question-aware).
+
+El puerto `TechniqueModule` declara `requires_query=true` porque el
+pipeline RAG siempre trae pregunta; el camino `library` la **ignora**
+para la decisión keep/drop.
 
 ---
 
@@ -55,31 +65,35 @@ defecto; `250` en C-RL250). Familia de catálogo: `prompt`. Unidad:
 
 ## 3. GAP vs paper
 
-**Offline ≈ ranking léxico de tokens, no el encoder destilado de Pan
-2024.**
+| Camino | Qué hace | ¿Es Pan 2024? |
+|--------|----------|---------------|
+| `backend=library` | `PromptCompressor(use_llmlingua2=True)` + modelo MeetingBank | **Sí** (paper-faithful) |
+| `backend=offline` | Ranking léxico `drop_tokens_to_budget` | **No** — proxy CI |
+| `backend=auto` | library si `import llmlingua` ok; si no, offline | Depende del entorno |
 
-`backend=offline` (default) no carga XLM-R ni `PromptCompressor`.
+**Offline ≈ ranking léxico de tokens, no el encoder destilado.**
+
 `drop_tokens_to_budget` puntúa cada span con una heurística:
 
 | Señal | Score |
 |-------|-------|
-| Término de la query (fold) | 1.0 |
+| Término de la query (fold), solo si `task_agnostic=false` | 1.0 |
 | Dígito (plazos, horarios, aranceles) | 0.85 |
 | Contenido restante | 0.4 |
 | Stopword | 0.05 |
 
 Se eligen los mejores en orden original hasta el presupuesto. Es
-extractivo y query-aware, pero **no** es destilación de datos ni
-clasificación contextual bidireccional. El paper mira vecinos y
-sintaxis; offline no.
+extractivo, pero **no** es destilación ni clasificación contextual
+bidireccional.
 
-`backend=library` sí apunta al modelo Microsoft vía el adapter. La
-suite **no** lo descarga. Sin `llmlingua` instalado, `ImportError` es
-el comportamiento correcto.
+`backend=library` apunta al modelo Microsoft vía
+`adapters/llmlingua/reducer.py` con **`use_llmlingua2=True`**. Sin
+ese flag el default de la lib es LLMLingua-1 (incorrecto para esta
+ficha). La suite **no** descarga pesos: si no hay `llmlingua`,
+`backend=library` → `ImportError`; `backend=auto` cae a offline.
 
 Citar el prototipo offline como “LLMLingua-2 de Pan 2024” sería
-incorrecto: es un **proxy léxico** del mismo *contrato I/O* (extractivo
-token-level, `target_tokens`).
+incorrecto: es un **proxy léxico** del mismo *contrato I/O*.
 
 ---
 
@@ -107,24 +121,24 @@ cabe en la ventana y deja margen para instrucción + pregunta.
 | Puerto público | `TechniqueModule.compress(chunks, params, query) -> list[Chunk]` |
 | Puerto interno | `LLMLingua2Engine.apply(TechniqueInput) -> TechniqueOutput` |
 | Función compartida | `drop_tokens_to_budget(text, query, target_tokens) -> str` |
-| `requires_query` | `true` |
-| `default_params` | `{target_tokens: 400, backend: offline}` |
+| `requires_query` | `true` (pipeline); library ignora query en keep/drop |
+| `default_params` | `{target_tokens: 400, backend: auto, task_agnostic: true}` |
 | Familia `s5_family` | `prompt` |
 | Unidad `s5_unit` | `token` |
 | `s5_extractive` | `true` |
-| `s5_backend` | `offline` \| `library` |
+| `s5_backend` | `offline` \| `library` (resuelto; `auto` no queda en el sello) |
 | `s5_method` | `llmlingua2` (o el `method_id` del input: LongLLMLingua pasa el suyo) |
 
-**Entrada.** Chunks de S4 (o de un paso previo) + pregunta. Params:
-`target_tokens`, `backend`.
+**Params.** `target_tokens`, `backend` (`auto`\|`offline`\|`library`),
+`task_agnostic`, `force_context_ids` (lista o `"0,2"`),
+`use_context_level_filter` (default false = solo token-level),
+`model_name`, `force_reserve_digit`, `scorer`/`protect_facts` (solo offline).
 
-**Salida.** Un solo `Chunk(id="compressed")` con `source_ids` de los
-chunks de origen. El decorator espera `list[Chunk]`; un elemento es
-válido. Warning offline: menciona `backend=offline` (sin
-PromptCompressor).
+**Salida.** Un solo `Chunk(id="compressed")` con `source_ids`. Warning
+offline marca el GAP y apunta a `library|auto`.
 
-**Extras:** `tokens_in`, `target_tokens`, `backend` (más los sellos de
-`stamped`).
+**Extras:** `tokens_in`, `target_tokens`, `backend`,
+`backend_requested`, `task_agnostic` (+ sellos de `stamped`).
 
 Inmutabilidad: no muta `inp.chunks`.
 
@@ -132,31 +146,21 @@ Inmutabilidad: no muta `inp.chunks`.
 
 ## 6. Cómo se cose el adapter sin que `core/` importe `llmlingua`
 
-Tres capas; el import de la lib es **perezoso** y nunca entra a
-`prototipo/core/`:
-
 ```
 catálogo S5 (techniques/llmlingua2.py)
     → LLMLingua2Engine.apply
+         backend=auto     → resolve_backend()
          backend=offline  → drop_tokens_to_budget
          backend=library  → adapters/llmlingua/reducer.py
-                              → PromptCompressor  (import dentro de reduce())
+                              → PromptCompressor(use_llmlingua2=True)
 ```
 
-1. `core/registry.py` registra `LLMLingua2Reducer` en
-   `_register_optional_adapters` (try/except). Importa el **adapter**,
-   no el paquete `llmlingua`. Si el módulo no está, el núcleo sigue.
-2. El adapter (`adapters/llmlingua/reducer.py`) implementa
-   `ContextReducer`. El `from llmlingua import PromptCompressor` vive
-   **dentro** de `reduce()`, no a nivel de módulo. Sin lib: `ImportError`
-   con puntero a `receta-adopcion-biblioteca.md`.
-3. El motor S5 solo importa el adapter cuando `backend=library`. El
-   default offline no toca esa ruta. Tests no descargan pesos.
-
-Así el compare y las cadenas YAML (`rerank_then_llmlingua2`, etc.)
-miden `llmlingua2` sin que el grafo S1–S7 dependa de Microsoft. El
-puerto `ContextReducer` y el puerto `TechniqueModule` son dos enchufes
-del mismo `method_id`; no hay un tercer id `llmlingua`.
+1. `core/registry.py` registra `LLMLingua2Reducer` (try/except). Importa
+   el **adapter**, no el paquete `llmlingua`.
+2. El adapter hace `from llmlingua import PromptCompressor` **dentro**
+   de `reduce()`, con `use_llmlingua2=True` y modelo MeetingBank.
+3. El motor S5 solo importa el adapter en la rama library.
+4. Tests offline no descargan pesos; tests library se skippean sin lib.
 
 ---
 
@@ -164,12 +168,26 @@ del mismo `method_id`; no hay un tercer id `llmlingua`.
 
 **Sola (compare).** Rama C7: `["identity", "truncate_chars", "llmlingua2"]`.
 
-**Cadenas YAML.** C-RL, C-LT, C-RLT, C-PL, C-RL250, C-R3LT. El
-concatenado de chunks (o el top-N del rerank) entra al motor; sale un
-chunk `compressed`. Encadenar `llmlingua2 → rerank` no tiene sentido:
-ya no hay chunks ranqueables.
+```python
+from prototipo.compression.catalog import MethodCatalog
+from prototipo.compression.compare import compare_methods  # si existe
+# o via decorator / runner:
+
+catalog = MethodCatalog.from_file()
+tech = catalog.build("llmlingua2")
+# defaults: target_tokens=400, backend=auto, task_agnostic=true
+chunks = tech.compress(chunks, {}, query)
+# paper-faithful explícito:
+chunks = tech.compress(
+    chunks,
+    {"backend": "library", "target_tokens": 400, "force_context_ids": []},
+    query,
+)
+```
+
+**Cadenas YAML.** C-RL, C-LT, C-RLT, C-PL, C-RL250, C-R3LT.
 
 **LongLLMLingua.** Importa `LLMLingua2Engine` para el fine. No editar
 esa composición desde este módulo.
 
-No hay Docker. No hay pesos en el default.
+No hay Docker. No hay pesos en el default CI (`auto` → offline).

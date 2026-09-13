@@ -48,16 +48,49 @@ SIGNATURES: dict[str, dict[str, float | int]] = {
         "cost_claude_usd": 0.0011,
         "cost_groq_usd": 0.0002,
     },
-    "rerank_then_truncate": {
+    "llmlingua2": {
         "retrieve_ms": 11,
-        "reduce_ms": 19,
-        "llm_ms": 28,
+        "reduce_ms": 22,
+        "llm_ms": 30,
         "tokens_received": 120,
-        "tokens_reduced_to": 62,
-        "tokens_cut": 58,
-        "compression_ratio": 0.5167,
-        "cost_claude_usd": 0.0014,
-        "cost_groq_usd": 0.00025,
+        "tokens_reduced_to": 55,
+        "tokens_cut": 65,
+        "compression_ratio": 0.4583,
+        "cost_claude_usd": 0.0013,
+        "cost_groq_usd": 0.00022,
+    },
+    "pruning": {
+        "retrieve_ms": 11,
+        "reduce_ms": 14,
+        "llm_ms": 31,
+        "tokens_received": 120,
+        "tokens_reduced_to": 58,
+        "tokens_cut": 62,
+        "compression_ratio": 0.4833,
+        "cost_claude_usd": 0.00135,
+        "cost_groq_usd": 0.00023,
+    },
+    "rerank_then_llmlingua2": {
+        "retrieve_ms": 11,
+        "reduce_ms": 27,
+        "llm_ms": 29,
+        "tokens_received": 120,
+        "tokens_reduced_to": 52,
+        "tokens_cut": 68,
+        "compression_ratio": 0.4333,
+        "cost_claude_usd": 0.00125,
+        "cost_groq_usd": 0.00021,
+    },
+    "rerank_then_summarization": {
+        "retrieve_ms": 11,
+        "reduce_ms": 24,
+        "llm_ms": 33,
+        "tokens_received": 120,
+        "tokens_reduced_to": 48,
+        "tokens_cut": 72,
+        "compression_ratio": 0.4,
+        "cost_claude_usd": 0.0012,
+        "cost_groq_usd": 0.0002,
     },
 }
 
@@ -117,7 +150,7 @@ def _populate(state: dict, *, n_users: int = N_USERS, n_responses: int = N_RESPO
                 "assigned": {
                     "seed": f"wave-{user_i}",
                     "protocol": "compare",
-                    "gold_query_ids": [item["id"] for item in GOLD[:3]],
+                    "gold_query_ids": [item["id"] for item in GOLD[:10]],
                     "method_ids": list(TECHNIQUES),
                     "current_query_index": n_responses,
                 },
@@ -373,7 +406,7 @@ def test_rapid_records_do_not_collide_or_drop_metrics(tmp_path: Path):
     )
     after = store.snapshot()["traces"]
     extra = [row for row in after if row["query"] == "¿compare burst?"]
-    assert len(extra) == 3
+    assert len(extra) == len(TECHNIQUES)
     assert {row["method_id"] for row in extra} == set(TECHNIQUES)
     for row in extra:
         assert row["tokens_cut"] == SIGNATURES[row["method_id"]]["tokens_cut"]
@@ -381,6 +414,6 @@ def test_rapid_records_do_not_collide_or_drop_metrics(tmp_path: Path):
     runs = (store.snapshot().get("data_ledger") or {}).get("compare_runs") or []
     assert runs
     arms = runs[-1]["arms"]
-    assert len(arms) == 3
+    assert len(arms) == len(TECHNIQUES)
     assert {arm["technique_id"] for arm in arms} == set(TECHNIQUES)
     assert all(arm.get("reduce_ms") == SIGNATURES[arm["technique_id"]]["reduce_ms"] for arm in arms)

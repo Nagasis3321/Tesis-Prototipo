@@ -7,6 +7,9 @@ import statistics
 from typing import Any, Optional
 
 
+from prototipo.evaluation.non_human.contract import METRIC_KEYS, pick_metric
+
+
 def valid_traces(state: dict[str, Any]) -> list[dict[str, Any]]:
     excluded = {
         p["id"]
@@ -40,6 +43,36 @@ def _ci(xs: list[float]) -> tuple[Optional[float], Optional[float]]:
     sd = statistics.stdev(xs)
     se = sd / math.sqrt(len(xs))
     return round(mean - 1.96 * se, 4), round(mean + 1.96 * se, 4)
+
+
+def _ragas_payload(row: dict[str, Any]) -> Optional[dict[str, Any]]:
+    if isinstance(row.get("ragas"), dict):
+        return row["ragas"]
+    metrics = row.get("metrics_json")
+    if isinstance(metrics, dict) and isinstance(metrics.get("ragas"), dict):
+        return metrics["ragas"]
+    return None
+
+
+def _ragas_means(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    ready = [r for r in rows if (_ragas_payload(r) or {}).get("status") == "ready"]
+    out: dict[str, Any] = {
+        "ragas_n_ready": len(ready),
+        "ragas_n_pending": sum(
+            1 for r in rows if (_ragas_payload(r) or {}).get("status") == "pending"
+        ),
+        "ragas_n_skipped": sum(
+            1 for r in rows if (_ragas_payload(r) or {}).get("status") == "skipped"
+        ),
+    }
+    for key in METRIC_KEYS:
+        values = [
+            v
+            for v in (pick_metric(_ragas_payload(r), key) for r in ready)
+            if v is not None
+        ]
+        out[f"ragas_mean_{key}"] = _mean(values)
+    return out
 
 
 def method_stats(state: dict[str, Any]) -> list[dict[str, Any]]:
@@ -86,6 +119,7 @@ def method_stats(state: dict[str, Any]) -> list[dict[str, Any]]:
         cost_groq = _nums(rows, "cost_groq_usd")
         fallback_n = sum(1 for r in rows if r.get("s4_fallback"))
         low, high = _ci(overall)
+        ragas_block = _ragas_means(rows)
         stats.append(
             {
                 "method_id": method_id,
@@ -116,6 +150,7 @@ def method_stats(state: dict[str, Any]) -> list[dict[str, Any]]:
                 "cost_claude_usd_mean": _mean(cost_claude),
                 "cost_groq_usd_mean": _mean(cost_groq),
                 "fallback_rate": round(fallback_n / len(rows), 4) if rows else None,
+                **ragas_block,
             }
         )
     return stats

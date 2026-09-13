@@ -1,12 +1,13 @@
-"""LLMLingua-2 offline: presupuesto de tokens, warning y contrato extractivo."""
+"""LLMLingua-2: offline (proxy), auto→offline en CI, library skippeable."""
 
-import importlib.util
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from prototipo.compression.catalog import MethodCatalog
 from prototipo.compression.offline.text import count_tokens, joined_text
 from prototipo.compression.contract import (
+    BACKEND_LIBRARY,
     BACKEND_OFFLINE,
     FAMILY_PROMPT,
     META_BACKEND,
@@ -19,8 +20,11 @@ from prototipo.compression.contract import (
 )
 from prototipo.compression.decorator import TechniqueDecorator, identity_chain
 from prototipo.compression.modules.llmlingua2.engine import (
+    BACKEND_AUTO,
     LLMLingua2Engine,
     drop_tokens_to_budget,
+    llmlingua_lib_available,
+    resolve_backend,
 )
 from prototipo.compression.state import CompressionState, as_candidates, as_user_message
 from prototipo.core.context import Chunk, UserMessage
@@ -58,6 +62,8 @@ QUESTION = "¿cuándo inscribo el DNI y cuál es el horario de RENAPER?"
 
 ORIGIN = "\n\n".join(c["text"] for c in CANDIDATES)
 
+HAS_LLMLINGUA = llmlingua_lib_available()
+
 
 def _chunks() -> list[Chunk]:
     return [Chunk(id=c["id"], text=c["text"]) for c in CANDIDATES]
@@ -85,16 +91,16 @@ def _run_catalog(**params):
 
 
 def test_offline_target_tokens_30_is_shorter_than_origin():
-    state = _run_catalog(target_tokens=30, backend="offline")
+    state = _run_catalog(target_tokens=30, backend="offline", task_agnostic=False)
     out = joined_text(state.candidates.chunks)
     assert count_tokens(out) < count_tokens(ORIGIN)
     assert count_tokens(out) <= 36
 
 
-def test_offline_warning_mentions_offline():
+def test_offline_warning_mentions_offline_and_gap():
     state = _run_catalog(target_tokens=30, backend="offline")
     assert any("offline" in w for w in state.warnings)
-    assert any("PromptCompressor" in w or "offline" in w for w in state.warnings)
+    assert any("GAP" in w or "PromptCompressor" in w for w in state.warnings)
 
 
 def test_single_compressed_chunk_keeps_source_ids():
@@ -117,14 +123,22 @@ def test_stamps_prompt_token_extractive_metadata():
     assert out.extras["target_tokens"] == 30
 
 
-def test_keeps_query_terms_and_original_surface():
-    out = _apply()
+def test_keeps_query_terms_when_not_task_agnostic():
+    out = _apply(params={"target_tokens": 30, "backend": "offline", "task_agnostic": False})
     text = out.chunks[0].text
     lowered = text.lower()
     assert "dni" in lowered or "renaper" in lowered or "horario" in lowered
     origin_tokens = {w for w in ORIGIN.replace(".", " ").split() if w}
     for token in text.split():
         assert token in origin_tokens or token.lower() in ORIGIN.lower()
+
+
+def test_offline_task_agnostic_is_still_extractive():
+    out = _apply(params={"target_tokens": 30, "backend": "offline", "task_agnostic": True})
+    text = out.chunks[0].text
+    assert count_tokens(text) <= 36
+    for token in text.split():
+        assert token.lower() in ORIGIN.lower() or token in ORIGIN
 
 
 def test_does_not_mutate_input_chunks():
@@ -148,16 +162,118 @@ def test_already_under_budget_keeps_original_surface():
     assert out.extras["tokens_in"] == out.extras["tokens_out"]
 
 
-def test_default_backend_is_offline():
+def test_default_backend_is_auto():
     catalog = MethodCatalog.from_file()
     technique = catalog.build("llmlingua2")
     assert technique.requires_query is True
-    assert technique.default_params["backend"] == "offline"
+    assert technique.default_params["backend"] == BACKEND_AUTO
     assert technique.default_params["target_tokens"] == 400
+    assert technique.default_params.get("task_agnostic") is True
+
+
+def test_resolve_backend_auto_falls_back_without_lib():
+    if HAS_LLMLINGUA:
+        assert resolve_backend("auto") == BACKEND_LIBRARY
+    else:
+        assert resolve_backend("auto") == BACKEND_OFFLINE
+    assert resolve_backend("offline") == BACKEND_OFFLINE
+    assert resolve_backend("library") == BACKEND_LIBRARY
+
+
+def test_auto_without_llmlingua_uses_offline_proxy():
+    if HAS_LLMLINGUA:
+        pytest.skip("llmlingua instalado; auto iría a library")
+    out = _apply(params={"target_tokens": 30, "backend": "auto"})
+    assert out.extras["backend"] == BACKEND_OFFLINE
+    assert out.extras["backend_requested"] == BACKEND_AUTO
+    assert any("auto→offline" in w for w in out.warnings)
 
 
 def test_library_backend_raises_without_downloading_promptcompressor():
-    if importlib.util.find_spec("llmlingua") is not None:
-        pytest.skip("llmlingua instalado; la suite no llama a PromptCompressor")
+    if HAS_LLMLINGUA:
+        pytest.skip("llmlingua instalado; no forzamos ImportError")
     with pytest.raises(ImportError, match="llmlingua|LLMLingua"):
         _apply(params={"target_tokens": 30, "backend": "library"})
+
+
+@pytest.mark.skipif(not HAS_LLMLINGUA, reason="llmlingua no instalado")
+def test_library_backend_calls_promptcompressor_llmlingua2():
+    """Con lib instalada: verifica use_llmlingua2=True (no descarga si se mockea)."""
+    fake_out = {
+        "compressed_prompt": "DNI RENAPER horario 8 14",
+        "compressed_tokens": 6,
+        "origin_tokens": 100,
+    }
+    fake_compressor = MagicMock()
+    fake_compressor.compress_prompt.return_value = fake_out
+
+    with patch(
+        "llmlingua.PromptCompressor", return_value=fake_compressor
+    ) as ctor:
+        out = _apply(
+            params={
+                "target_tokens": 30,
+                "backend": "library",
+                "force_context_ids": [1],
+                "task_agnostic": True,
+            }
+        )
+
+    ctor.assert_called()
+    kwargs = ctor.call_args.kwargs
+    assert kwargs.get("use_llmlingua2") is True
+    call_kw = fake_compressor.compress_prompt.call_args.kwargs
+    assert call_kw.get("question") == ""
+    assert call_kw.get("force_context_ids") == [1]
+    assert out.extras["backend"] == BACKEND_LIBRARY
+    assert out.extras["use_llmlingua2"] is True
+    assert out.chunks[0].text == "DNI RENAPER horario 8 14"
+    assert out.chunks[0].metadata[META_BACKEND] == BACKEND_LIBRARY
+    assert out.chunks[0].metadata["task_agnostic"] is True
+
+
+def test_library_path_mocked_without_install():
+    """Verifica cableado paper-faithful aunque llmlingua no esté en el venv."""
+    if HAS_LLMLINGUA:
+        pytest.skip("cubierto por test_library_backend_calls_promptcompressor_llmlingua2")
+
+    fake_out = {
+        "compressed_prompt": "sede Posadas Sarmiento",
+        "compressed_tokens": 4,
+        "origin_tokens": 80,
+    }
+    fake_compressor = MagicMock()
+    fake_compressor.compress_prompt.return_value = fake_out
+    fake_mod = MagicMock()
+    fake_mod.PromptCompressor = MagicMock(return_value=fake_compressor)
+
+    with patch.dict("sys.modules", {"llmlingua": fake_mod}):
+        out = _apply(
+            params={
+                "target_tokens": 40,
+                "backend": "library",
+                "force_context_ids": "0,2",
+            }
+        )
+
+    fake_mod.PromptCompressor.assert_called()
+    ctor_kw = fake_mod.PromptCompressor.call_args.kwargs
+    assert ctor_kw.get("use_llmlingua2") is True
+    call_kw = fake_compressor.compress_prompt.call_args.kwargs
+    assert call_kw.get("question") == ""
+    assert call_kw.get("instruction") == ""
+    assert call_kw.get("force_context_ids") == [0, 2]
+    assert call_kw.get("target_token") == 40
+    assert out.extras["backend"] == BACKEND_LIBRARY
+    assert out.chunks[0].id == "compressed"
+    assert "Posadas" in out.chunks[0].text
+
+
+def test_compare_example_identity_truncate_llmlingua2():
+    """Ejemplo de invocación tipo compare C7 (solo llmlingua2 aquí)."""
+    catalog = MethodCatalog.from_file()
+    technique = catalog.build("llmlingua2")
+    state = _run_catalog(target_tokens=30, backend="offline", task_agnostic=False)
+    assert len(state.candidates.chunks) == 1
+    assert state.candidates.chunks[0].id == "compressed"
+    assert technique.default_params["backend"] == "auto"

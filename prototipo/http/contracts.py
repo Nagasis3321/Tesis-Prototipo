@@ -6,6 +6,9 @@ Ninguno importa tipos del otro: JSON estable.
 - El frontend envía ChatRequest (mensaje + historial).
 - El backend responde ChatResponse (reply + salidas de S1–S4).
 - Por defecto no se arma el prompt (S6). generate=true es opt-in.
+- Un filtro local (sin LLM) clasifica cada turno en dos modos:
+  `simple` (charla trivial, una respuesta, sin A/B/C ni puntuación) o
+  `context` (consulta que usa KB + técnicas de compresión).
 """
 
 from __future__ import annotations
@@ -119,6 +122,9 @@ class ChatResponse(BaseModel):
     libraries: str = "/v1/libraries"
     method_id: str = "identity"
     method_kind: Literal["technique", "sequence"] = "technique"
+    mode: Literal["simple", "context"] = "context"
+    intent: str = ""
+    needs_rating: bool = True
 
 
 class RatingRequest(BaseModel):
@@ -141,6 +147,7 @@ class HealthResponse(BaseModel):
     db: str = "unknown"
     db_ok: bool = True
     redis_ok: bool = False
+    ragas_engine: str = "auto"
 
 
 class PhaseCatalogItem(BaseModel):
@@ -187,19 +194,48 @@ class CompareRequest(BaseModel):
 
 
 class CompareAnswerOut(BaseModel):
+    """Respuesta pública ciega: sin tokens, latencia, RAGAS ni technique_id."""
+
     label: Literal["A", "B", "C"]
     order: int
     answer: str
+
+
+class CompareArmStatsOut(BaseModel):
+    """Métricas de un brazo A/B/C; solo se revelan tras la elección."""
+
+    label: Literal["A", "B", "C"]
+    technique_id: Optional[str] = None
     tokens_in: Optional[int] = None
     tokens_out: Optional[int] = None
-    latency_ms: int = 0
+    latency_ms: Optional[int] = None
+    retrieve_ms: Optional[int] = None
+    reduce_ms: Optional[int] = None
+    reduce_done_from_t0_ms: Optional[int] = None
+    llm_send_from_t0_ms: Optional[int] = None
+    llm_ms: Optional[int] = None
+    answer_from_t0_ms: Optional[int] = None
+    tokens_received: Optional[int] = None
+    tokens_reduced_to: Optional[int] = None
+    tokens_cut: Optional[int] = None
+    processing_speed_tok_s: Optional[float] = None
+    compression_ratio: Optional[float] = None
+    cost_claude_usd: Optional[float] = None
+    cost_groq_usd: Optional[float] = None
+    ragas: Optional[dict[str, Any]] = None
 
 
 class CompareResponse(BaseModel):
+    """Dos formas: `simple` (una reply, answers vacío) o `context` (A/B/C)."""
+
     conversation_id: Optional[int] = None
     question: str
-    answers: list[CompareAnswerOut]
+    mode: Literal["simple", "context"] = "context"
+    intent: str = "tramite"
+    reply: str = ""
+    answers: list[CompareAnswerOut] = Field(default_factory=list)
     technique_count: int = 0
+    needs_rating: bool = True
 
 
 class CompareChoiceRequest(BaseModel):
@@ -213,3 +249,18 @@ class CompareChoiceResponse(BaseModel):
     choice: Literal["A", "B", "C"]
     technique_id: Optional[str] = None
     reveal: dict[str, str] = Field(default_factory=dict)
+    arms: list[CompareArmStatsOut] = Field(default_factory=list)
+
+
+class CompareRagasArmOut(BaseModel):
+    """Puntaje RAGAS de un brazo, para el radar del paso 4 (ya no es ciego)."""
+
+    label: Optional[Literal["A", "B", "C"]] = None
+    technique_id: Optional[str] = None
+    question: str = ""
+    ragas: Optional[dict[str, Any]] = None
+
+
+class CompareRagasResponse(BaseModel):
+    conversation_id: Optional[int] = None
+    arms: list[CompareRagasArmOut] = Field(default_factory=list)

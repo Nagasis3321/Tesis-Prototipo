@@ -3,6 +3,7 @@
   title="Exportación"
   lead="Paquete trazable: JSON, CSV de trazas, CSV por técnica, codebook y tabla LaTeX."
   [chips]="chips()"
+  [wide]="true"
 >
   <div actions>
     <button type="button" class="btn btn-accent" [disabled]="busy" (click)="freeze()">
@@ -17,12 +18,14 @@
       <button type="button" class="btn" (click)="downloadMethods()">tecnicas.csv</button>
       <button type="button" class="btn" (click)="downloadCodebook()">codebook.csv</button>
       <button type="button" class="btn" (click)="downloadLatex()">tabla-tecnicas.tex</button>
+      <button type="button" class="btn" (click)="downloadResearch()">research.csv</button>
     </div>
     <p class="note">
       Además, en Tablas / Trazas / Usuarios / Resultados cada grilla exporta la vista filtrada a
       CSV, JSON o PDF (columnas visibles).
     </p>
 
+    <div class="table-scroll">
     <table class="data">
       <thead>
         <tr>
@@ -45,6 +48,7 @@
         }
       </tbody>
     </table>
+    </div>
     @if (!snaps().length) {
       <p class="note">Todavía no hay snapshot. Congelá uno antes de citar cifras en la tesis.</p>
     }

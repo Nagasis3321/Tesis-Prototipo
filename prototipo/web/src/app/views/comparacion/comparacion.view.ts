@@ -6,6 +6,7 @@ import { LabStore } from "../../lab.store";
 import { ChatService } from "../../chat.service";
 import { FALLBACK_CATALOG } from "../../data/fallback-catalog";
 import { AnswerLabel, CatalogItem, CatalogResponse, ChatTurnIn, CompareAnswer, CompareChoiceResponse, CompareResponse } from "../../api.types";
+import { campaignMethodsForTurn } from "../../campaign-methods";
 
 @Component({
   selector: "app-comparacion-view",
@@ -26,8 +27,9 @@ export class ComparacionViewComponent {
   protected readonly chips = computed(() => this.lab.protocolChips());
   protected readonly turn = computed(() => this.lab.state().lastTurn);
   catalog: CatalogResponse = FALLBACK_CATALOG;
-  selected: string[] = ["identity", "truncate_chars"];
+  selected: string[] = campaignMethodsForTurn(null, 0, "elm");
   answers: CompareAnswer[] = [];
+  simpleReply = "";
   loading = false;
   error = "";
   picked: AnswerLabel | "" = "";
@@ -39,8 +41,12 @@ export class ComparacionViewComponent {
       error: () => (this.catalog = FALLBACK_CATALOG),
     });
     const assigned = this.lab.current()?.assigned;
-    if (assigned?.protocol === "compare" && assigned.methodIds.length >= 2) {
-      this.selected = [...assigned.methodIds].slice(0, 3);
+    if (assigned) {
+      this.selected = campaignMethodsForTurn(
+        assigned.methodIds,
+        assigned.currentQueryIndex || 0,
+        assigned.seed || "elm",
+      );
     }
   }
 
@@ -80,16 +86,22 @@ export class ComparacionViewComponent {
     this.loading = true;
     this.error = "";
     this.answers = [];
+    this.simpleReply = "";
     this.picked = "";
     this.revealedId = null;
     const history: ChatTurnIn[] = [];
     this.chatApi
-      .compare(question, this.selected, history, this.turn()?.conversationId ?? null)
+      .compare(question, this.selected, history, this.turn()?.conversationId ?? null, this.lab.current()?.id ?? null)
       .subscribe({
         next: (out: unknown) => {
           const data = out as CompareResponse;
-          this.answers = data.answers;
           this.loading = false;
+          if (data.mode === "simple" || !data.needs_rating || !data.answers?.length) {
+            this.simpleReply = data.reply || "";
+            this.answers = [];
+            return;
+          }
+          this.answers = data.answers;
         },
         error: (err: unknown) => {
           this.loading = false;

@@ -1,13 +1,16 @@
 # NOTES — pruning (tesis TFC ElMisio)
 
-Ancla: `li2023selective` Selective Context (Li, Dong, Guerin, Lin; EMNLP 2023).
+Ancla proceso: Selective Context (`li2023selective`, EMNLP 2023) — borrado
+extractivo de unidades hasta un ratio. Señal de score en ElMisio: **similitud
+semántica con la consulta** (anteproyecto / `reimers2019sentence`).
 Docs: `00-shared/tecnica-pruning.md`, `nucleo-reduccion.md` §4.
 
 ## Qué ES
 
 Poda **extractiva a nivel oración**. Parte los chunks en `SentenceUnit`, puntúa
-cada oración, borra las de menor score hasta cumplir `keep_ratio` sobre
-**tokens aproximados**, y reconstruye el texto **en el orden original**.
+cada oración contra la query, borra las de menor score hasta cumplir
+`keep_ratio` sobre **tokens aproximados**, y reconstruye el texto **en el
+orden original**.
 
 Las frases que quedan son **subcadenas del original**: no se parafrasea, no se
 inventa un horario ni un arancel. Familia `prune`, unidad `sentence`,
@@ -24,28 +27,39 @@ deberá…” y deja fechas, sedes y requisitos.
 - **No es rerank** (`nogueira2019passage`): no reordena documentos ni elige
   “los mejores k chunks”. Recorta *dentro* de los chunks, por oración.
 - **No es truncate**: truncate corta por el final del bloque, ciego a la query.
+- **No es CPC** (`liskavets2024cpc`): CPC usa coseno BoW offline; pruning
+  apunta a coseno denso MiniLM (o overlap como proxy).
 
-## GAP vs Li 2023 (Selective Context)
+## Paper-faithful vs proxy
 
-| | Paper (`li2023selective`) | Prototipo ElMisio |
+| | Paper-faithful (default tesis) | Proxy offline |
 |---|---|---|
-| Señal | Autoinformación \(I(u)=-\log P_{\mathrm{LM}}(u)\) de un LM auxiliar | Overlap léxico query ∩ oración (`overlap_score`) |
-| Query | Informatividad *intrínseca* (query-agnostic en el núcleo) | **Query-aware** (catálogo ElMisio) |
-| Unidad | Unidades léxicas / frases (SpaCy en el repo) | Oración (`split_sentences` + `SentenceUnit`) |
-| Backend | LM chico (p. ej. GPT-2) | Offline, sin Docker, sin pesos |
+| Señal | \(\mathrm{cos}(E(q), E(u))\) con MiniLM | `overlap_score` \|Q ∩ T\| / \|Q\| |
+| Params | `scorer=semantic`, `backend=library` | `scorer=overlap` o `backend=offline` |
+| `extras.scorer` | `semantic_cosine` | `overlap_lexical` |
+| `extras.backend` | `library` | `offline` |
+| Pesos | `sentence-transformers/all-MiniLM-L6-v2` (ElMisio S3/S4) | ninguno |
+| Tests CI | mock `set_encode_override` o fallback | `scorer=overlap` (determinista) |
 
-El paper **no** es “poda por coseno con la query (SBERT)”. El prototipo tampoco
-usa embeddings: es intersección de tokens, barata y auditable.
+### vs Selective Context (Li 2023)
 
-**Por qué el GAP.** Restricciones del TFC: S5 no llama a Groq, no baja
-transformers, no corre Selective Context en Docker. El overlap query-aware
-conserva la *familia* (borrado extractivo hasta un ratio) y la *unidad* que
-Jha recomienda para trámites. C3 puede citar el paper como ancla y declarar
-el scorer como aproximación.
+| | Paper (`li2023selective`) | Prototipo ElMisio (default) |
+|---|---|---|
+| Señal | Autoinformación \(I(u)=-\log P_{\mathrm{LM}}(u)\) | Coseno de embeddings query–oración |
+| Query | Informatividad *intrínseca* (query-agnostic) | **Query-aware** (catálogo + anteproyecto) |
+| Unidad | Unidades léxicas / frases | Oración (`SentenceUnit`) |
+| Familia | Borrado extractivo hasta ratio | Igual: `keep_ratio` + orden original |
+
+El anteproyecto **sí** define poda semántica como filtrado por similitud con
+la consulta (SBERT / coseno). El default del motor sigue esa fórmula. Li 2023
+sigue siendo ancla de *familia* (poda extractiva), no de la métrica exacta.
+
+Si MiniLM no está instalado o `backend=offline` + `scorer=semantic`, el motor
+cae a overlap y deja warning — misma forma split→score→ratio→rebuild.
 
 ## Riesgo ElMisio → faithfulness S7
 
-En PDFs de trámites, una cláusula de **baja overlap** con la pregunta puede
+En PDFs de trámites, una cláusula de **baja similitud** con la pregunta puede
 ser normativa: “excepto menores”, “no corresponde…”, plazos, aranceles.
 Borrarla acorta tokens y **rompe faithfulness** (RAGAS / Likert S7). Medir
 ratio no alcanza: hay que mirar si la respuesta sigue anclada al PDF.
@@ -60,12 +74,17 @@ Jha et al. (`jha2024characterizing`, ICML 2024 WS ES-FoMo): en LongBench el
 **token pruning** a menudo pierde frente a métodos **extractivos de oración**.
 El prototipo sigue esa preferencia: `UNIT_SENTENCE`, no spans de tokens.
 
-## Prototipo (mejoras)
+## Prototipo
 
-- **No muta la entrada:** clona chunks antes de puntuar/reconstruir;
-  `rebuild_chunks` / `stamped` también clonan.
+- **No muta la entrada:** clona chunks antes de puntuar/reconstruir.
 - **Extras:** `sentences_in`, `sentences_out`, `keep_ratio`, `tokens_in`,
-  `scorer=overlap_lexical` (constante `SCORER_ID`).
+  `scorer`, `scorer_requested`, `model_name` (si library), sellos `family` /
+  `unit` / `extractive` / `backend`.
 - **Contrato:** `contract.py` + `offline/units.py`
   (`SentenceUnit`, `keep_sentences_by_ratio`, `rebuild_chunks`).
-- **Motor / fachada:** `modules/pruning/engine.py`, `techniques/pruning.py`.
+- **Motor / fachada / scorer:** `modules/pruning/engine.py`,
+  `modules/pruning/semantic.py`, `techniques/pruning.py`.
+- **Cómo llamar:**
+  - Tesis / compare: `pruning` (defaults) o
+    `{keep_ratio: 0.5, scorer: semantic, backend: library}`.
+  - Suite sin pesos: `{scorer: overlap}` o `{backend: offline}`.

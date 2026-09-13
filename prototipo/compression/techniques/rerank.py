@@ -5,9 +5,9 @@ from prototipo.compression.technique import EngineTechnique
 
 
 class RerankTechnique(EngineTechnique):
-    """Unidad chunk. Offline = overlap léxico, no cross-encoder BERT."""
+    """Unidad chunk. `backend=library` = CrossEncoder; `offline` = overlap léxico."""
 
     method_id = "rerank"
     requires_query = True
-    default_params = {"top_n": 7}
+    default_params = {"top_n": 7, "backend": "offline"}
     engine_cls = RerankEngine

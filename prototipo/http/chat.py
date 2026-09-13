@@ -10,7 +10,7 @@ import logging
 import time
 from typing import Any, Optional
 
-from prototipo.core.chitchat import is_smalltalk, smalltalk_reply
+from prototipo.core.message_filter import MODE_CONTEXT, MODE_SIMPLE, FilterDecision, filter_message
 from prototipo.core.context import IncomingUserPayload, ReducedContext, TurnS4Result
 from prototipo.core.identity import ApproxTokenCounter
 from prototipo.core.registry import get_default_registry
@@ -97,8 +97,6 @@ def _sources(result: TurnS4Result) -> list[SourceHit]:
 
 
 def _local_reply(result: TurnS4Result) -> str:
-    if is_smalltalk(result.user_message.text):
-        return smalltalk_reply(result.user_message.text)
     hits = result.candidates.chunks
     if not hits:
         return (
@@ -155,6 +153,49 @@ def _phase_trace(
     )
 
 
+def _simple_phases(
+    inbound: IncomingUserPayload,
+    text: str,
+) -> PhaseTrace:
+    tokens = ApproxTokenCounter().count(text)
+    return PhaseTrace(
+        S1=PhaseS1Out(
+            text=text,
+            history_turns=len(inbound.history),
+            conversation_id=inbound.conversation_id,
+            user_id=inbound.user_id,
+        ),
+        S2=PhaseS2Out(query_tokens=int(tokens or 0)),
+        S3=PhaseS3Out(
+            status="ok",
+            index="skipped",
+            note="Filtro local: respuesta simple, sin índice ni retrieve.",
+        ),
+        S4=PhaseS4Out(status="ok", retrieved=0, route="skipped"),
+    )
+
+
+def _simple_chat_response(
+    body: ChatRequest,
+    inbound: IncomingUserPayload,
+    decision: FilterDecision,
+    chosen: str,
+    kind: str,
+) -> ChatResponse:
+    return ChatResponse(
+        conversation_id=inbound.conversation_id,
+        reply=decision.reply,
+        prompt_built=False,
+        generate=False,
+        phases=_simple_phases(inbound, body.text),
+        method_id=chosen,
+        method_kind=kind,  # type: ignore[arg-type]
+        mode=MODE_SIMPLE,
+        intent=decision.intent,
+        needs_rating=False,
+    )
+
+
 def handle_chat(body: ChatRequest) -> ChatResponse:
     started = time.perf_counter()
     mapping = body.to_inbound_mapping()
@@ -168,6 +209,10 @@ def handle_chat(body: ChatRequest) -> ChatResponse:
         from fastapi import HTTPException
 
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    decision = filter_message(body.text, body.history)
+    if decision.is_simple:
+        return _simple_chat_response(body, inbound, decision, chosen, kind)
 
     registry = get_default_registry()
     config = _s4_config()
@@ -183,13 +228,10 @@ def handle_chat(body: ChatRequest) -> ChatResponse:
         pipeline = registry.build_pipeline(config)
         result = pipeline.run_until_s4(inbound)
         retrieve_ms = max(0, int((time.perf_counter() - started) * 1000))
-    if is_smalltalk(body.text):
-        result.candidates.chunks = []
-    else:
-        result = fill_empty_candidates(result)
-        if result.extras.get("retriever") == "lexical_pdf":
-            fallback_reason = None
-            config["retriever"] = "lexical_pdf"
+    result = fill_empty_candidates(result)
+    if result.extras.get("retriever") == "lexical_pdf":
+        fallback_reason = None
+        config["retriever"] = "lexical_pdf"
 
     try:
         reduced = apply_method(chosen, result.user_message, result.candidates)
@@ -201,19 +243,16 @@ def handle_chat(body: ChatRequest) -> ChatResponse:
 
     prompt_built = False
     llm_ms = 0
-    if is_smalltalk(body.text):
-        reply = smalltalk_reply(body.text)
-    else:
-        reply = _local_reply(result)
-        if body.generate:
-            from prototipo.http.llm import COMPARE_TEMPLATE, build_prompt, resolve_runtime_llm
+    reply = _local_reply(result)
+    if body.generate:
+        from prototipo.http.llm import COMPARE_TEMPLATE, build_prompt, resolve_runtime_llm
 
-            packed = build_prompt(result.user_message, reduced, chosen, COMPARE_TEMPLATE)
-            t_llm = time.perf_counter()
-            llm_result = resolve_runtime_llm().complete(packed)
-            llm_ms = max(0, int((time.perf_counter() - t_llm) * 1000))
-            reply = llm_result.text
-            prompt_built = True
+        packed = build_prompt(result.user_message, reduced, chosen, COMPARE_TEMPLATE)
+        t_llm = time.perf_counter()
+        llm_result = resolve_runtime_llm().complete(packed)
+        llm_ms = max(0, int((time.perf_counter() - t_llm) * 1000))
+        reply = llm_result.text
+        prompt_built = True
 
     wall_ms = int((time.perf_counter() - started) * 1000)
     response = ChatResponse(
@@ -229,6 +268,9 @@ def handle_chat(body: ChatRequest) -> ChatResponse:
         ),
         method_id=chosen,
         method_kind=kind,
+        mode=MODE_CONTEXT,
+        intent=decision.intent,
+        needs_rating=True,
     )
     _log_lab_chat(
         body,

@@ -33,6 +33,11 @@
       <p class="err">{{ error }}</p>
     }
 
+    @if (simpleReply) {
+      <p class="note"><strong>ElMisio.</strong> {{ simpleReply }}</p>
+      <p class="muted">Esta consulta no usa el contexto ni técnicas de compresión: no hay opciones A/B/C ni puntuación.</p>
+    }
+
     @if (answers.length) {
       <div class="option-grid">
         @for (item of answers; track item.label) {

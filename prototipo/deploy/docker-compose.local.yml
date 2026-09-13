@@ -1,0 +1,20 @@
+# Override local de demo. No usar en VPS.
+services:
+  api:
+    environment:
+      # Juez Claude real (misma key ANTHROPIC_* del .env). Nunca stub.
+      PROTOTIPO_RAGAS_ENGINE: llm
+    # El Dockerfile no usa --reload: sin esto, el volumen monta código nuevo
+    # pero uvicorn sigue con las rutas viejas hasta un restart.
+    command:
+      [
+        "uvicorn",
+        "prototipo.http.app:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--reload",
+        "--reload-dir",
+        "/app/prototipo",
+      ]

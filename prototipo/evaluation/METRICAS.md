@@ -315,6 +315,115 @@ Campos extra de política (no son medias de un ítem):
 
 ---
 
+## 8. Análisis no humano (RAGAS / Fase 3)
+
+Evalúa la **respuesta del LLM** contra la pregunta y el contexto comprimido que sobrevivió a S5. Código en `prototipo/evaluation/non_human/`. **Fuente canónica:** tabla SQL `lab_ragas_scores` (miles de filas: pregunta × técnica). JSONL es export opcional (`PROTOTIPO_NON_HUMAN_JSONL=1`).
+
+**No es** la campaña S5 (`query_coverage` / `fact_recall`). **No es** Likert.
+
+Estados legales de la rama `ragas`: `pending` | `ready` | `skipped` | `error`. Solo `ready` entra a medias.
+
+### `faithfulness`
+
+- **Concepto:** fracción de claims de la respuesta sostenidos por el contexto inyectado (0–1).
+- **Qué mide:** alucinación respecto del contexto post-S5.
+- **No es:** `fact_recall` de campaña; no usa gold humano.
+- **Persistencia canónica:** tabla `lab_ragas_scores` (DB tesis). JSONL solo export opcional.
+
+### `answer_relevancy`
+
+- **Concepto:** alineación respuesta ↔ pregunta (0–1 aprox.; RAGAS usa coseno de preguntas invertidas).
+- **Qué mide:** si la respuesta atiende el trámite preguntado.
+- **No es:** `query_coverage` (eso mira el texto comprimido, no la respuesta).
+
+### `context_precision`
+
+- **Concepto:** densidad/ranking de evidencia útil en los fragmentos que quedaron tras S5 (0–1).
+- **Variante del TFC:** *WithoutReference* cuando no hay `gold_answer`.
+- **No es:** precisión del retriever S4 aislado; mide el contexto **ya reducido**.
+
+### Agregados de lab
+
+- `ragas_mean_faithfulness` / `ragas_mean_answer_relevancy` / `ragas_mean_context_precision` — media sobre trazas con `status=ready`.
+- `ragas_n_ready` / `ragas_n_pending` / `ragas_n_skipped` — conteos de estado, no scores.
+
+Motor: `PROTOTIPO_RAGAS_ENGINE=auto|llm|content|library` (default `auto`).
+`stub` solo para tests unitarios: **no usar en el lab** (notas idénticas).
+Consulta: `GET /v1/lab/metrics/non-human`.
+
+---
+
+## 9. Preguntas de investigación P1 / P2 / P3
+
+Código: `prototipo/evaluation/research/`. Persistencia: columnas extra de `lab_ragas_scores`. Consulta Python (sin HTTP): `p1_faithfulness_vs_compression`, `p2_latency_cost_table`, `p3_human_vs_ragas`.
+
+**Homónimo:** `compression_ratio` (y `ratio`) sigue siendo la **fracción que queda** (`Tks_comp / Tks_base`). **No** es el porcentaje de compresión. El %CR es `cr_pct`.
+
+### `cr_pct` (%CR)
+
+- **Concepto:** porcentaje de tokens de contexto **recortados** por S5.
+- **Fórmula:** `(1 − Tks_in_comp / Tks_in_base) × 100`. Identity (base = comp) ⇒ `0`. None si `tokens_pre ≤ 0`.
+- **No es:** `compression_ratio` (eso es la fracción que **queda**); no es `reduction` de campaña (esa es 0–1, no 0–100).
+
+### `retrieved_context`
+
+- **Concepto:** `C_ret` — lista de textos de chunks S4 **antes** de comprimir.
+- **Qué mide:** evidencia recuperada, no el texto ya reducido.
+- **No es:** `compressed_context` (`C_comp`, post-S5). Faithfulness RAGAS sigue evaluando la respuesta contra `C_comp`. Context precision puede usar `C_ret` cuando está.
+
+### `gold_answer`
+
+- **Concepto:** respuesta de referencia curada (GT) del banco gold, 2–6 oraciones.
+- **Campo canónico** del ítem gold. Si está vacío, `lookup_gold_answer` cae a `expected_hint` **solo** entonces.
+- **No es:** `expected_hint` (pista corta de protocolo); no es la respuesta del LLM.
+
+### `t_total_ms`
+
+- **Concepto:** `T_total = T_comp + T_inf` (ms enteros no negativos).
+- **No es:** `answer_from_t0_ms` (ese incluye S4 desde t=0). Acá no se suma retrieve.
+
+### `oh_pct` (%OH)
+
+- **Concepto:** fracción del tiempo total gastada en comprimir.
+- **Fórmula:** `T_comp / T_total × 100`. None si `T_total ≤ 0`.
+- **No es:** ahorro de tiempo; un %OH alto solo dice que S5 pesó en el reloj.
+
+### `irs`
+
+- **Concepto:** índice de retención semántica = `Faithfulness_comp / Faithfulness_identity` (mismo `query_hash` o mismo `run_id`).
+- **Qué permite escribir:** si comprimir conserva la fidelidad relativa a no comprimir.
+- **No es:** `faithfulness` absoluto; None si identity es 0 o falta.
+
+### `delta_t_neto_ms`
+
+- **Concepto:** `T_total_identity − T_total_pipeline`. Positivo = la tubería comprimida tardó menos.
+- **No es:** `reduce_ms` aislado; no resta retrieve.
+
+### `delta_cost_usd`
+
+- **Concepto:** `ΔC = (Tks_base·Pin + Tks_out·Pout) − (Tks_comp·Pin + Tks_out·Pout + C_aux)`.
+- **Precios default:** `PROVIDERS` (`claude_sonnet` / `groq_llama70`). Positivo = se ahorra input.
+- **No es:** `cost_saved_vs_identity_usd` de campaña (esa no resta `C_aux`).
+
+### `cost_aux_usd`
+
+- **Concepto:** costo auxiliar de la tubería (p. ej. un compressor pago). Default 0.
+- **No es:** `reduce_ms`; no es el precio de tokens de S6.
+
+### `weighted_ragas`
+
+- **Concepto:** media ponderada 0–1 de las tres métricas RAGAS.
+- **Fórmula:** `0.4·faithfulness + 0.3·answer_relevancy + 0.3·context_precision`. None si falta alguna.
+- **No es:** `validity` de campaña; no es Likert.
+
+### `spearman_rho`
+
+- **Concepto:** ρ de Spearman entre dos rankings (P3: RAGAS ponderado vs humano).
+- **Fórmula:** `1 − 6Σd² / n(n²−1)`. Empates: ranking promedio. n<2 → None.
+- **No es:** Pearson; no usa scipy en el camino de tests.
+
+---
+
 ## Inventario de claves (registro)
 
 Cada clave de esta lista tiene concepto en las secciones de arriba. Si el código agrega un campo y no está acá, el test `test_metric_glossary` falla.
@@ -328,6 +437,14 @@ Tiempos: `retrieve_ms` · `reduce_ms` · `reduce_done_from_t0_ms` · `llm_send_f
 ### Alias y otras superficies
 
 `tokens_in` · `tokens_out` · `latency_ms` · `wall_ms` · `ratio` · `retrieved` · `llm_ms_source` · `preview` · `conclusions` · `worth_compressing` · `worth_compressing_share` · `score` · `win_rate` · `likert_overall`
+
+### Análisis no humano (RAGAS)
+
+`faithfulness` · `answer_relevancy` · `context_precision` · `ragas_mean_faithfulness` · `ragas_mean_answer_relevancy` · `ragas_mean_context_precision` · `ragas_n_ready` · `ragas_n_pending` · `ragas_n_skipped`
+
+### Investigación P1/P2/P3
+
+`cr_pct` · `oh_pct` · `irs` · `t_total_ms` · `delta_t_neto_ms` · `delta_cost_usd` · `cost_aux_usd` · `spearman_rho` · `retrieved_context` · `gold_answer` · `weighted_ragas`
 
 ### Medias de campaña (`per_policy`)
 

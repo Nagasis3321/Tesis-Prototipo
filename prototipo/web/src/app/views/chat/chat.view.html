@@ -3,10 +3,17 @@
   <app-page-frame
     kicker="Paso 3"
     title="Chat"
-    lead="La misma consulta, tres respuestas. Elegí la que más te sirve y marcá dos valoraciones cortas."
+    lead="La misma consulta, tres respuestas. Primero las 10 sorteadas. Después, si querés seguir evaluando, hay temas y más modelos de preguntas."
     [fill]="true"
+    [collapsibleHeader]="true"
   >
     <div actions>
+      <button type="button" class="btn mosaic-btn" (click)="openTopics()" [disabled]="busy || loadingOptions || modalOpen">
+        Temas
+      </button>
+      <button type="button" class="btn bank-btn" (click)="openModels()" [disabled]="busy || loadingOptions || modalOpen">
+        Modelos
+      </button>
       @if (goldComplete()) {
         <button type="button" class="btn" (click)="newChat()" [disabled]="busy || loadingOptions">Nueva charla</button>
         <a class="btn btn-accent" routerLink="/participante/resumen">Continuar al resumen</a>
@@ -25,6 +32,15 @@
                 <p class="body">{{ msg.content }}</p>
               </div>
             </div>
+          } @else if (msg.mode === "simple" || !msg.options?.length) {
+            <div class="row">
+              <div class="bubble">
+                <p class="who">ElMisio</p>
+                <div class="body rich">
+                  <app-answer-rich-text [text]="displayAnswer(msg.content)" />
+                </div>
+              </div>
+            </div>
           } @else {
             <div class="row">
               <div class="pack">
@@ -37,7 +53,7 @@
                 @if (!msg.optionsOpen) {
                   <article class="choice on">
                     <span class="tag">Opción {{ msg.choice || "—" }}</span>
-                    <p>{{ displayAnswer(msg.content) }}</p>
+                    <app-answer-rich-text [text]="displayAnswer(msg.content)" />
                   </article>
                 } @else {
                   <div class="choices">
@@ -49,7 +65,7 @@
                             · elegida
                           }
                         </span>
-                        <p>{{ displayAnswer(opt.answer) }}</p>
+                        <app-answer-rich-text [text]="displayAnswer(opt.answer)" />
                       </article>
                     }
                   </div>
@@ -65,7 +81,7 @@
               <p><strong>Las respuestas no llegaron.</strong> Reintentá sin mandar otra consulta.</p>
               <span class="arrow" aria-hidden="true">↓</span>
             </div>
-            <button type="button" class="ask" (click)="retryPending()">Ver las tres respuestas</button>
+            <button type="button" class="ask" (click)="retryPending()">Reintentar</button>
           </div>
         }
 
@@ -91,7 +107,18 @@
         }
 
         @if (goldComplete() && session.turns().length >= goldTotal() && !loadingOptions && !modalOpen) {
-          <p class="unlocked">Ya cumpliste las consultas de la sesión. Si querés, podés preguntar otra cosa.</p>
+          <p class="unlocked">
+            Ya cumpliste las 10 consultas asignadas. Podés escribir una propia, elegir un tema o usar una de estas para seguir comparando técnicas.
+          </p>
+          @if (extraPrompts().length) {
+            <div class="extras">
+              @for (prompt of extraPrompts(); track prompt) {
+                <button type="button" class="chip" (click)="askFromCatalog(prompt)" [disabled]="busy || loadingOptions">
+                  {{ prompt }}
+                </button>
+              }
+            </div>
+          }
         }
       </main>
 
@@ -99,12 +126,22 @@
         <p class="err">{{ error }}</p>
       }
 
+      <div class="helpers">
+        <button type="button" class="helper mosaic" (click)="openTopics()" [disabled]="busy || loadingOptions || modalOpen">
+          Temas por los que podés preguntar
+        </button>
+        <button type="button" class="helper bank" (click)="openModels()" [disabled]="busy || loadingOptions || modalOpen">
+          Más modelos de preguntas
+        </button>
+      </div>
+
       <form class="composer" (ngSubmit)="send()">
         <textarea
+          #draftBox
           name="draft"
           [(ngModel)]="draft"
           rows="1"
-          [placeholder]="awaitingGold() ? 'Usá el botón de la consulta asignada' : 'Escribí un mensaje…'"
+          [placeholder]="awaitingGold() ? 'Usá el botón de la consulta asignada' : 'Escribí tu propia pregunta…'"
           [disabled]="busy || loadingOptions || awaitingGold()"
           (keydown)="onComposerKey($event)"
         ></textarea>
@@ -132,4 +169,30 @@
   (generate)="generateOptions()"
   (choose)="onPick($event)"
   (confirm)="onConfirm($event)"
+/>
+
+<app-topics-modal
+  [open]="topicsOpen"
+  [catalog]="prompts"
+  [asked]="askedPrompts()"
+  [canAsk]="canExplore()"
+  [selectedId]="selectedTopicId"
+  [goldTotal]="goldTotal()"
+  (closed)="closeTopics()"
+  (picked)="selectedTopicId = $event"
+  (ask)="askFromCatalog($event)"
+  (guide)="guideFromTopic($event)"
+/>
+
+<app-question-models-modal
+  [open]="modelsOpen"
+  [catalog]="prompts"
+  [asked]="askedPrompts()"
+  [assignedPrompts]="assignedPrompts()"
+  [canAsk]="canExplore()"
+  [filter]="modelsFilter"
+  [goldTotal]="goldTotal()"
+  (closed)="closeModels()"
+  (filterChange)="modelsFilter = $event"
+  (ask)="askFromCatalog($event)"
 />

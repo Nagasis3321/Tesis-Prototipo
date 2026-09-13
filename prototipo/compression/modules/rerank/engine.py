@@ -7,9 +7,11 @@ Proceso técnico (nogueira2019passage / khattab2020colbert, unidad = chunk):
   4. Recortar la cantidad a `top_n`. El texto interno de cada sobreviviente
      queda intacto — no es pruning ni LLMLingua.
 
-GAP ElMisio: el paper usa cross-encoder BERT o ColBERT MaxSim. El default
-`backend=offline` puntúa overlap léxico o coseno BoW. `backend=library`
-(CrossEncoder HF) no está implementado: avisa y cae a offline.
+Backends:
+  - `library` (paper-faithful): CrossEncoder de sentence-transformers
+    (default multilingual mMARCO). Si faltan deps/pesos → cae a offline
+    con warning explícito (CI-safe).
+  - `offline` (CI / fallback): overlap léxico o coseno BoW / tramite.
 
 Si top_n == k de S4, el ratio de tokens ≈ 1×: solo cambia el orden.
 Por eso casi nunca va solo (C-RT, C-RP, coarse de LongLLMLingua).
@@ -24,6 +26,10 @@ from prototipo.compression.contract import (
     UNIT_CHUNK,
     TechniqueInput,
     TechniqueOutput,
+)
+from prototipo.compression.modules.rerank.library import (
+    DEFAULT_CROSS_ENCODER_MODEL,
+    score_pairs_cross_encoder,
 )
 from prototipo.compression.offline.text import (
     bow_cosine,
@@ -49,7 +55,7 @@ _SCORER_LABEL = {
     "tramite": "tramite",
 }
 
-_GAP = (
+_GAP_OFFLINE = (
     "rerank: backend=offline (scorer léxico; no es BERT cross-encoder "
     "nogueira2019passage ni ColBERT khattab2020colbert)"
 )
@@ -60,6 +66,18 @@ def _resolve_scorer(name: str) -> tuple[str, object, str | None]:
     if key not in _SCORERS:
         return "overlap", _SCORERS["overlap"], f"rerank: scorer '{name}' desconocido; se usa overlap"
     return key, _SCORERS[key], None
+
+
+def _score_offline(
+    query: str,
+    chunks: tuple,
+    score_fn,
+) -> list[tuple[float, int, object]]:
+    """Score léxico del par (query, pasaje). Determinista para CI."""
+    return [
+        (float(score_fn(query, chunk.text)), index, chunk)
+        for index, chunk in enumerate(chunks)
+    ]
 
 
 class RerankEngine:
@@ -74,25 +92,50 @@ class RerankEngine:
         top_n = max(0, inp.param_int("top_n", 7))
         scorer_key, score_fn, scorer_warning = _resolve_scorer(inp.param_str("scorer", "overlap"))
         requested_backend = inp.param_str("backend", BACKEND_OFFLINE).strip().lower()
+        model_name = inp.param_str("model", "") or inp.param_str("model_name", "")
         q = inp.query_text
-        warnings: list[str] = [_GAP]
+        warnings: list[str] = []
         if scorer_warning:
             warnings.append(scorer_warning)
-        if requested_backend == BACKEND_LIBRARY:
-            warnings.append(
-                "rerank: backend=library (CrossEncoder HF) no está implementado; "
-                "se usa offline. No se descarga el modelo."
-            )
+
+        used_backend = BACKEND_OFFLINE
+        scorer_label = _SCORER_LABEL[scorer_key]
+        model_used: str | None = None
+
         if not q:
             warnings.append(
                 "rerank: query vacía; scores en 0 y se conserva el orden original al recortar"
             )
+            scored = _score_offline(q, inp.chunks, score_fn)
+            warnings.append(_GAP_OFFLINE)
+        elif requested_backend == BACKEND_LIBRARY:
+            # 1–2 paper: CrossEncoder score(query, chunk) conjunto.
+            passages = [chunk.text for chunk in inp.chunks]
+            ce_scores, ce_warning = score_pairs_cross_encoder(
+                q, passages, model_name=model_name or None
+            )
+            if ce_scores is not None:
+                used_backend = BACKEND_LIBRARY
+                scorer_label = "cross_encoder"
+                model_used = model_name.strip() or DEFAULT_CROSS_ENCODER_MODEL
+                scored = [
+                    (float(ce_scores[index]), index, chunk)
+                    for index, chunk in enumerate(inp.chunks)
+                ]
+                warnings.append(
+                    f"rerank: backend=library CrossEncoder '{model_used}' "
+                    "(nogueira2019passage; texto de chunks intacto)"
+                )
+            else:
+                # Fallback offline determinista — no rompe CI.
+                if ce_warning:
+                    warnings.append(ce_warning)
+                warnings.append(_GAP_OFFLINE)
+                scored = _score_offline(q, inp.chunks, score_fn)
+        else:
+            warnings.append(_GAP_OFFLINE)
+            scored = _score_offline(q, inp.chunks, score_fn)
 
-        # 1–2. Score del par (query, pasaje). Default: |Q ∩ T| / |Q| sin stopwords.
-        scored = [
-            (float(score_fn(q, chunk.text)), index, chunk)
-            for index, chunk in enumerate(inp.chunks)
-        ]
         # 3. Más relevante primero; índice original desempata (sort estable).
         scored.sort(key=lambda item: (-item[0], item[1]))
         # 4. Recorte de *cantidad* de documentos. Texto interno no se toca.
@@ -109,20 +152,25 @@ class RerankEngine:
             dropped = len(inp.chunks) - len(chunks)
             warnings.append(f"rerank: se descartaron {dropped} chunks (top_n={top_n})")
 
+        extras: dict = {
+            "tokens_in": count_tokens(inp.origin_text),
+            "top_n": top_n,
+            "scorer": scorer_label,
+            "backend": used_backend,
+            "requested_backend": requested_backend,
+        }
+        if model_used:
+            extras["model"] = model_used
+
         out = TechniqueOutput(
             chunks=chunks,
             warnings=warnings,
-            extras={
-                "tokens_in": count_tokens(inp.origin_text),
-                "top_n": top_n,
-                "scorer": _SCORER_LABEL[scorer_key],
-                "backend": BACKEND_OFFLINE,
-            },
+            extras=extras,
         )
         return out.stamped(
             family=self.family,
             unit=self.unit,
             extractive=True,
             method_id=inp.method_id,
-            backend=BACKEND_OFFLINE,
+            backend=used_backend,
         )

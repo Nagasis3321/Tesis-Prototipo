@@ -38,6 +38,28 @@ TRACE_METRICS: dict[str, str] = {
     "metrics_json": "json",
 }
 
+RAGAS_SCORE_COLUMNS: dict[str, str] = {
+    "tokens_pre": "int",
+    "tokens_post": "int",
+    "compression_ratio": "float",
+    "tokens_in": "int",
+    "tokens_out": "int",
+    "t_comp_ms": "int",
+    "t_inf_ms": "int",
+    "retrieved_context": "json",
+    "t_total_ms": "int",
+    "cr_pct": "float",
+    "oh_pct": "float",
+    "cost_aux_usd": "float",
+    "cost_claude_usd": "float",
+    "cost_identity_claude_usd": "float",
+    "delta_cost_usd": "float",
+}
+
+GOLD_COLUMNS: dict[str, str] = {
+    "gold_answer": "text",
+}
+
 AUDIT_COLUMNS: dict[str, str] = {
     "actor": "str:120",
     "actor_kind": "str:24",
@@ -56,6 +78,8 @@ def ensure_columns(engine: Engine) -> None:
         "lab_traces": TRACE_METRICS,
         "lab_compare_arms": TRACE_METRICS,
         "lab_audit_log": AUDIT_COLUMNS,
+        "lab_ragas_scores": RAGAS_SCORE_COLUMNS,
+        "lab_gold_queries": GOLD_COLUMNS,
     }
     for table, columns in wanted.items():
         if table not in tables:

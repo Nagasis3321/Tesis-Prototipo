@@ -35,3 +35,21 @@ export function methodLabel(id: string | null | undefined): string {
   }
   return LABELS[key] ?? key.replaceAll("_", " ");
 }
+
+/** Etiqueta corta para chips del paso 4 (lista de preguntas). */
+export function methodShortLabel(id: string | null | undefined): string {
+  const key = (id || "").trim();
+  if (!key) {
+    return "?";
+  }
+  const SHORT: Record<string, string> = {
+    identity: "Control",
+    truncate_chars: "Truncado",
+    llmlingua2: "Lingua-2",
+    pruning: "Poda",
+    rerank_then_llmlingua2: "R→Lingua",
+    rerank_then_summarization: "R→Resumen",
+    rerank_then_truncate: "R→Trunc",
+  };
+  return SHORT[key] ?? methodLabel(key);
+}

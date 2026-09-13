@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from typing import Any, Optional
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 
 from prototipo.core.context import IncomingUserPayload
-from prototipo.core.chitchat import is_smalltalk, smalltalk_reply
+from prototipo.core.message_filter import MODE_CONTEXT, MODE_SIMPLE, filter_message
 from prototipo.core.exceptions import (
     EmptyTechniquesError,
     TooManyTechniquesError,
@@ -20,9 +21,13 @@ from prototipo.core.registry import get_default_registry
 from prototipo.data.agent import data_agent
 from prototipo.http.catalog import ANSWER_LABELS, candidates_as_dicts
 from prototipo.http.chat import _identity_config, _s4_config, alloc_conversation_id
+from prototipo.data.s5_metrics import pick_metrics
 from prototipo.http.contracts import (
     CompareAnswerOut,
+    CompareArmStatsOut,
     CompareChoiceResponse,
+    CompareRagasArmOut,
+    CompareRagasResponse,
     CompareRequest,
     CompareResponse,
 )
@@ -31,6 +36,124 @@ from prototipo.http.llm import COMPARE_TEMPLATE, resolve_runtime_llm
 from prototipo.response import build_user_facing_response_from_orchestrator
 
 _LOG = logging.getLogger(__name__)
+
+
+def _s4_retrieved_texts(s4: Any) -> list[str]:
+    """C_ret: textos de chunks S4. Lista, no JSON ciego."""
+    from prototipo.evaluation.research.instance import retrieved_texts
+
+    return retrieved_texts(getattr(s4, "candidates", None))
+
+
+def _lookup_gold_answer(question: str) -> str:
+    try:
+        from prototipo.evaluation.research.instance import lookup_gold_answer
+
+        found = lookup_gold_answer(question)
+        return str(found or "")
+    except Exception:
+        return ""
+
+
+def _persist_pending_ragas(
+    runs: list[dict[str, Any]],
+    *,
+    question: str,
+    kb_fingerprint: Optional[str] = None,
+    participant_id: Optional[str] = None,
+    conversation_id: Optional[int] = None,
+    retrieved_context: Optional[list[str]] = None,
+    gold_answer: str = "",
+) -> Optional[str]:
+    """Persiste filas RAGAS en pending. No puntúa: eso va en segundo plano."""
+    if not runs:
+        return None
+    try:
+        from prototipo.evaluation.non_human.contract import pending_ragas
+        from prototipo.evaluation.non_human.persist import build_record, new_run_id
+        from prototipo.lab.service import lab_service
+
+        run_id = new_run_id("CMP")
+        records: list[dict[str, Any]] = []
+        for index, run in enumerate(runs):
+            cret = run.get("retrieved_context")
+            if not isinstance(cret, list):
+                cret = retrieved_context
+            extras: dict[str, Any] = {}
+            if cret:
+                extras["retrieved_context"] = cret
+            records.append(
+                build_record(
+                    run_id=run_id,
+                    technique_id=str(run.get("technique_id") or run.get("method_id") or "identity"),
+                    order=int(run.get("order") if run.get("order") is not None else index),
+                    question=question,
+                    answer=str(run.get("answer") or ""),
+                    compressed_context=str(run.get("compressed_context") or ""),
+                    ragas=pending_ragas(reason="queued_after_compare"),
+                    tokens_in=run.get("tokens_in"),
+                    tokens_out=run.get("tokens_out"),
+                    t_comp_ms=run.get("reduce_ms") or run.get("t_comp_ms"),
+                    t_inf_ms=run.get("llm_ms") or run.get("t_inf_ms") or run.get("latency_ms"),
+                    tokens_pre=run.get("tokens_received") or run.get("tokens_pre"),
+                    tokens_post=run.get("tokens_reduced_to") or run.get("tokens_post"),
+                    kb_hash=kb_fingerprint,
+                    gold_answer=gold_answer or None,
+                    extras=extras or None,
+                    retrieved_context=cret if isinstance(cret, list) else None,
+                )
+            )
+            payload = dict(run)
+            payload["ragas"] = pending_ragas(reason="queued_after_compare")
+            if cret and not payload.get("retrieved_context"):
+                payload["retrieved_context"] = cret
+            if gold_answer and not payload.get("gold_answer"):
+                payload["gold_answer"] = gold_answer
+            runs[index] = payload
+        lab_service().save_ragas_scores(
+            records,
+            participant_id=participant_id,
+            conversation_id=conversation_id,
+            kb_fingerprint=kb_fingerprint,
+            question=question,
+            compare_run_id=run_id,
+        )
+        return run_id
+    except Exception:
+        _LOG.exception("non_human: no se pudo persistir RAGAS pending")
+        return None
+
+
+def _enqueue_ragas_rescore(
+    run_id: Optional[str],
+    background: Optional[BackgroundTasks] = None,
+) -> None:
+    if not run_id:
+        return
+
+    def _job() -> None:
+        try:
+            from prototipo.evaluation.non_human import NonHumanAnalysisService
+
+            NonHumanAnalysisService(persist_jsonl=False).rescore_pending_from_db(
+                run_id=run_id
+            )
+        except Exception:
+            _LOG.exception(
+                "non_human: rescore en segundo plano falló; queda pending para "
+                "POST /v1/lab/metrics/non-human/rescore"
+            )
+
+    try:
+        if background is not None:
+            background.add_task(_job)
+            return
+        threading.Thread(target=_job, daemon=True, name=f"ragas-{run_id}").start()
+    except Exception:
+        _LOG.exception(
+            "non_human: no se pudo encolar rescore; queda pending para "
+            "POST /v1/lab/metrics/non-human/rescore"
+        )
 
 
 def _run_s4(inbound: IncomingUserPayload):
@@ -101,15 +224,18 @@ def _publish_compare(
         tokens_in = int(run.get("tokens_in") or 0)
         tokens_out = int(run.get("tokens_out") or max(1, len(reply) // 4))
         latency_ms = int(run.get("latency_ms") or 0)
+        s5 = pick_metrics(run)
+        if s5.get("compression_ratio") is None:
+            received = s5.get("tokens_received")
+            reduced = s5.get("tokens_reduced_to")
+            if received and int(received) > 0 and reduced is not None:
+                s5["compression_ratio"] = float(reduced) / float(received)
         blind[label] = technique_id
         answers.append(
             CompareAnswerOut(
                 label=label,  # type: ignore[arg-type]
                 order=order,
                 answer=reply,
-                tokens_in=tokens_in,
-                tokens_out=tokens_out,
-                latency_ms=latency_ms,
             )
         )
         payload = dict(run)
@@ -120,6 +246,7 @@ def _publish_compare(
                 "tokens_out": tokens_out,
                 "latency_ms": latency_ms,
                 "technique_id": technique_id,
+                **s5,
             }
         )
         meta_answers[label] = payload
@@ -146,42 +273,12 @@ def _publish_compare(
     return CompareResponse(
         conversation_id=cid,
         question=question,
+        mode=MODE_CONTEXT,
+        intent="tramite",
+        reply="",
         answers=answers,
         technique_count=len(answers),
-    )
-
-
-def _blind_payload(
-    cid: Optional[int],
-    question: str,
-    techniques: list[str],
-    replies: list[str],
-    *,
-    retrieved: int = 0,
-    latency_ms: int = 0,
-    participant_id: Optional[str] = None,
-    kb_fingerprint: Optional[str] = None,
-    s4_fallback: bool = False,
-) -> CompareResponse:
-    runs = [
-        {
-            "answer": reply,
-            "tokens_in": 0,
-            "tokens_out": max(1, len(reply) // 4),
-            "latency_ms": latency_ms,
-            "technique_id": technique_id,
-        }
-        for technique_id, reply in zip(techniques, replies)
-    ]
-    return _publish_compare(
-        cid,
-        question,
-        techniques,
-        runs,
-        retrieved=retrieved,
-        participant_id=participant_id,
-        kb_fingerprint=kb_fingerprint,
-        s4_fallback=s4_fallback,
+        needs_rating=True,
     )
 
 
@@ -200,23 +297,51 @@ def _cached_compare_runs(
     return runs
 
 
-def handle_compare(body: CompareRequest) -> CompareResponse:
+def _resolve_compare_techniques(body: CompareRequest) -> list[str]:
+    """En campaña compare, la API elige la terna rotativa (no confía en el cliente).
+
+    Sin participante o sin bloque assign, respeta `body.techniques` (lab manual).
+    """
+    try:
+        from prototipo.lab.service import lab_service
+
+        forced = lab_service().campaign_techniques_for_compare(body.participant_id)
+    except Exception:
+        forced = None
+    if forced:
+        if forced != list(body.techniques):
+            _LOG.info(
+                "compare campaign rotate participant=%s client=%s server=%s",
+                body.participant_id,
+                body.techniques,
+                forced,
+            )
+        return list(forced)
+    return list(body.techniques)
+
+
+def handle_compare(
+    body: CompareRequest,
+    background: Optional[BackgroundTasks] = None,
+) -> CompareResponse:
     started_at = time.perf_counter()
+    techniques = _resolve_compare_techniques(body)
     mapping = body.to_inbound_mapping()
     if mapping.get("conversation_id") is None:
         mapping["conversation_id"] = alloc_conversation_id()
     inbound = IncomingUserPayload.from_mapping(mapping)
-    if is_smalltalk(body.text):
-        reply = smalltalk_reply(body.text)
-        latency_ms = max(0, int((time.perf_counter() - started_at) * 1000))
-        return _blind_payload(
-            inbound.conversation_id or mapping.get("conversation_id"),
-            body.text,
-            body.techniques,
-            [reply] * len(body.techniques),
-            retrieved=0,
-            latency_ms=latency_ms,
-            participant_id=body.participant_id,
+    decision = filter_message(body.text, body.history)
+    if decision.is_simple:
+        cid = inbound.conversation_id or mapping.get("conversation_id")
+        return CompareResponse(
+            conversation_id=cid,
+            question=body.text,
+            mode=MODE_SIMPLE,
+            intent=decision.intent,
+            reply=decision.reply,
+            answers=[],
+            technique_count=0,
+            needs_rating=False,
         )
     s4 = _run_s4(inbound)
     retrieve_ms = max(0, int((time.perf_counter() - started_at) * 1000))
@@ -224,24 +349,39 @@ def handle_compare(body: CompareRequest) -> CompareResponse:
     retrieved = len(getattr(getattr(s4, "candidates", None), "chunks", []) or [])
     extras = getattr(s4, "extras", None) or {}
     s4_fallback = bool(extras.get("fallback"))
-    cached = _cached_compare_runs(body.text, body.techniques, kb_fingerprint)
+    retrieved_context = _s4_retrieved_texts(s4)
+    gold_answer = _lookup_gold_answer(body.text)
+    cached = _cached_compare_runs(body.text, techniques, kb_fingerprint)
     if cached:
         cid = inbound.conversation_id or mapping.get("conversation_id")
-        return _publish_compare(
+        for run in cached:
+            run.setdefault("retrieved_context", retrieved_context)
+        run_id = _persist_pending_ragas(
+            cached,
+            question=body.text,
+            kb_fingerprint=kb_fingerprint,
+            participant_id=body.participant_id,
+            conversation_id=cid,
+            retrieved_context=retrieved_context,
+            gold_answer=gold_answer,
+        )
+        response = _publish_compare(
             cid,
             body.text,
-            body.techniques,
+            techniques,
             cached,
             retrieved=retrieved,
             participant_id=body.participant_id,
             kb_fingerprint=kb_fingerprint,
             s4_fallback=s4_fallback,
         )
+        _enqueue_ragas_rescore(run_id, background)
+        return response
     candidates = candidates_as_dicts(s4.candidates)
     try:
         facing = build_user_facing_response_from_orchestrator(
             inbound,
-            body.techniques,
+            techniques,
             candidates=candidates,
             llm=resolve_runtime_llm(),
             template=COMPARE_TEMPLATE,
@@ -268,6 +408,7 @@ def handle_compare(body: CompareRequest) -> CompareResponse:
             "tokens_out": trial.tokens_out,
             "latency_ms": trial.latency_ms,
             "technique_id": trial.technique_id,
+            "compressed_context": trial.compressed_context,
             "retrieve_ms": (trial.extras or {}).get("retrieve_ms"),
             "reduce_ms": (trial.extras or {}).get("reduce_ms"),
             "reduce_done_from_t0_ms": (trial.extras or {}).get("reduce_done_from_t0_ms"),
@@ -279,14 +420,32 @@ def handle_compare(body: CompareRequest) -> CompareResponse:
             "tokens_reduced_to": (trial.extras or {}).get("tokens_reduced_to"),
             "tokens_cut": (trial.extras or {}).get("tokens_cut"),
             "processing_speed_tok_s": (trial.extras or {}).get("processing_speed_tok_s"),
+            "compression_ratio": (
+                (
+                    float((trial.extras or {}).get("tokens_reduced_to") or 0)
+                    / float((trial.extras or {}).get("tokens_received"))
+                )
+                if (trial.extras or {}).get("tokens_received")
+                else None
+            ),
             "cost_claude_usd": ((trial.extras or {}).get("cost_claude") or {}).get("usd_total"),
             "cost_groq_usd": ((trial.extras or {}).get("cost_groq") or {}).get("usd_total"),
+            "retrieved_context": retrieved_context,
         }
         for trial in facing.trials
     ]
     techniques = [trial.technique_id for trial in facing.trials]
     cid = facing.conversation_id or inbound.conversation_id
-    return _publish_compare(
+    run_id = _persist_pending_ragas(
+        runs,
+        question=body.text,
+        kb_fingerprint=kb_fingerprint,
+        participant_id=body.participant_id,
+        conversation_id=cid,
+        retrieved_context=retrieved_context,
+        gold_answer=gold_answer,
+    )
+    response = _publish_compare(
         cid,
         body.text,
         techniques,
@@ -297,6 +456,137 @@ def handle_compare(body: CompareRequest) -> CompareResponse:
         s4_fallback=s4_fallback,
         cache_answers=True,
     )
+    _enqueue_ragas_rescore(run_id, background)
+    return response
+
+
+def _ragas_rows_for_conversation(conversation_id: Optional[int]) -> list[dict[str, Any]]:
+    if conversation_id is None:
+        return []
+    try:
+        from prototipo.lab.store import get_store
+
+        return get_store().list_ragas(conversation_id=conversation_id, limit=200)
+    except Exception:
+        _LOG.exception("non_human: no se pudieron leer scores RAGAS de la conversación")
+        return []
+
+
+def _ragas_payload(row: dict[str, Any]) -> dict[str, Any]:
+    nested = row.get("ragas") if isinstance(row.get("ragas"), dict) else {}
+    return {
+        "status": row.get("status") or nested.get("status") or "pending",
+        "source": nested.get("source") or row.get("source"),
+        "faithfulness": nested.get("faithfulness", row.get("faithfulness")),
+        "answer_relevancy": nested.get("answer_relevancy", row.get("answer_relevancy")),
+        "context_precision": nested.get("context_precision", row.get("context_precision")),
+        "judge_model": nested.get("judge_model", row.get("judge_model")),
+        "reason": nested.get("reason", row.get("reason")),
+    }
+
+
+def _latest_ragas_for_technique(
+    rows: list[dict[str, Any]],
+    technique_id: Optional[str],
+    *,
+    question: str = "",
+) -> Optional[dict[str, Any]]:
+    tid = (technique_id or "").strip()
+    if not tid:
+        return None
+    wanted_q = (question or "").strip()
+    matches = [row for row in rows if str(row.get("technique_id") or "") == tid]
+    if wanted_q:
+        same_q = [row for row in matches if str(row.get("question") or "").strip() == wanted_q]
+        if same_q:
+            matches = same_q
+    if not matches:
+        return None
+    return _ragas_payload(matches[0])
+
+
+def _arm_stats_from_meta(
+    blind: dict[str, str],
+    meta: dict[str, Any],
+    *,
+    conversation_id: Optional[int] = None,
+) -> list[CompareArmStatsOut]:
+    answers = meta.get("answers") if isinstance(meta.get("answers"), dict) else {}
+    db_rows = _ragas_rows_for_conversation(conversation_id)
+    question = str(meta.get("question") or "")
+    arms: list[CompareArmStatsOut] = []
+    for label in sorted(blind.keys()):
+        run = answers.get(label) if isinstance(answers.get(label), dict) else {}
+        s5 = pick_metrics(run)
+        if s5.get("compression_ratio") is None:
+            received = s5.get("tokens_received")
+            reduced = s5.get("tokens_reduced_to")
+            if received and int(received) > 0 and reduced is not None:
+                s5["compression_ratio"] = float(reduced) / float(received)
+        latency_ms = run.get("latency_ms")
+        technique_id = blind.get(label)
+        ragas = _latest_ragas_for_technique(db_rows, technique_id, question=question)
+        if ragas is None:
+            ragas = run.get("ragas") if isinstance(run.get("ragas"), dict) else None
+        arms.append(
+            CompareArmStatsOut(
+                label=label,  # type: ignore[arg-type]
+                technique_id=technique_id,
+                tokens_in=run.get("tokens_in"),
+                tokens_out=run.get("tokens_out"),
+                latency_ms=int(latency_ms) if latency_ms is not None else None,
+                retrieve_ms=s5.get("retrieve_ms"),
+                reduce_ms=s5.get("reduce_ms"),
+                reduce_done_from_t0_ms=s5.get("reduce_done_from_t0_ms"),
+                llm_send_from_t0_ms=s5.get("llm_send_from_t0_ms"),
+                llm_ms=s5.get("llm_ms"),
+                answer_from_t0_ms=s5.get("answer_from_t0_ms")
+                or (int(latency_ms) if latency_ms is not None else None),
+                tokens_received=s5.get("tokens_received"),
+                tokens_reduced_to=s5.get("tokens_reduced_to"),
+                tokens_cut=s5.get("tokens_cut"),
+                processing_speed_tok_s=s5.get("processing_speed_tok_s"),
+                compression_ratio=s5.get("compression_ratio"),
+                cost_claude_usd=s5.get("cost_claude_usd"),
+                cost_groq_usd=s5.get("cost_groq_usd"),
+                ragas=ragas,
+            )
+        )
+    return arms
+
+
+def handle_compare_ragas(conversation_id: Optional[int]) -> CompareRagasResponse:
+    cid = conversation_id
+    rows = _ragas_rows_for_conversation(cid)
+    blind: dict[str, str] = {}
+    meta: dict[str, Any] = {}
+    if cid is not None:
+        try:
+            from prototipo.lab.store import get_store
+
+            state = get_store().snapshot()
+        except Exception:
+            state = None
+        agent = data_agent()
+        key = str(cid)
+        blind = agent.get_blind(key, state) or {}
+        meta = agent.get_compare_meta(key, state) or {}
+    label_of = {technique_id: label for label, technique_id in blind.items()}
+    current_q = str(meta.get("question") or "")
+    arms: list[CompareRagasArmOut] = []
+    for row in rows:
+        technique_id = str(row.get("technique_id") or "")
+        question = str(row.get("question") or "")
+        label = label_of.get(technique_id) if (not current_q or question == current_q) else None
+        arms.append(
+            CompareRagasArmOut(
+                label=label,  # type: ignore[arg-type]
+                technique_id=technique_id or None,
+                question=question,
+                ragas=_ragas_payload(row),
+            )
+        )
+    return CompareRagasResponse(conversation_id=cid, arms=arms)
 
 
 def handle_compare_choice(
@@ -312,13 +602,16 @@ def handle_compare_choice(
         state = get_store().snapshot()
     except Exception:
         state = None
-    blind = data_agent().get_blind(key, state)
+    agent = data_agent()
+    blind = agent.get_blind(key, state)
     if choice not in blind:
         raise HTTPException(
             status_code=404,
             detail="No hay una comparación ciega para esa conversación o etiqueta.",
         )
     technique_id = blind[choice]
+    meta = agent.get_compare_meta(key, state)
+    arms = _arm_stats_from_meta(blind, meta, conversation_id=conversation_id)
     if participant_id:
         try:
             from prototipo.lab.service import lab_service
@@ -337,4 +630,5 @@ def handle_compare_choice(
         choice=choice,  # type: ignore[arg-type]
         technique_id=technique_id,
         reveal=dict(blind),
+        arms=arms,
     )

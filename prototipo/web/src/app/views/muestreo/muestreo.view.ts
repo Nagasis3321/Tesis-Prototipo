@@ -20,7 +20,7 @@ export class MuestreoViewComponent {
       nTarget: Number(this.form.nTarget),
       quotaLikert: Number(this.form.quotaLikert),
       quotaCompare: Number(this.form.quotaCompare),
-      goldPerSession: Number(this.form.goldPerSession || 3),
+      goldPerSession: Number(this.form.goldPerSession || 10),
       inclusion: this.form.inclusion,
       exclusion: this.form.exclusion,
       seed: this.form.seed,

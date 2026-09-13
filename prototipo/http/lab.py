@@ -9,6 +9,7 @@ from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel
 
 from prototipo.http.auth import require_admin
+from prototipo.http.research import research_instances_csv, router as research_router
 from prototipo.http.request_context import set_participant
 from prototipo.lab.service import LabError, lab_service
 from prototipo.data.agent import data_agent
@@ -63,6 +64,7 @@ class GoldIn(BaseModel):
     difficulty: str = "media"
     prompt: str
     expected_hint: str = ""
+    gold_answer: str = ""
 
 
 class LikertIn(BaseModel):
@@ -121,6 +123,23 @@ def lab_stats() -> dict[str, Any]:
 @admin.get("/metrics")
 def lab_metrics() -> dict[str, Any]:
     return _call(lambda: lab_service().metrics_overview())
+
+
+@admin.get("/metrics/non-human")
+def lab_metrics_non_human() -> dict[str, Any]:
+    """Análisis no humano (RAGAS): tabla técnica × métrica + store JSONL."""
+    return _call(lambda: lab_service().non_human_metrics())
+
+
+class NonHumanRescoreIn(BaseModel):
+    run_id: Optional[str] = None
+
+
+@admin.post("/metrics/non-human/rescore")
+def lab_metrics_non_human_rescore(body: NonHumanRescoreIn | None = None) -> dict[str, Any]:
+    """Re-puntúa registros pending/skipped/error con el engine actual."""
+    payload = body or NonHumanRescoreIn()
+    return _call(lambda: lab_service().rescore_non_human(payload.run_id))
 
 
 @admin.get("/metrics/techniques/{method_id}")
@@ -346,4 +365,10 @@ def export_latex() -> PlainTextResponse:
     return PlainTextResponse(lab_service().export_latex(), media_type="text/plain")
 
 
+@admin.get("/export/research.csv")
+def export_research() -> PlainTextResponse:
+    return PlainTextResponse(research_instances_csv(), media_type="text/csv")
+
+
+admin.include_router(research_router)
 router.include_router(admin)

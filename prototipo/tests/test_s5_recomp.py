@@ -1,4 +1,4 @@
-"""RECOMP extractivo y alias summarization (misma clase / mismo motor)."""
+"""RECOMP extractivo (id `recomp`). Summarization abstractiva es otro motor."""
 
 import pytest
 
@@ -75,15 +75,14 @@ def _engine(chunks, query: str, method_id="recomp", **params):
 
 def test_family_unit_extractive_and_default_budget():
     catalog = MethodCatalog.from_file()
-    for method_id in ("recomp", "summarization"):
-        spec = catalog.spec(method_id)
-        assert spec.requires_query is True
-        assert spec.default_params["max_tokens"] == 256
-        technique = catalog.build(method_id)
-        assert technique.method_id == method_id
-        assert isinstance(technique, RecompTechnique)
+    spec = catalog.spec("recomp")
+    assert spec.requires_query is True
+    assert spec.default_params["max_tokens"] == 256
+    technique = catalog.build("recomp")
+    assert technique.method_id == "recomp"
+    assert type(technique) is RecompTechnique
+    assert not isinstance(catalog.build("summarization"), RecompTechnique)
     assert isinstance(catalog.build("summarization"), SummarizationTechnique)
-    assert type(catalog.build("recomp")) is RecompTechnique
 
     chunks = [Chunk(id="dni", text="Horario de DNI en RENAPER de 8 a 14.")]
     out = _engine(chunks, "¿horario de DNI en RENAPER?")
@@ -99,20 +98,8 @@ def test_family_unit_extractive_and_default_budget():
     assert meta[META_METHOD] == "recomp"
 
 
-def test_alias_same_params_same_text():
-    recomp = _run("recomp", max_tokens=40)
-    summary = _run("summarization", max_tokens=40)
-    assert joined_text(recomp.candidates.chunks) == joined_text(summary.candidates.chunks)
-
-    chunks = [Chunk(id="dni", text="Inscripción de DNI en RENAPER. El horario es de 8 a 14.")]
-    query = UserMessage(text="¿horario de DNI en RENAPER?")
-    via_recomp = RecompTechnique().compress(chunks, {"max_tokens": 32}, query)
-    via_alias = SummarizationTechnique().compress(chunks, {"max_tokens": 32}, query)
-    assert joined_text(via_recomp) == joined_text(via_alias)
-
-
 def test_dni_fixture_is_not_empty_when_there_is_overlap():
-    state = _run("summarization", max_tokens=40)
+    state = _run("recomp", max_tokens=40)
     text = joined_text(state.candidates.chunks)
     assert text.strip()
     lowered = text.lower()

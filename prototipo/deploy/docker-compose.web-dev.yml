@@ -1,0 +1,30 @@
+# Front Angular en vivo (ng serve :4300) contra la API del stack.
+# No reconstruye ELMISIO-TESIS-FRONTEND (:4200 sigue la imagen vieja).
+#
+#   docker compose -f prototipo/deploy/docker-compose.yml \
+#     -f prototipo/deploy/docker-compose.web-dev.yml up -d --no-build web-dev
+#
+# En Windows el bind mount no dispara watch nativo: --poll 2000.
+services:
+  web-dev:
+    image: node:22-bookworm-slim
+    container_name: ELMISIO-TESIS-FRONTEND-DEV
+    hostname: ELMISIO-TESIS-FRONTEND-DEV
+    working_dir: /src
+    volumes:
+      - ../web:/src
+      - web-dev-node-modules:/src/node_modules
+    ports:
+      - "4300:4300"
+    command:
+      - sh
+      - -c
+      - npm install && npx ng serve --host 0.0.0.0 --port 4300 --poll 2000 --proxy-config proxy.conf.docker.json
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  web-dev-node-modules:
+    name: ELMISIO-TESIS-web-dev-node-modules

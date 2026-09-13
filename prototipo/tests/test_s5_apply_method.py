@@ -86,7 +86,11 @@ def test_decorator_copies_extras_into_state():
         candidates=as_candidates(CANDIDATES),
         sequence_name="pruning",
     )
-    state = TechniqueDecorator(identity_chain, technique, {"keep_ratio": 0.4})(state)
+    state = TechniqueDecorator(
+        identity_chain,
+        technique,
+        {"keep_ratio": 0.4, "scorer": "overlap", "backend": "offline"},
+    )(state)
     assert state.extras["tokens_in"] == count_tokens(ORIGIN)
     assert state.extras["tokens_out"] < state.extras["tokens_in"]
     assert state.extras["pruning"]["scorer"] == "overlap_lexical"

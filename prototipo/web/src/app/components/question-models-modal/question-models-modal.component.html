@@ -1,0 +1,83 @@
+@if (open) {
+  <div class="overlay" (click)="close()">
+    <div
+      class="dialog"
+      role="dialog"
+      aria-labelledby="models-title"
+      aria-modal="true"
+      (click)="$event.stopPropagation()"
+    >
+      <header>
+        <div>
+          <p class="kicker">Paso 3 · modelos</p>
+          <h2 id="models-title">Modelos de preguntas</h2>
+        </div>
+        <button type="button" class="x" (click)="close()" aria-label="Cerrar">×</button>
+      </header>
+      <p class="lead">
+        Todas las consultas posibles, agrupadas por organismo. Las que ya contestaste quedan remarcadas.
+      </p>
+      <p class="progress">
+        Contestadas <b>{{ doneCount() }}</b> de {{ totalCount() }}
+      </p>
+      <p class="legend">
+        <span class="swatch done">Ya contestada</span>
+        <span class="swatch mine">De tu bloque</span>
+        <span class="swatch">Pendiente</span>
+      </p>
+
+      <div class="chips" role="tablist">
+        <button type="button" class="chip" [class.on]="!filter" (click)="setFilter('')">Todos</button>
+        @for (topic of topics(); track topic.id) {
+          <button
+            type="button"
+            class="chip"
+            [class.on]="filter === topic.category"
+            (click)="setFilter(topic.category)"
+          >
+            {{ topic.short }}
+          </button>
+        }
+      </div>
+
+      <div class="list">
+        @for (group of groups(); track group.category) {
+          <section class="group">
+            <h3>{{ group.short }}</h3>
+            @for (row of group.items; track row.id) {
+              <button
+                type="button"
+                class="row"
+                [class.done]="answered(row)"
+                [class.mine]="assigned(row) && !answered(row)"
+                [disabled]="!canAsk || answered(row)"
+                (click)="pick(row)"
+              >
+                <span class="mark" aria-hidden="true">{{ answered(row) ? "✓" : "·" }}</span>
+                <span class="text">
+                  <span class="prompt">{{ row.prompt }}</span>
+                  <span class="meta">
+                    <span>{{ row.difficulty }}</span>
+                    @if (answered(row)) {
+                      <span class="tag done">Ya la contestaste</span>
+                    }
+                    @if (assigned(row)) {
+                      <span class="tag mine">De tu sesión</span>
+                    }
+                  </span>
+                </span>
+              </button>
+            }
+          </section>
+        }
+      </div>
+
+      @if (!canAsk) {
+        <p class="hint">
+          Podés mirar el banco ahora. Enviar un modelo extra se habilita después de las
+          {{ goldTotal }} consultas asignadas.
+        </p>
+      }
+    </div>
+  </div>
+}

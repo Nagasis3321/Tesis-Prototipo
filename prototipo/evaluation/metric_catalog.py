@@ -58,6 +58,34 @@ CAMPAIGN_MEAN_KEYS: tuple[str, ...] = (
     "mean_cost_saved_vs_identity_usd",
 )
 
+# Análisis no humano (RAGAS) — lab stats / JSONL / UI.
+NON_HUMAN_RAGAS_KEYS: tuple[str, ...] = (
+    "faithfulness",
+    "answer_relevancy",
+    "context_precision",
+    "ragas_mean_faithfulness",
+    "ragas_mean_answer_relevancy",
+    "ragas_mean_context_precision",
+    "ragas_n_ready",
+    "ragas_n_pending",
+    "ragas_n_skipped",
+)
+
+# Preguntas de investigación P1/P2/P3 (fórmulas + instancia persistida).
+RESEARCH_KEYS: tuple[str, ...] = (
+    "cr_pct",
+    "oh_pct",
+    "irs",
+    "t_total_ms",
+    "delta_t_neto_ms",
+    "delta_cost_usd",
+    "cost_aux_usd",
+    "spearman_rho",
+    "retrieved_context",
+    "gold_answer",
+    "weighted_ragas",
+)
+
 
 def keys_required_in_glossary() -> tuple[str, ...]:
     seen: list[str] = []
@@ -66,6 +94,8 @@ def keys_required_in_glossary() -> tuple[str, ...]:
         + TIMING_KEYS
         + SURFACE_ALIAS_KEYS
         + CAMPAIGN_MEAN_KEYS
+        + NON_HUMAN_RAGAS_KEYS
+        + RESEARCH_KEYS
     ):
         if key not in seen:
             seen.append(key)

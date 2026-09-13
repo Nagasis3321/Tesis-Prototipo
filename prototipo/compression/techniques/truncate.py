@@ -5,9 +5,13 @@ from prototipo.compression.technique import EngineTechnique
 
 
 class TruncateTechnique(EngineTechnique):
-    """Recorre chunks en orden, corta caracteres, no mira la query."""
+    """Recorre chunks en orden, corta caracteres, no mira la query.
+
+    Puerto público S5: MethodCatalog → compress(chunks, params, query).
+    Motor: TruncateEngine (modules/truncate). Id catálogo: truncate_chars.
+    """
 
     method_id = "truncate_chars"
     requires_query = False
-    default_params = {"max_chars": 1200}
+    default_params = {"max_chars": 1200, "cut": "char"}
     engine_cls = TruncateEngine

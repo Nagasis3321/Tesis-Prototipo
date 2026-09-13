@@ -1,0 +1,503 @@
+<app-page-frame
+  kicker="Admin · 09"
+  title="Auditoría y Business Intelligence"
+  lead="Tablero tesista: trade-off de las políticas de compresión, latencia del hardware base, correlación Likert–RAGAS, tipología documental y reglas para producción de ElMisio."
+  [chips]="chips()"
+  [wide]="true"
+  [fill]="true"
+>
+  <div actions>
+    <button type="button" class="btn" (click)="reload()" [disabled]="loading()">Recargar</button>
+    <button type="button" class="btn" (click)="downloadResearch()">research.csv</button>
+    <button type="button" class="btn btn-accent" (click)="downloadConfig()">pipeline_config.json</button>
+  </div>
+
+  <div class="bi">
+    @if (error()) {
+      <p class="err">{{ error() }}</p>
+    }
+
+    <section class="block control" [class.collapsed]="!filtersOpen()" aria-label="Filtros globales">
+      <header class="block-head">
+        <div>
+          <h2>Barra de control</h2>
+          <p>Segmentan las {{ nLabel() }}. Quedan en esta sesión del navegador y aplican a las cinco vistas.</p>
+        </div>
+        <button type="button" class="btn" (click)="toggleFilters()">
+          {{ filtersOpen() ? "Comprimir filtros" : "Mostrar filtros" }}
+        </button>
+      </header>
+      @if (!filtersOpen()) {
+        <p class="filter-summary">{{ filterSummary() }}</p>
+      } @else {
+        <div class="control-body">
+        <div class="filter-grid">
+          <label class="field">
+            <span>Organismo público</span>
+            <select name="organismo" [(ngModel)]="organismo" (ngModelChange)="onOrganismo()">
+              <option value="">Todos</option>
+              @for (org of organismos(); track org) {
+                <option [value]="org">{{ org }}</option>
+              }
+            </select>
+          </label>
+          <label class="field">
+            <span>Satisfacción Likert</span>
+            <select name="likert" [(ngModel)]="likertPreset" (ngModelChange)="onLikert()">
+              <option value="all">Todas las valoraciones</option>
+              <option value="lt3">Solo &lt; 3 estrellas</option>
+              <option value="mid">De 3 a 5 estrellas</option>
+              <option value="ge4">Solo ≥ 4 estrellas</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Volumen mensual (vista 5)</span>
+            <input
+              type="number"
+              name="volume"
+              min="1"
+              step="1000"
+              [(ngModel)]="monthlyVolume"
+              (change)="onVolume()"
+            />
+          </label>
+        </div>
+        <div class="filter-row">
+          <p class="filter-label">Complejidad de consulta</p>
+          <div class="chips">
+            @for (item of complexityFacets(); track item.id) {
+              <button type="button" class="chip" [class.on]="isOn(complexities, item.id)" (click)="toggleComplexity(item.id)">
+                {{ item.label }}
+              </button>
+            }
+          </div>
+        </div>
+        <div class="filter-row">
+          <p class="filter-label">Políticas a comparar (2 a 6)</p>
+          <div class="chips scroller">
+            @for (id of techniqueFacets(); track id) {
+              <button type="button" class="chip" [class.on]="isOn(techniques, id)" (click)="toggleTechnique(id)">
+                {{ methodLabel(id) }}
+              </button>
+            }
+          </div>
+          <p class="note">{{ techniqueHint() }}</p>
+        </div>
+        </div>
+      }
+    </section>
+
+    <nav class="tabs" aria-label="Vistas del tablero">
+      @for (item of tabs; track item.id) {
+        <button type="button" class="tab" [class.on]="tab() === item.id" (click)="setTab(item.id)">
+          <b>{{ item.label }}</b>
+          <span>{{ item.hint }}</span>
+        </button>
+      }
+    </nav>
+
+    <div class="pane">
+    @if (tab() === "v1") {
+      <section class="block">
+        <header class="block-head">
+          <div>
+            <h2>Resumen ejecutivo: matriz de trade-off (costo vs. latencia vs. fidelidad)</h2>
+            <p>Cuadrante buscado: alta fidelidad, baja latencia y burbuja grande (%CR).</p>
+          </div>
+        </header>
+        <div class="kpis">
+          <article class="kpi">
+            <span>Ahorro acumulado ΣΔC</span>
+            <b>{{ money(kpis().savingsUsd) }}</b>
+          </article>
+          <article class="kpi">
+            <span>Compresión promedio %CR</span>
+            <b>{{ kpiCr() }}</b>
+          </article>
+          <article class="kpi">
+            <span>Faithfulness RAGAS</span>
+            <b>{{ num(kpis().meanFaithfulness, 3) }}</b>
+          </article>
+          <article class="kpi">
+            <span>Win-rate humano</span>
+            <b>{{ pct(kpis().meanWinRate) }}</b>
+          </article>
+        </div>
+        <div class="charts-2">
+          <div class="chart-box">
+            <h3>Burbujas · fidelidad vs overhead temporal</h3>
+            <svg viewBox="0 0 420 260" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dispersión de trade-off">
+              <line class="axis" x1="36" y1="214" x2="384" y2="214" />
+              <line class="axis" x1="36" y1="36" x2="36" y2="214" />
+              <text class="axis-label" x="210" y="242">T_total (s)</text>
+              <text class="axis-label" x="8" y="22">Faithfulness</text>
+              @for (dot of bubbles(); track $index) {
+                <circle [attr.cx]="dot.cx" [attr.cy]="dot.cy" [attr.r]="dot.r" [attr.fill]="dot.color" fill-opacity="0.85">
+                  <title>{{ dot.title }}</title>
+                </circle>
+              }
+            </svg>
+          </div>
+          <div class="chart-box">
+            <h3>Radar · balance de técnicas</h3>
+            <svg viewBox="0 0 420 400" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Radar comparativo">
+              @for (ring of radarGuides(); track $index) {
+                <polygon class="radar-guide" [attr.points]="ring" />
+              }
+              @for (poly of radarPolys(); track poly.id) {
+                <polygon class="radar-poly" [attr.points]="poly.points" [attr.stroke]="poly.color" [attr.fill]="poly.color" />
+              }
+              @for (lab of radarLabels(); track lab.label) {
+                <text
+                  class="axis-label"
+                  [attr.x]="lab.x"
+                  [attr.y]="lab.y"
+                  [attr.text-anchor]="lab.anchor"
+                  [attr.dy]="lab.dy"
+                >{{ lab.label }}</text>
+              }
+            </svg>
+          </div>
+        </div>
+        <ul class="legend inline">
+          @for (item of legend(); track item.id) {
+            <li><span class="swatch" [style.background]="item.color"></span>{{ item.label }}</li>
+          }
+        </ul>
+        <app-data-table
+          title="Tabla general de desempate"
+          exportName="bi-tradeoff"
+          [columns]="v1Columns"
+          [rows]="tradeRows()"
+          [trackBy]="trackTrade"
+          emptyNote="Todavía no hay métricas acumuladas. Corré comparaciones y esperá RAGAS."
+        />
+      </section>
+    }
+
+    @if (tab() === "v2") {
+      <section class="block">
+        <header class="block-head">
+          <div>
+            <h2>Auditoría de descomposición de latencias y costo de compresión local</h2>
+            <p>Hardware base: {{ hardware() }}</p>
+          </div>
+        </header>
+        <h3>Barras apiladas · T_comp (local) + T_inf (API)</h3>
+        <div class="stacked">
+          @for (row of stacked(); track row.techniqueId) {
+            <div class="stacked-row">
+              <span class="stacked-label">{{ methodLabel(row.techniqueId) }}</span>
+              <div class="stacked-bar" [title]="'Total ' + num(row.tTotalS, 3) + 's'">
+                <span class="seg tcomp" [style.width.%]="stackedWidth(row.tCompS)">T_comp {{ num(row.tCompS, 3) }}s</span>
+                <span class="seg tinf" [style.width.%]="stackedWidth(row.tInfS)">T_inf {{ num(row.tInfS, 3) }}s</span>
+              </div>
+              <b>{{ num(row.tTotalS, 3) }}s</b>
+            </div>
+          }
+        </div>
+        <div class="charts-2">
+          <div class="chart-box">
+            <h3>Tendencia · T_comp vs tokens recuperados</h3>
+            <svg viewBox="0 0 420 220" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Latencia versus tamaño">
+              <line class="axis" x1="36" y1="184" x2="384" y2="184" />
+              <line class="axis" x1="36" y1="28" x2="36" y2="184" />
+              <text class="axis-label" x="210" y="212">Tokens recuperados</text>
+              <text class="axis-label" x="8" y="18">T_comp (s)</text>
+              @for (line of trendLines(); track line.id) {
+                <polyline class="trend-line" [attr.points]="line.points" [attr.stroke]="line.color" />
+              }
+              @for (dot of trendDots(); track $index) {
+                <circle [attr.cx]="dot.cx" [attr.cy]="dot.cy" r="4.5" [attr.fill]="dot.color">
+                  <title>{{ dot.title }}</title>
+                </circle>
+              }
+            </svg>
+          </div>
+          <div class="chart-box">
+            <h3>Matriz de rentabilidad tiempo / dinero</h3>
+            @if (!profitRows().length) {
+              <p class="note">Sin filas de latencia todavía.</p>
+            }
+            <ul class="profit-cards">
+              @for (row of profitRows(); track trackTrade(row)) {
+                <li>
+                  <b>{{ methodLabel(row.pipeline || row.techniqueId) }}</b>
+                  <span>Overhead {{ num(row.overheadPct, 1) }}%</span>
+                  <span>ΔT {{ num(row.deltaTNetoS, 3) }} s</span>
+                  <span>ΔC {{ num(row.deltaCUsd, 5) }} USD</span>
+                  <span>USD / s CPU {{ num(row.efficiencyUsdPerS, 5) }}</span>
+                </li>
+              }
+            </ul>
+            <p class="note">Azul: T_comp local. Verde: T_inf API. Si el overhead local crece más de lo que baja la inferencia, el pipeline no conviene en este hardware.</p>
+          </div>
+        </div>
+        <app-data-table
+          title="Matriz de rentabilidad ΔT / ΔC"
+          exportName="bi-latencia"
+          [columns]="profitColumns"
+          [rows]="profitRows()"
+          [trackBy]="trackTrade"
+          emptyNote="Sin filas de latencia."
+        />
+      </section>
+    }
+
+    @if (tab() === "v3") {
+      <section class="block">
+        <header class="block-head">
+          <div>
+            <h2>Matriz de correlación: validación cualitativa vs. RAGAS</h2>
+            <p>Pregunta 3: ¿coincide la percepción de testers con Faithfulness y Relevancy?</p>
+          </div>
+        </header>
+        <div class="kpis">
+          <article class="kpi">
+            <span>Spearman ρ</span>
+            <b>{{ rho() == null ? "—" : num(rho(), 3) }}</b>
+            <small>{{ rhoLabel() }}</small>
+          </article>
+          <article class="kpi">
+            <span>Acuerdo (alto/alto o bajo/bajo)</span>
+            <b>{{ confusion().agree }}</b>
+          </article>
+          <article class="kpi">
+            <span>Desacuerdo</span>
+            <b>{{ confusion().disagree }}</b>
+          </article>
+        </div>
+        <div class="confusion-wrap">
+        <div class="confusion" aria-label="Matriz de confusión Likert vs RAGAS">
+          <div class="confusion-head"></div>
+          <div class="confusion-head">RAGAS alto (≥ 0,70)</div>
+          <div class="confusion-head">RAGAS bajo (&lt; 0,70)</div>
+          <div class="confusion-head">Humano alto (≥ 3,5)</div>
+          <div class="confusion-cell agree">{{ confusion().highHigh }}</div>
+          <div class="confusion-cell warn">{{ confusion().highLow }}</div>
+          <div class="confusion-head">Humano bajo (&lt; 3,5)</div>
+          <div class="confusion-cell warn">{{ confusion().lowHigh }}</div>
+          <div class="confusion-cell agree">{{ confusion().lowLow }}</div>
+        </div>
+        </div>
+        <h3>Doble eje por técnica</h3>
+        <div class="chart-box">
+        <svg viewBox="0 0 420 270" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Likert versus RAGAS">
+          <line class="axis" x1="36" y1="200" x2="384" y2="200" />
+          <text class="axis-label" x="8" y="24">Likert 1–5</text>
+          <text class="axis-label" x="330" y="24">RAGAS 0–1</text>
+          @for (bar of dualBars(); track $index) {
+            <rect [attr.x]="bar.x" [attr.y]="200 - bar.h" [attr.width]="bar.w" [attr.height]="bar.h" [attr.fill]="bar.color" fill-opacity="0.75" />
+            <text class="axis-label" [attr.x]="bar.x + bar.w / 2" y="248" text-anchor="middle">{{ bar.label }}</text>
+          }
+          <polyline class="dual-line" [attr.points]="dualLine()" />
+        </svg>
+        </div>
+        <app-data-table
+          title="Casos divergentes (puntos ciegos de RAGAS)"
+          exportName="bi-divergencias"
+          [columns]="divColumns"
+          [rows]="divergences()"
+          [trackBy]="trackDiv"
+          [actions]="divActions"
+          emptyNote="No hay casos con |Δ| ≥ 0.35. Eso es bueno: Likert y RAGAS coinciden."
+        />
+      </section>
+    }
+
+    @if (tab() === "v4") {
+      <section class="block">
+        <header class="block-head">
+          <div>
+            <h2>Rendimiento de compresión según la estructura documental</h2>
+            <p>Rojo: pérdida crítica (Faithfulness &lt; 0.5). Verde: retención alta (&gt; 0.9).</p>
+          </div>
+        </header>
+        <div class="heat-wrap">
+          <table class="heat">
+            <thead>
+              <tr>
+                <th>Tipología</th>
+                @for (tid of heatTechniques(); track tid) {
+                  <th>{{ methodLabel(tid) }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of heatmap(); track row.docTypology) {
+                <tr>
+                  <th>{{ row.label }}</th>
+                  @for (tid of heatTechniques(); track tid) {
+                    <td [style.background]="heatColor(heatValue(row, tid))">{{ heatText(heatValue(row, tid)) }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <section class="query-picker" aria-label="Selector de consulta">
+          <label class="field">
+            <span>Buscar consulta</span>
+            <input
+              name="qsearch"
+              [(ngModel)]="querySearch"
+              placeholder="Pregunta, organismo o tipología…"
+            />
+          </label>
+          <div class="query-list" role="listbox">
+            @for (q of filteredQueries(); track q.queryHash) {
+              <button
+                type="button"
+                class="query-item"
+                role="option"
+                [class.on]="compareQuery === q.queryHash"
+                (click)="selectQuery(q.queryHash)"
+              >
+                <strong>{{ q.question || q.queryId || q.queryHash }}</strong>
+                <span>{{ q.organismo || "—" }} · {{ q.docTypologyLabel || "sin tipología" }}</span>
+              </button>
+            } @empty {
+              <p class="note">No hay consultas con ese filtro.</p>
+            }
+          </div>
+        </section>
+        <p class="filter-label">Hasta 3 técnicas en paralelo</p>
+        <div class="chips">
+          @for (id of heatTechniques(); track id) {
+            <button type="button" class="chip" [class.on]="isOn(compareTechs, id)" (click)="toggleCompareTech(id)">
+              {{ methodLabel(id) }}
+            </button>
+          }
+        </div>
+        @if (side(); as cmp) {
+          <p class="note"><strong>Consulta.</strong> {{ cmp.question }}</p>
+          <div class="triple">
+            @for (col of cmp.columns; track col.techniqueId) {
+              <article class="side-col">
+                <h3>{{ methodLabel(col.techniqueId) }}</h3>
+                <dl class="mini ficha">
+                  <div><dt>Tks in</dt><dd>{{ col.tokensPre ?? "—" }} → {{ col.tokensPost ?? "—" }}</dd></div>
+                  <div><dt>%CR</dt><dd>{{ num(col.crPct, 1) }}</dd></div>
+                  <div><dt>T_comp</dt><dd>{{ col.tCompMs ?? "—" }} ms</dd></div>
+                  <div><dt>T_inf</dt><dd>{{ col.tInfMs ?? "—" }} ms</dd></div>
+                  <div><dt>Faithfulness</dt><dd>{{ num(col.faithfulness, 2) }}</dd></div>
+                  <div><dt>Likert</dt><dd>{{ num(col.likertOverall, 2) }}</dd></div>
+                </dl>
+                <p class="tiny">1. Fragmento recuperado (C_ret)</p>
+                <p class="ctx plain">{{ col.retrievedContext || "—" }}</p>
+                <p class="tiny">2. Contexto comprimido (rojo = podado)</p>
+                <p class="ctx">
+                  @for (w of words(col.retrievedContext, col.deletedTokens); track $index) {
+                    <span [class.deleted]="w.gone">{{ w.t }}</span>
+                  }
+                </p>
+                <p class="tiny">3. Respuesta del LLM</p>
+                <p>{{ col.answer || "—" }}</p>
+              </article>
+            }
+          </div>
+        }
+      </section>
+    }
+
+    @if (tab() === "v5") {
+      <section class="block">
+        <header class="block-head">
+          <div>
+            <h2>Motor de reglas y recomendador de configuración para producción</h2>
+            <p>Traduce el empirismo del laboratorio a un pipeline Adaptive-RAG para ElMisio.</p>
+          </div>
+        </header>
+        <div class="charts-2">
+          <div class="chart-box">
+            <h3>Reglas de enrutamiento</h3>
+            <ol class="rules">
+              @for (rule of rules(); track rule.when?.docTypology) {
+                <li>
+                  <p>Si la consulta es <strong>{{ rule.when?.label }}</strong></p>
+                  <p>usar <strong>{{ methodLabel(rule.techniqueId) }}</strong> (F={{ num(rule.faithfulness, 3) }}, CR={{ num(rule.crPct, 1) }}%, n={{ rule.n }})</p>
+                </li>
+              }
+            </ol>
+            @if (!rules().length) {
+              <p class="note">Todavía no hay reglas: hace falta Faithfulness por tipología.</p>
+            }
+          </div>
+          <div class="chart-box">
+            <h3>Proyección mensual</h3>
+            <dl class="proj">
+              <div>
+                <dt>Volumen estimado</dt>
+                <dd>{{ projection().monthlyVolume ?? "—" }} req/mes</dd>
+              </div>
+              <div>
+                <dt>Costo con línea base (Identity)</dt>
+                <dd>{{ money(projection().costIdentityUsd) }}</dd>
+              </div>
+              <div>
+                <dt>Costo con pipeline óptimo</dt>
+                <dd>{{ money(projection().costOptimizedUsd) }}</dd>
+              </div>
+              <div>
+                <dt>Ahorro neto mensual</dt>
+                <dd>{{ money(projection().savingsUsd) }} ({{ num(projection().savingsPct, 1) }}%)</dd>
+              </div>
+              <div>
+                <dt>Overhead CPU estimado</dt>
+                <dd>+{{ num(projection().overheadS, 3) }} s por consulta</dd>
+              </div>
+            </dl>
+            <button type="button" class="btn btn-accent" (click)="downloadConfig()">Exportar configuración JSON</button>
+          </div>
+        </div>
+      </section>
+    }
+    </div>
+  </div>
+</app-page-frame>
+
+@if (inspectError() || inspect()) {
+  <div class="overlay" (click)="closeInspect()">
+    <div
+      class="dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="inspect-title"
+      (click)="$event.stopPropagation()"
+    >
+      <header>
+        <div>
+          <p class="kicker">Inspección de instancia</p>
+          <h2 id="inspect-title">
+            @if (inspect(); as card) {
+              {{ methodLabel(card.techniqueId) }} · {{ card.scoreId }}
+            } @else {
+              No se pudo abrir
+            }
+          </h2>
+        </div>
+        <button type="button" class="x" (click)="closeInspect()" aria-label="Cerrar">×</button>
+      </header>
+      @if (inspectError()) {
+        <p class="err">{{ inspectError() }}</p>
+      }
+      @if (inspect(); as card) {
+        <article class="inspect">
+          <p><strong>Consulta.</strong> {{ card.question }}</p>
+          <p><strong>Organismo / tipología.</strong> {{ card.organismo }} · {{ card.docTypologyLabel }}</p>
+          <p><strong>Gold.</strong> {{ card.goldAnswer || "—" }}</p>
+          <p><strong>Respuesta.</strong> {{ card.answer || "—" }}</p>
+          <p><strong>C_ret.</strong> {{ retrievedText(card) || "—" }}</p>
+          <p><strong>C_comp.</strong> {{ card.compressedContext || "—" }}</p>
+          <dl class="mini">
+            <div><dt>Faithfulness</dt><dd>{{ num(card.faithfulness, 3) }}</dd></div>
+            <div><dt>Relevancy</dt><dd>{{ num(card.answerRelevancy, 3) }}</dd></div>
+            <div><dt>Likert</dt><dd>{{ num(card.likertOverall, 2) }}</dd></div>
+            <div><dt>%CR</dt><dd>{{ num(card.crPct, 1) }}</dd></div>
+            <div><dt>T_comp / T_inf</dt><dd>{{ card.tCompMs ?? "—" }} / {{ card.tInfMs ?? "—" }} ms</dd></div>
+          </dl>
+        </article>
+      }
+    </div>
+  </div>
+}

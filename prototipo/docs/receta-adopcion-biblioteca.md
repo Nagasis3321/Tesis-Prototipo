@@ -22,25 +22,27 @@ El núcleo (`prototipo/core/`) **nunca** importa `llmlingua`, `langchain` ni `ra
 1. Instalar la lib en el entorno de experimentos (no en el venv de producto si no hace falta):
    `pip install llmlingua`
 2. El Adapter ya existe: [`adapters/llmlingua/reducer.py`](../adapters/llmlingua/reducer.py).
-   Implementa `ContextReducer` y declara `requires_query = True`.
+   Implementa `ContextReducer`. Paper-faithful: `PromptCompressor(model_name=..., use_llmlingua2=True)`.
 3. Traducción I/O:
-   - Entrada nuestra: `CandidateSet` + `Query` + budget `B`
-   - API Microsoft: `PromptCompressor().compress_prompt(context, question, target_token=B)`
+   - Entrada nuestra: `CandidateSet` + budget `B` (query opcional; **task-agnostic**)
+   - API Microsoft: `PromptCompressor(use_llmlingua2=True).compress_prompt(context, question="", target_token=B, force_context_ids=...)`
    - Salida nuestra: `ReducedContext(kind=TEXT, tokens_in, tokens_out, ratio, T_comp)`
 4. Registro: `registry.register("reducer", "llmlingua2", LLMLingua2Reducer)`
    (el Registry por defecto lo intenta solo).
-5. YAML (ver [`experiments/configs/rerank_then_llmlingua2.example.yaml`](../experiments/configs/rerank_then_llmlingua2.example.yaml)):
+5. Catálogo S5: `backend=auto` (library si hay lib; offline en CI). Forzar paper:
+   `params: { backend: library, target_tokens: 400 }`.
+6. YAML (ver [`experiments/configs/rerank_then_llmlingua2.example.yaml`](../experiments/configs/rerank_then_llmlingua2.example.yaml)):
    ```yaml
    method_id: rerank_then_llmlingua2
    retriever: elmisio_hybrid
    decorators:
      - rerank: identity
      - reduce: llmlingua2
-       params: { target_tokens: 400 }
+       params: { target_tokens: 400, backend: auto }
    llm: groq_llama70b
    observers: [metrics, ragas]
    ```
-6. Test de contrato: el pipeline Identity + este reducer no modifica `IdentityPromptBuilder` ni `EchoLlmClient`.
+7. Test de contrato: el pipeline Identity + este reducer no modifica `IdentityPromptBuilder` ni `EchoLlmClient`.
 
 ## LangChain `BaseDocumentCompressor`
 

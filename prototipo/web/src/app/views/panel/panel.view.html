@@ -3,10 +3,12 @@
   title="Panel del experimento"
   lead="Instrumento unificado: elección ciega, Likert de utilidad/completitud, tokens y selecciones por técnica."
   [chips]="chips()"
+  [wide]="true"
 >
   <div actions>
     <a class="btn" routerLink="/administracion/usuarios">Usuarios</a>
-    <a class="btn btn-accent" routerLink="/administracion/resultados">Estadísticas</a>
+    <a class="btn" routerLink="/administracion/resultados">Estadísticas</a>
+    <a class="btn btn-accent" routerLink="/administracion/hipotesis">Auditoría BI</a>
   </div>
 
   <div class="stack">
@@ -17,6 +19,7 @@
       <div class="kpi"><span>Selecciones</span><b>{{ totals().nSelections }}</b></div>
     </div>
 
+    <div class="table-scroll">
     <table class="data">
       <thead>
         <tr>
@@ -39,6 +42,14 @@
         }
       </tbody>
     </table>
+    </div>
+
+    <section class="panel">
+      <p>
+        El tablero de <a routerLink="/administracion/hipotesis">Auditoría BI</a>
+        cruza las 1.000 instancias con trade-off, latencia, Likert vs RAGAS, tipología documental y reglas de producción.
+      </p>
+    </section>
 
     @if (alerts().length) {
       <div class="panel">

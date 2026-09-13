@@ -52,6 +52,8 @@ def test_chat_runs_s1_s4_without_building_prompt(client):
     assert "retrieved" in body["phases"]["S4"]
     assert body["reply"]
     assert body["conversation_id"] is not None
+    assert body["mode"] == "context"
+    assert body["needs_rating"] is True
 
 
 def test_legacy_chat_question_alias(client):
@@ -81,3 +83,11 @@ def test_knowledge_endpoint_lists_elmisio_pdfs(client):
     assert body["ok"] is True
     assert body["documents"] >= 9
     assert body["faiss_files"] > 0
+
+
+def test_prompts_endpoint_lists_topics_and_question_models(client):
+    body = client.get("/v1/prompts").json()
+    assert body["n_topics"] == 9
+    assert body["n_questions"] >= 30
+    assert body["topics"][0]["id"] == "renaper"
+    assert any(row["id"] == "Q01" for row in body["questions"])

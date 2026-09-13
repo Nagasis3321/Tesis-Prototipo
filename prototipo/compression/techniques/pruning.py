@@ -3,9 +3,13 @@ from prototipo.compression.technique import EngineTechnique
 
 
 class PruningTechnique(EngineTechnique):
-    """Selective Context / overlap: split → score oración → keep_ratio → orden original."""
+    """Poda semántica extractiva: split → score oración–query → keep_ratio → orden."""
 
     method_id = "pruning"
     requires_query = True
-    default_params = {"keep_ratio": 0.5}
+    default_params = {
+        "keep_ratio": 0.5,
+        "scorer": "semantic",
+        "backend": "library",
+    }
     engine_cls = PruningEngine

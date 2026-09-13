@@ -59,12 +59,19 @@ def test_compare_returns_up_to_three_blind_answers(client):
     body = payload.json()
     assert body["technique_count"] == 3
     assert [item["label"] for item in body["answers"]] == ["A", "B", "C"]
+    assert body["mode"] == "context"
+    assert body["needs_rating"] is True
     for item in body["answers"]:
-        assert "technique_id" not in item
         assert item["answer"]
-        assert isinstance(item["latency_ms"], int)
-        assert item["latency_ms"] >= 0
+        assert set(item) <= {"label", "order", "answer"}
+        for hidden in ("tokens_in", "tokens_out", "latency_ms", "ragas", "technique_id"):
+            assert hidden not in item
     cid = body["conversation_id"]
+    ragas = client.get("/v1/compare/ragas", params={"conversation_id": cid})
+    assert ragas.status_code == 200
+    payload = ragas.json()
+    assert payload["conversation_id"] == cid
+    assert isinstance(payload.get("arms"), list)
     choice = client.post(
         "/v1/compare/choice",
         json={"conversation_id": cid, "choice": "B"},
@@ -78,6 +85,18 @@ def test_compare_returns_up_to_three_blind_answers(client):
         "B": "truncate_chars",
         "C": "pruning",
     }
+    arms = picked.get("arms") or []
+    assert {arm["label"] for arm in arms} == {"A", "B", "C"}
+    by_label = {arm["label"]: arm for arm in arms}
+    assert by_label["B"]["technique_id"] == "truncate_chars"
+    for arm in arms:
+        assert "latency_ms" in arm
+        assert "reduce_ms" in arm
+        assert "retrieve_ms" in arm
+        assert "tokens_received" in arm
+        assert "compression_ratio" in arm
+        assert "technique_id" in arm
+
 
 
 def test_compare_greeting_does_not_dump_knowledge_base(client):
@@ -91,14 +110,15 @@ def test_compare_greeting_does_not_dump_knowledge_base(client):
     )
     assert payload.status_code == 200
     body = payload.json()
-    assert body["technique_count"] == 3
-    for item in body["answers"]:
-        text = item["answer"]
-        assert "ElMisio" in text
-        assert len(text) < 400
-        assert "IMUSA" not in text
-        assert "Carta Orgánica" not in text
-        assert "cuadros tarifarios" not in text.lower()
+    assert body["mode"] == "simple"
+    assert body["needs_rating"] is False
+    assert body["technique_count"] == 0
+    assert body["answers"] == []
+    assert "ElMisio" in body["reply"]
+    assert len(body["reply"]) < 400
+    assert "IMUSA" not in body["reply"]
+    assert "Carta Orgánica" not in body["reply"]
+    assert "cuadros tarifarios" not in body["reply"].lower()
 
 
 def test_compare_accepts_question_and_history(client):
@@ -116,6 +136,7 @@ def test_compare_accepts_question_and_history(client):
     assert payload.status_code == 200
     body = payload.json()
     assert body["question"] == "¿y el horario?"
+    assert body["mode"] == "context"
     assert body["technique_count"] == 1
     assert body["answers"][0]["answer"]
 

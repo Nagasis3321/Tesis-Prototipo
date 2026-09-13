@@ -126,14 +126,28 @@ def test_lab_assign_is_unified_compare_and_likert_shares_trace(client):
     block = assigned["state"]["participants"][0]["assigned"]
     methods = block["method_ids"]
     assert block["protocol"] == "compare"
-    assert len(methods) == 3
-    assert set(methods) == {"identity", "truncate_chars", "rerank_then_truncate"}
+    assert len(block["gold_query_ids"]) == 10
+    assert len(methods) == 6
+    assert set(methods) == {
+        "identity",
+        "truncate_chars",
+        "llmlingua2",
+        "pruning",
+        "rerank_then_llmlingua2",
+        "rerank_then_summarization",
+    }
+    from prototipo.lab.seed import campaign_methods_for_turn
+
+    expected_turn0 = set(
+        campaign_methods_for_turn(methods, 0, block["seed"] or "elm")
+    )
+    # Cliente manda terna fija vieja: la API debe rotar sobre freeze_six.
     compared = client.post(
         "/v1/compare",
         json={
             "message": "¿Cómo tramito el DNI en RENAPER?",
             "history": [],
-            "techniques": methods,
+            "techniques": ["identity", "truncate_chars", "rerank_then_truncate"],
             "participant_id": pid,
         },
     )
@@ -151,6 +165,8 @@ def test_lab_assign_is_unified_compare_and_likert_shares_trace(client):
     assert likert.status_code == 200
     traces = likert.json()["state"]["traces"]
     assert len(traces) == 3
+    assert {row["method_id"] for row in traces} == expected_turn0
+    assert "rerank_then_truncate" not in {row["method_id"] for row in traces}
     rated = next(row for row in traces if row.get("likert"))
     assert rated["compare_choice"] == "A"
     assert rated["likert"]["utilidad"] == 5

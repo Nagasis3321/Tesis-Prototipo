@@ -76,3 +76,59 @@ def test_sequence_compresses_long_candidates(name):
     assert reduced.tokens_in > 0
     assert reduced.tokens_out <= reduced.tokens_in
     assert len(reduced.params["steps"]) == len(load_sequence(name).steps)
+
+
+# --- C-RL: rerank_then_llmlingua2 -------------------------------------------
+
+
+def test_crl_yaml_step_order_and_params():
+    """Checklist teórico: rerank top_n=7 library → llmlingua2 target=400."""
+    spec = load_sequence("rerank_then_llmlingua2")
+    assert [s.method for s in spec.steps] == ["rerank", "llmlingua2"]
+    assert spec.steps[0].params.get("top_n") == 7
+    assert spec.steps[0].params.get("backend") == "library"
+    assert spec.steps[1].params.get("target_tokens") == 400
+    # auto = library si llmlingua instalado; offline en CI (paper-faithful condicional).
+    assert spec.steps[1].params.get("backend") == "auto"
+
+
+def test_crl_sequence_runs_offline_end_to_end():
+    """Secuencia completa sin Docker: library/auto caen a offline si no hay libs."""
+    reduced = run_compression_sequence(
+        "rerank_then_llmlingua2",
+        user_message="¿horario de inscripción del DNI en RENAPER?",
+        candidates=CANDIDATES,
+    )
+    assert reduced.method_id == "rerank_then_llmlingua2"
+    out = reduced.text or joined_text(reduced.chunks or [])
+    assert out
+    assert reduced.tokens_out <= reduced.tokens_in
+    # Primer paso: library pedido; sin CE el warning de fallback es aceptable.
+    step0 = reduced.params["steps"][0]["rerank"]
+    assert step0["top_n"] == 7
+    assert step0["backend"] == "library"
+    assert reduced.params["steps"][1]["llmlingua2"]["target_tokens"] == 400
+    assert reduced.params["steps"][1]["llmlingua2"]["backend"] == "auto"
+    # Salida extractiva: no inventa sede que no estaba en candidatos.
+    assert "Sarmiento" in out or "RENAPER" in out or "DNI" in out
+
+
+def test_crl_rerank_preserves_chunk_text_before_llmlingua2():
+    """Integridad post-rerank: el motor solo reordena/recorta cantidad."""
+    from prototipo.compression.contract import TechniqueInput
+    from prototipo.compression.modules.rerank.engine import RerankEngine
+    from prototipo.core.context import Chunk, UserMessage
+
+    chunks = [Chunk(id=c["id"], text=c["text"]) for c in CANDIDATES]
+    originals = {c.id: c.text for c in chunks}
+    out = RerankEngine().apply(
+        TechniqueInput.from_call(
+            "rerank",
+            chunks,
+            {"top_n": 7, "backend": "library"},
+            UserMessage(text="¿horario DNI RENAPER?"),
+        )
+    )
+    assert len(out.chunks) == 2
+    for chunk in out.chunks:
+        assert chunk.text == originals[chunk.id]

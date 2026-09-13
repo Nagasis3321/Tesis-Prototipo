@@ -95,7 +95,9 @@ cambian el texto: C0 no es question-aware.
 
 **Salida.** Clones de esos chunks. El texto concatenado
 (`joined_text`, mismo join `\n\n` que el resto de S5) es **idéntico** al
-de entrada. Metadata `s5_*` sellada. `warnings` vacía (nunca “stub”).
+de entrada (integridad byte-a-byte del contenido de cada `text`). Metadata
+`s5_*` sellada. `warnings` vacía en el camino feliz; edge lista vacía →
+un aviso (`identity: lista vacía…`), nunca warning de stub.
 
 **Extras** (además de `family` / `unit` / `extractive` / `backend` /
 `method_id` que pone `stamped`):
@@ -132,13 +134,34 @@ sobrescribe.
 
 ---
 
+## 6. Teoría ↔ código (`IdentityEngine.apply`)
+
+| Paso teórico | Código (`engine.py`) |
+|--------------|----------------------|
+| 1. Ignorar query y params | `_ = (inp.query, inp.params)` — no se leen presupuestos |
+| 2. Clonar sin alterar text ni orden | `clones = [clone_chunk(c) for c in inp.chunks]` |
+| 3. `tokens_in == tokens_out`, ratio 1.0 | `count_tokens(inp.origin_text)` → extras |
+| 4. Sellar `s5_*` control / chunk / extractive | `out.stamped(family=control, …)` |
+| 5. Warnings vacíos (edge: lista vacía) | `warnings=[]` o aviso si `not inp.chunks` |
+
+Invocación vía catálogo:
+
+```python
+from prototipo.compression.catalog import MethodCatalog
+
+technique = MethodCatalog.from_file().build("identity")
+out = technique.compress(chunks, {}, query=None)
+```
+
+---
+
 ## Diseño del motor (C0)
 
-1. Clonar cada chunk; no tocar `inp.chunks`.
+1. Ignorar query/params; clonar cada chunk; no tocar `inp.chunks`.
 2. Medir tokens del concatenado de entrada; copiar a `tokens_out`.
 3. Fijar `ratio=1.0`.
 4. `stamped(...)` con familia `control`, unidad `chunk`, extractivo,
    backend offline.
-5. Sin warnings.
+5. Sin warnings de stub; aviso solo si la lista de entrada está vacía.
 
 No hay rama `backend=library`. No hay pesos, Docker ni Groq.

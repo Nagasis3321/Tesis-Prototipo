@@ -1,4 +1,4 @@
-"""Persistencia relacional: tablas, roundtrip y bitácora de auditoría."""
+﻿"""Persistencia relacional: tablas, roundtrip y bitacora de auditoria."""
 
 from prototipo.data.db.engine import dialect_name, make_engine
 from prototipo.data.db.mapper import load_state, persist_state, table_counts
@@ -18,6 +18,8 @@ def test_lab_store_uses_sqlite_tables(tmp_path):
     assert "lab_audit_log" in counts
     assert "lab_traces" in counts
     assert "lab_compare_runs" in counts
+    assert "lab_ragas_scores" in counts
+    assert counts["lab_ragas_scores"] == 0
 
 
 def test_mutate_persists_participant_and_audit(tmp_path):
@@ -33,7 +35,7 @@ def test_mutate_persists_participant_and_audit(tmp_path):
                 "consent_at": "2026-09-07T00:00:00Z",
                 "protocol_version": "v1.3",
                 "first_name": "Ana",
-                "last_name": "Pérez",
+                "last_name": "P├®rez",
                 "email": "ana@ugd.edu.ar",
                 "dni": "30111222",
                 "profile": {"role": "Estudiante", "age_range": "18-24"},
@@ -69,7 +71,7 @@ def test_trace_survives_reopen(tmp_path):
                 "consent_at": "2026-09-07T00:00:00Z",
                 "protocol_version": "v1.3",
                 "first_name": "Ana",
-                "last_name": "Pérez",
+                "last_name": "P├®rez",
                 "email": "ana@ugd.edu.ar",
                 "dni": "30111222",
                 "profile": None,
@@ -87,7 +89,7 @@ def test_trace_survives_reopen(tmp_path):
                     "session_id": "S-P-1001",
                     "participant_id": "P-1001",
                     "query_id": "G01",
-                    "query": "¿DNI?",
+                    "query": "┬┐DNI?",
                     "answer": "RENAPER",
                     "method_id": "identity",
                     "tokens_in": 10,
@@ -128,7 +130,7 @@ def test_s5_metrics_survive_reopen(tmp_path):
                     "consent_at": "2026-09-07T00:00:00Z",
                     "protocol_version": "v1.3",
                     "first_name": "Ana",
-                    "last_name": "Pérez",
+                    "last_name": "P├®rez",
                     "email": "ana@ugd.edu.ar",
                     "dni": "30111222",
                     "profile": None,
@@ -147,7 +149,7 @@ def test_s5_metrics_survive_reopen(tmp_path):
                     "session_id": "S-P-1001",
                     "participant_id": "P-1001",
                     "query_id": "G01",
-                    "query": "¿DNI?",
+                    "query": "┬┐DNI?",
                     "answer": "RENAPER",
                     "method_id": "truncate_chars",
                     "tokens_in": 80,

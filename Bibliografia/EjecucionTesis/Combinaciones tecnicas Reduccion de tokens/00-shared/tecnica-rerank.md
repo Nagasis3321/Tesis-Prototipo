@@ -38,10 +38,10 @@ Riesgo ElMisio: una pregunta que necesita **dos** organismos (DNI + turno munici
 
 ## Costo
 
-- **Hoy (`backend=offline`)**: overlap léxico o `scorer=bow`. Sin pesos, sin Docker, latencia despreciable sobre 5–7 chunks. No es el paper.
-- **Después (`backend=library`)**: un CrossEncoder HF (~100–400 MB) + adapter `Reranker`. ~80–150 ms sobre 5–7 textos cortos, CPU o GPU chica. No llama a Groq. Se carga **una vez** y lo reusan YAML y LongLLMLingua.
+- **`backend=offline` (CI / fallback)**: overlap léxico o `scorer=bow`. Sin pesos, sin Docker, latencia despreciable sobre 5–7 chunks. No es el paper.
+- **`backend=library` (camino paper-faithful)**: `sentence_transformers.CrossEncoder` (default `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, multilingual). ~80–150 ms sobre 5–7 textos. Si faltan deps o pesos en caché → cae a offline con warning (no rompe CI). Env `RERANK_ALLOW_DOWNLOAD=1` permite bajar el modelo. Override de modelo: param `model` o env `RERANK_CROSS_ENCODER_MODEL`.
 - El decorator de producto ya existe (`RerankingRetriever`); S5 no re-busca en FAISS.
 
 ## En el prototipo
 
-Id: `rerank`. Params: `top_n` (default 7), `scorer=overlap|bow`, `backend=offline`. Motor real extractivo: reordena y recorta **cantidad** de chunks; escribe `rerank_score`. **GAP:** no es BERT cross-encoder (`nogueira2019passage`) ni ColBERT (`khattab2020colbert`). `backend=library` queda documentado, no descarga el modelo. En pipeline grande el patrón equivalente es `RerankingRetriever(..., top_n=7)`.
+Id: `rerank`. Params: `top_n` (default 7), `backend` (`offline` \| `library`), `scorer` (solo offline), `model` (HF id del CrossEncoder). Motor: `modules/rerank/engine.py` + `library.py`. Metadata: `rerank_score`. **Para tesis/compare el camino fiel es CrossEncoder (`backend=library`)**. Offline es el proxy léxico de CI. ColBERT MaxSim no está cableado. En pipeline grande el patrón equivalente es `RerankingRetriever(..., top_n=7)`.

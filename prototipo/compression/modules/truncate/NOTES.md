@@ -4,11 +4,31 @@ Motor: `engine.py`. Fachada: `techniques/truncate.py`. Contrato: `contract.py` +
 
 ## Qué ES
 
-Una tijera. Cuenta caracteres desde el **inicio** del concatenado (`chunk1 + "\n\n" + chunk2 + …`) y corta al llegar a `max_chars`. Default **1200** (ElMisio hoy). No lee la pregunta (`requires_query=false`). No puntúa oraciones. No comprime tokens. Familia `truncate`, unidad `chunk`, extractivo, backend offline.
+Una tijera. Cuenta caracteres desde el **inicio** del concatenado
+(`chunk1 + "\n\n" + chunk2 + …`) y corta al llegar a `max_chars`. Default
+**1200** (ElMisio hoy). No lee la pregunta (`requires_query=false`). No
+puntúa oraciones. No comprime tokens. Familia `truncate`, unidad `chunk`,
+extractivo, backend offline.
 
-Es el **baseline de producto**, no un paper. Barato, predecible, ciego. Complejidad **O(n)** sobre el texto, **cero GPU**, sin `pip` extra.
+Es el **baseline de producto**, no un paper. Barato, predecible, ciego.
+Complejidad **O(n)** sobre el texto, **cero GPU**, sin `pip` extra.
 
-`cut=char` es el único modo activo. `cut=word` está declarado para un recorte futuro a frontera de palabra; **no** se activa por defecto (si llega otro valor, warning y se usa `char`).
+`cut=char` es el único modo activo. `cut=word` está declarado para un
+recorte futuro a frontera de palabra; **no** se activa (si llega otro
+valor, warning y se usa `char`). Params desconocidos → warning e ignore.
+
+## Proceso (pasos 1–6, alineados al motor)
+
+1. Leer `max_chars` (default 1200) y `cut`.
+2. Concatenar chunks en orden con delimitador `\n\n`.
+3. Si `len(concat) <= max_chars` → clones intactos.
+4. Si excede: chunks enteros que caben; corte intra-chunk al límite; descartar cola.
+5. No usar la query. No puntuar relevancia.
+6. Warnings claros si `cut≠char` u otros params inválidos.
+
+Metadata `s5_*`: `family=truncate`, `unit=chunk`, `extractive=true`,
+`method=truncate_chars`, `backend=offline`. Extra de corte:
+`truncated=true` en el chunk partido.
 
 ## Qué NO ES
 
@@ -26,6 +46,21 @@ Por eso existe **rerank-then-truncate** (C-RT): el rerank pone el trámite útil
 `ApproxTokenCounter` / `count_tokens` ≈ `len(text) // 4`. 1 200 caracteres en español ≈ **250–350 tokens** (en tablas usamos ~300). C-RT usa `max_chars: 800` (~200 tokens) **después** del rerank: mismo motor, otro número.
 
 Extras del motor: `max_chars`, `tokens_in`, `tokens_out`, `cut`. No se muta la lista de entrada: cada chunk de salida es un `clone_chunk`.
+
+## Cómo llamar
+
+```python
+from prototipo.compression.catalog import MethodCatalog
+
+tech = MethodCatalog.from_file().build("truncate_chars")
+out = tech.compress(chunks, {"max_chars": 1200, "cut": "char"}, query=None)
+# o vía motor directo:
+from prototipo.compression.modules.truncate.engine import TruncateEngine
+from prototipo.compression.contract import TechniqueInput
+out = TruncateEngine().apply(
+    TechniqueInput.from_call("truncate_chars", chunks, {"max_chars": 800}, None)
+)
+```
 
 ## Riesgo ElMisio
 

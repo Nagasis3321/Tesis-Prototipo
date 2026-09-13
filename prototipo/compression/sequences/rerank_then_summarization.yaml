@@ -1,8 +1,11 @@
-# C-RS — rerank y resumen extractivo (RECOMP). Evitar abstractivo.
+# C-RS — Rerank then Summarization (abstractivo).
+# Flujo: top_n=5 → condensado ≤256 tokens → S6.
+# Si no hay pesos DistilBART en caché, summarization cae a offline (NO abstractivo).
 
 name: rerank_then_summarization
 description: >
-  Re-ranking (top_n=5) y summarization extractivo a 256 tokens.
+  Re-ranking (top_n=5) y summarization abstractiva query-aware a 256 tokens
+  (backend=library; fallback offline documentado si no hay modelo).
 
 steps:
   - method: rerank
@@ -11,3 +14,4 @@ steps:
   - method: summarization
     params:
       max_tokens: 256
+      backend: library

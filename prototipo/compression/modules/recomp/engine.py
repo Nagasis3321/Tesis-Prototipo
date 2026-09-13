@@ -8,9 +8,9 @@ Proceso técnico (inferencia, no reestructura el índice; no es RAPTOR/S3):
   5. Reescribir el contexto en orden original.
 
 Xu entrena un encoder in-domain. GAP: el score es overlap léxico.
-El paper también tiene rama abstractiva (BART, lewis2020bart): **no se
-carga**. En trámites, parafrasear plazos/aranceles rompe faithfulness.
-El id `summarization` es alias de este extractivo, no un segundo motor.
+La rama abstractiva de Xu (BART) **no** vive acá: está en
+`modules/summarization` (`method_id=summarization`). Este motor es solo
+el extractivo (`recomp`).
 """
 
 from prototipo.compression.contract import (

@@ -1,12 +1,13 @@
 # NOTES — `rerank` (TFC ElMisio / S5)
 
 Id de catálogo: `rerank`. Motor: `RerankEngine.apply`. Fachada: `RerankTechnique`.
+Loader paper: `modules/rerank/library.py` (`score_pairs_cross_encoder`).
 
 ## Qué ES
 
 Re-ranking de **candidatos ya recuperados** (S4). Lee la pregunta y cada chunk, asigna un score, **reordena** y **recorta la cantidad** de documentos a `top_n`. El texto interno de cada chunk que sobrevive queda **intacto**.
 
-Familia `rerank`, unidad `chunk`, `requires_query=true`, extractivo, `backend=offline`.
+Familia `rerank`, unidad `chunk`, `requires_query=true`, extractivo.
 
 Anclas bibliográficas:
 
@@ -24,18 +25,16 @@ En ElMisio el id es uno: `rerank`. El YAML no elige el paper; el motor se enchuf
 | **Pruning / RECOMP / LLMLingua** | No tacha oraciones ni tokens *dentro* del chunk. |
 | **Ahorro de tokens si `top_n = k`** | Si S4 entregó 7 y `top_n=7`, solo cambia el orden. Ratio ≈ 1×. Por eso casi nunca va solo: después truncate, pruning o LLMLingua-2. |
 
-## Gap vs paper (obligatorio)
+## Backends (paper vs CI)
 
-El prototipo **no** ejecuta BERT cross-encoder ni ColBERT.
+| Backend | Qué hace | Cuándo |
+|---------|----------|--------|
+| **`library`** (paper-faithful) | `sentence_transformers.CrossEncoder` sobre pares `(query, chunk)`. Default: `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (multilingual mMARCO, útil en español). Override: param `model` / `model_name` o env `RERANK_CROSS_ENCODER_MODEL`. | Tesis, compare, C-RL YAML |
+| **`offline`** (fallback / CI) | `overlap_score` (default) o `scorer=bow` / `tramite`. Determinista, sin pesos. | Suite, Docker liviano, LongLLMLingua coarse sin deps |
 
-| Paper | Qué haría | Qué hay hoy |
-|-------|-----------|-------------|
-| Nogueira & Cho 2019 | `[CLS] query [SEP] passage [SEP]` → score BERT | `overlap_score`: fracción de términos de la query (sin stopwords) que aparecen en el chunk |
-| Khattab & Zaharia 2020 | embeddings por token + MaxSim | no implementado |
+Si `backend=library` y faltan deps, el peso no está en caché local, o falla la inferencia → **cae a offline** con warning explícito. No se fuerza descarga en CI (`local_files_only` salvo `RERANK_ALLOW_DOWNLOAD=1`).
 
-Param `scorer=overlap|bow` (default `overlap`). `bow` es coseno de bolsa de palabras (`bow_cosine`), sigue siendo léxico, no un transformer.
-
-`backend=offline` ahora. `backend=library` **sería** un `CrossEncoder` de HuggingFace más adelante (p. ej. `cross-encoder/ms-marco-MiniLM-L-6-v2`). Hoy no se descarga: si alguien pide `library`, el motor avisa y cae a offline.
+ColBERT MaxSim **no** está implementado; el id sigue siendo `rerank`.
 
 ## Encaje ElMisio (5–7 docs)
 
@@ -47,14 +46,14 @@ El híbrido S4 ya entrega ~5–7 fragmentos de trámites (RENAPER, rentas, FAQ).
 
 No entra a FAISS otra vez. El decorator de producto (`RerankingRetriever`) es el patrón equivalente en el pipeline grande; S5 no lo reimplementa.
 
-## Costo: HF futuro vs offline ahora
+## Costo
 
-| | Offline (hoy) | Library / CrossEncoder (después) |
-|--|---------------|----------------------------------|
-| Dependencias | cero (sin Docker, sin pesos) | `sentence-transformers` + ~100–400 MB |
-| Latencia / consulta | despreciable (sets de 5–7 textos) | ~80–150 ms CPU sobre 5–7 pasajes |
-| Calidad | lexical; falla en sinónimos (“documento” ≠ “DNI”) | cerca del paper; mejor para trámites parafraseados |
-| Carga | nada | una vez en memoria; lo reusan YAML y LongLLMLingua |
+| | Offline | Library / CrossEncoder |
+|--|---------|------------------------|
+| Dependencias | cero | `sentence-transformers` + ~100–400 MB |
+| Latencia / consulta | despreciable (5–7 textos) | ~80–150 ms CPU |
+| Calidad | lexical; falla en sinónimos | cerca del paper; mejor para trámites parafraseados |
+| Carga | nada | una vez en memoria (`library._CACHE`) |
 
 Groq no interviene. El costo extra es **antes** de S6.
 
@@ -62,14 +61,15 @@ Groq no interviene. El costo extra es **antes** de S6.
 
 `RerankEngine.apply(TechniqueInput) -> TechniqueOutput` lo reusan:
 
-- secuencias YAML (`rerank_then_truncate`, C-RL, C-RP, …);
+- secuencias YAML (`rerank_then_llmlingua2` / C-RL, C-RT, C-RP, …);
 - `LongLLMLinguaEngine` (paso coarse: `RerankEngine().apply(...)`).
 
-Params del motor: `top_n` (default 7; único default del catálogo, para no ensuciar el `params.steps` de las YAML), `scorer` (`overlap` \| `bow`, default overlap en el engine), `backend` (`offline`).
+Params: `top_n` (default 7), `backend` (`offline` \| `library`), `scorer` (solo offline: `overlap` \| `bow` \| `tramite`), `model` (CrossEncoder HF id).
 
 Metadata: `rerank_score` en cada chunk conservado, más el sello `s5_*`.
+Extras: `backend`, `requested_backend`, `scorer`, `model` (si library).
 
 ## Tests
 
-- `prototipo/tests/test_s5_techniques.py` — fixture DNI/tax/faq, `top_n=1` → id `dni`.
-- `prototipo/tests/test_s5_rerank.py` — score, texto intacto, scorer bow, `apply` estable, gap offline.
+- `prototipo/tests/test_s5_rerank.py` — top_n, texto intacto, scorer bow, library fallback, gap offline.
+- `prototipo/tests/test_s5_sequences.py` — C-RL carga y comprime; orden de pasos.

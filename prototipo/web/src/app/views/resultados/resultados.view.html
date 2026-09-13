@@ -6,6 +6,7 @@
   [wide]="true"
 >
   <div actions>
+    <a class="btn" routerLink="/administracion/hipotesis">Auditoría BI</a>
     <a class="btn" routerLink="/administracion/tablas">Tablas LaTeX</a>
     <a class="btn btn-accent" routerLink="/administracion/exportacion">Paquete de tesis</a>
   </div>
@@ -82,6 +83,7 @@
         <button type="button" class="btn" (click)="downloadPack('tecnicas.csv')">tecnicas.csv</button>
         <button type="button" class="btn" (click)="downloadPack('codebook.csv')">codebook.csv</button>
         <button type="button" class="btn" (click)="downloadPack('tabla.tex')">tabla.tex</button>
+        <button type="button" class="btn" (click)="downloadPack('research.csv')">research.csv</button>
         <a class="btn btn-accent" routerLink="/administracion/exportacion">Snapshots</a>
       </div>
     </section>

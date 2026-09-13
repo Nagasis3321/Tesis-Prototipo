@@ -9,18 +9,25 @@
 }
 
 .wrap {
-  width: min(17rem, 72cqw, 85cqh);
+  display: grid;
+  place-items: center;
+  width: min(22rem, 82cqw, 88cqh);
+  height: min(18rem, 72cqw, 78cqh);
+  padding: 1.1rem 1.4rem 0.6rem;
+  background: #e4e5e6;
+  border-radius: 1.35rem;
 }
 
 .cat {
   display: block;
-  width: 100%;
+  width: min(100%, 18rem);
+  max-height: 100%;
   overflow: visible;
-  fill: var(--load-sky, #6cb6ff);
+  fill: #004466;
 }
 
 .eyes circle {
-  fill: #041018;
+  fill: #fff;
   transform-box: fill-box;
   transform-origin: center;
   animation: blink 2.8s ease-in-out infinite;

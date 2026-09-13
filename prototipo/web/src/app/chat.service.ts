@@ -7,8 +7,10 @@ import {
   ChatResponse,
   ChatTurnIn,
   CompareChoiceResponse,
+  CompareRagasResponse,
   CompareResponse,
 } from "./api.types";
+import { PromptsCatalog } from "./prompt-catalog";
 
 @Injectable({ providedIn: "root" })
 export class ChatService {
@@ -23,6 +25,10 @@ export class ChatService {
 
   catalog() {
     return this.http.get<CatalogResponse>(`${this.base}/catalog`);
+  }
+
+  prompts() {
+    return this.http.get<PromptsCatalog>(`${this.base}/prompts`);
   }
 
   chat(
@@ -71,6 +77,14 @@ export class ChatService {
       choice,
       participant_id: participantId,
     });
+  }
+
+  compareRagas(conversationId: number | null) {
+    const params: Record<string, string> = {};
+    if (conversationId != null) {
+      params["conversation_id"] = String(conversationId);
+    }
+    return this.http.get<CompareRagasResponse>(`${this.base}/compare/ragas`, { params });
   }
 
   rate(conversationId: number | null, rating: number) {

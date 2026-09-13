@@ -16,6 +16,7 @@ import { TrazasViewComponent } from "./views/trazas/trazas.view";
 import { ResultadosViewComponent } from "./views/resultados/resultados.view";
 import { TablasViewComponent } from "./views/tablas/tablas.view";
 import { ExportacionViewComponent } from "./views/exportacion/exportacion.view";
+import { HipotesisViewComponent } from "./views/hipotesis/hipotesis.view";
 import { LoginViewComponent } from "./views/login/login.view";
 
 export const routes: Routes = [
@@ -68,6 +69,7 @@ export const routes: Routes = [
           { path: "resultados", component: ResultadosViewComponent },
           { path: "tablas", component: TablasViewComponent },
           { path: "exportacion", component: ExportacionViewComponent },
+          { path: "hipotesis", component: HipotesisViewComponent },
         ],
       },
     ],
@@ -88,6 +90,7 @@ export const routes: Routes = [
   { path: "resultados", redirectTo: "/administracion/resultados" },
   { path: "tablas", redirectTo: "/administracion/tablas" },
   { path: "exportacion", redirectTo: "/administracion/exportacion" },
+  { path: "hipotesis", redirectTo: "/administracion/hipotesis" },
   { path: "admin", redirectTo: "/administracion" },
   { path: "admin/panel", redirectTo: "/administracion/panel" },
   { path: "admin/usuarios", redirectTo: "/administracion/usuarios" },
@@ -97,4 +100,5 @@ export const routes: Routes = [
   { path: "admin/resultados", redirectTo: "/administracion/resultados" },
   { path: "admin/tablas", redirectTo: "/administracion/tablas" },
   { path: "admin/exportacion", redirectTo: "/administracion/exportacion" },
+  { path: "admin/hipotesis", redirectTo: "/administracion/hipotesis" },
 ];

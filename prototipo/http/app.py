@@ -7,13 +7,15 @@ S1–S4 corren siempre; el prompt (S6) no se arma salvo generate=true.
 from __future__ import annotations
 
 from prototipo.http.catalog import catalog_payload
+from prototipo.evaluation.prompts_catalog import prompts_catalog
 from prototipo.http.chat import handle_chat, phase_catalog, store_rating
-from prototipo.http.compare import handle_compare, handle_compare_choice
+from prototipo.http.compare import handle_compare, handle_compare_choice, handle_compare_ragas
 from prototipo.http.contracts import (
     ChatRequest,
     ChatResponse,
     CompareChoiceRequest,
     CompareChoiceResponse,
+    CompareRagasResponse,
     CompareRequest,
     CompareResponse,
     HealthResponse,
@@ -29,7 +31,7 @@ from prototipo.http.api import try_fastapi_router
 from prototipo.http.llm import runtime_llm_name
 from prototipo.secrets import load_secrets
 
-from fastapi import FastAPI, Request
+from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -105,7 +107,17 @@ def health() -> HealthResponse:
         db=db_name,
         db_ok=db_ok,
         redis_ok=redis_ok,
+        ragas_engine=_ragas_engine_name(),
     )
+
+
+def _ragas_engine_name() -> str:
+    try:
+        from prototipo.evaluation.non_human import resolve_engine
+
+        return type(resolve_engine()).__name__
+    except Exception:
+        return "unavailable"
 
 
 @app.get("/v1/phases")
@@ -137,6 +149,12 @@ def catalog() -> dict:
     return catalog_payload()
 
 
+@app.get("/v1/prompts")
+def prompts() -> dict:
+    """Temas de KB y modelos de pregunta para el chat del participante (paso 3)."""
+    return prompts_catalog()
+
+
 @app.post("/v1/chat", response_model=ChatResponse)
 @app.post("/chat", response_model=ChatResponse, include_in_schema=False)
 def chat(body: ChatRequest) -> ChatResponse:
@@ -144,13 +162,19 @@ def chat(body: ChatRequest) -> ChatResponse:
 
 
 @app.post("/v1/compare", response_model=CompareResponse)
-def compare(body: CompareRequest) -> CompareResponse:
-    return handle_compare(body)
+def compare(body: CompareRequest, background_tasks: BackgroundTasks) -> CompareResponse:
+    return handle_compare(body, background_tasks)
 
 
 @app.post("/v1/compare/choice", response_model=CompareChoiceResponse)
 def compare_choice(body: CompareChoiceRequest) -> CompareChoiceResponse:
     return handle_compare_choice(body.conversation_id, body.choice, body.participant_id)
+
+
+@app.get("/v1/compare/ragas", response_model=CompareRagasResponse)
+def compare_ragas(conversation_id: int | None = None) -> CompareRagasResponse:
+    """Scores RAGAS de la conversación, para el radar del paso 4."""
+    return handle_compare_ragas(conversation_id)
 
 
 @app.post("/v1/chat/rating", response_model=RatingResponse)

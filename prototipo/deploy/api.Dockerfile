@@ -11,8 +11,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY ChatBot_ElMisio-GitLab/backend/Requirements.txt /tmp/Requirements.txt
 COPY prototipo/deploy/requirements-s-phases.txt /tmp/requirements-s-phases.txt
 
+# Torch CPU: el wheel CUDA (~2 GB nvidia_*) tumba BuildKit en Docker Desktop con poca RAM.
+# MiniLM / S5 no necesitan GPU en este prototipo.
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r /tmp/Requirements.txt \
+    && pip install --no-cache-dir torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu \
+    && grep -ivE '^torch([=<>]|[[:space:]]|$)' /tmp/Requirements.txt > /tmp/Requirements.notorch.txt \
+    && pip install --no-cache-dir -r /tmp/Requirements.notorch.txt \
     && pip install --no-cache-dir -r /tmp/requirements-s-phases.txt
 
 COPY prototipo /app/prototipo

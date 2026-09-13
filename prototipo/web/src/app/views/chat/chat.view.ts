@@ -3,10 +3,13 @@ import { FormsModule } from "@angular/forms";
 import { RouterLink } from "@angular/router";
 import { ChatService } from "../../chat.service";
 import { FALLBACK_CATALOG } from "../../data/fallback-catalog";
+import { FALLBACK_PROMPTS } from "../../data/fallback-prompts";
+import { PromptsCatalog } from "../../prompt-catalog";
 import {
   AnswerLabel,
   CatalogResponse,
   CompareAnswer,
+  CompareArmStats,
   CompareChoiceResponse,
   CompareResponse,
 } from "../../api.types";
@@ -15,13 +18,18 @@ import {
   AnswerOptionsModalComponent,
   TrialRating,
 } from "../../components/answer-options-modal/answer-options-modal.component";
+import { TopicsModalComponent } from "../../components/topics-modal/topics-modal.component";
+import { QuestionModelsModalComponent } from "../../components/question-models-modal/question-models-modal.component";
+import { AnswerRichTextComponent } from "../../components/answer-rich-text/answer-rich-text.component";
 import { ParticipantProgressComponent } from "../../components/participant-progress/participant-progress.component";
 import { LabStore } from "../../lab.store";
 import { ParticipantSessionStore } from "../../participant-session.store";
 import { displayAnswer } from "../../text-display";
 import { LikertScores } from "../../lab.types";
+import { CANONICAL_COMPARE, campaignMethodsForTurn } from "../../campaign-methods";
+import { SUGGESTED_EXTRA } from "../../suggested-queries";
+import { promptAnswered } from "../../prompt-catalog";
 
-const CANONICAL = ["identity", "truncate_chars", "rerank_then_truncate"];
 const FALLBACK_PROMPT = "¿Cómo tramito el DNI en RENAPER?";
 
 @Component({
@@ -32,6 +40,9 @@ const FALLBACK_PROMPT = "¿Cómo tramito el DNI en RENAPER?";
     RouterLink,
     PageFrameComponent,
     AnswerOptionsModalComponent,
+    TopicsModalComponent,
+    QuestionModelsModalComponent,
+    AnswerRichTextComponent,
     ParticipantProgressComponent,
   ],
   templateUrl: "./chat.view.html",
@@ -44,19 +55,51 @@ export class ChatViewComponent implements OnInit {
   protected readonly displayAnswer = displayAnswer;
 
   @ViewChild("thread") thread?: ElementRef<HTMLElement>;
+  @ViewChild("draftBox") draftBox?: ElementRef<HTMLTextAreaElement>;
 
   draft = "";
   busy = false;
   error = "";
   catalog: CatalogResponse = FALLBACK_CATALOG;
+  prompts: PromptsCatalog = FALLBACK_PROMPTS;
+  topicsOpen = false;
+  modelsOpen = false;
+  selectedTopicId = "";
+  modelsFilter = "";
   protected readonly assigned = computed(() => this.lab.current()?.assigned ?? null);
-  protected readonly goldTotal = computed(() => this.assigned()?.goldQueryIds.length || 3);
+  protected readonly askedPrompts = computed(() => {
+    const turns = this.session.turns().map((row) => row.question);
+    const users = this.session
+      .messages()
+      .filter((row) => row.role === "user")
+      .map((row) => row.content);
+    return [...turns, ...users];
+  });
+  protected readonly assignedPrompts = computed(() => {
+    const ids = this.assigned()?.goldQueryIds ?? [];
+    return ids
+      .map((id) => this.lab.goldById(id)?.prompt ?? "")
+      .filter((text) => !!text);
+  });
+  protected readonly goldTotal = computed(
+    () => this.assigned()?.goldQueryIds.length || this.lab.state().protocol.goldPerSession || 10,
+  );
   protected readonly goldDone = computed(() => {
     const block = this.assigned();
     const fromLab = block ? Math.min(block.currentQueryIndex, block.goldQueryIds.length) : 0;
     return Math.max(fromLab, Math.min(this.session.turns().length, this.goldTotal()));
   });
   protected readonly goldComplete = computed(() => this.goldDone() >= this.goldTotal());
+  protected readonly extraPrompts = computed(() => {
+    const asked = this.askedPrompts();
+    const assigned = new Set(this.assigned()?.goldQueryIds ?? []);
+    const leftover = this.lab
+      .state()
+      .gold.filter((row) => !assigned.has(row.id))
+      .map((row) => row.prompt);
+    const pool = leftover.length ? leftover : [...SUGGESTED_EXTRA];
+    return pool.filter((prompt) => !promptAnswered(prompt, asked));
+  });
   protected readonly awaitingGold = computed(() => !this.goldComplete());
   protected readonly lastIsPending = computed(() => {
     const msgs = this.session.messages();
@@ -75,7 +118,7 @@ export class ChatViewComponent implements OnInit {
 
   modalOpen = false;
   modalQuestion = "";
-  selected: string[] = [...CANONICAL];
+  selected: string[] = [...CANONICAL_COMPARE].slice(0, 3);
   answers: CompareAnswer[] = [];
   loadingOptions = false;
   optionsError = "";
@@ -98,9 +141,23 @@ export class ChatViewComponent implements OnInit {
       },
       error: () => (this.catalog = FALLBACK_CATALOG),
     });
+    this.chatApi.prompts().subscribe({
+      next: (body: unknown) => {
+        const data = body as PromptsCatalog;
+        if (data?.topics?.length && data?.questions?.length) {
+          this.prompts = data;
+        }
+      },
+      error: () => (this.prompts = FALLBACK_PROMPTS),
+    });
     const person = this.lab.current();
     if (person?.consentAt && !person.assigned) {
       this.lab.assignBlock();
+    }
+    if (globalThis.location?.search.includes("loaders=1")) {
+      this.modalOpen = true;
+      this.loadingOptions = true;
+      this.modalQuestion = "Vista previa de carga";
     }
     this.scrollSoon();
   }
@@ -122,6 +179,62 @@ export class ChatViewComponent implements OnInit {
     this.send();
   }
 
+  openTopics(): void {
+    if (this.loadingOptions || this.modalOpen) {
+      return;
+    }
+    this.modelsOpen = false;
+    this.topicsOpen = true;
+    if (!this.selectedTopicId) {
+      this.selectedTopicId = this.prompts.topics[0]?.id ?? "";
+    }
+  }
+
+  openModels(): void {
+    if (this.loadingOptions || this.modalOpen) {
+      return;
+    }
+    this.topicsOpen = false;
+    this.modelsOpen = true;
+  }
+
+  closeTopics(): void {
+    this.topicsOpen = false;
+  }
+
+  closeModels(): void {
+    this.modelsOpen = false;
+  }
+
+  canExplore(): boolean {
+    return this.goldComplete() && !this.busy && !this.loadingOptions && !this.modalOpen;
+  }
+
+  askFromCatalog(prompt: string): void {
+    const text = prompt.trim();
+    if (!text || !this.goldComplete() || this.busy || this.loadingOptions) {
+      return;
+    }
+    this.topicsOpen = false;
+    this.modelsOpen = false;
+    this.draft = "";
+    this.error = "";
+    this.session.addUser(text);
+    this.scrollSoon();
+    this.ask(text);
+  }
+
+  guideFromTopic(prefix: string): void {
+    const text = prefix.trim();
+    if (!text || !this.goldComplete()) {
+      return;
+    }
+    this.topicsOpen = false;
+    this.modelsOpen = false;
+    this.draft = text.endsWith(" ") ? text : `${text} `;
+    setTimeout(() => this.draftBox?.nativeElement.focus(), 0);
+  }
+
   retryPending(): void {
     if (this.busy || this.loadingOptions || !this.lastIsPending()) {
       return;
@@ -130,7 +243,7 @@ export class ChatViewComponent implements OnInit {
     if (!last?.content) {
       return;
     }
-    this.openOptions(last.content);
+    this.ask(last.content);
   }
 
   send(): void {
@@ -143,7 +256,7 @@ export class ChatViewComponent implements OnInit {
     this.error = "";
     this.session.addUser(text);
     this.scrollSoon();
-    this.openOptions(text);
+    this.ask(text);
   }
 
   toggleOptions(index: number): void {
@@ -160,10 +273,17 @@ export class ChatViewComponent implements OnInit {
       this.optionsError = "Hace falta una consulta.";
       return;
     }
-    this.loadingOptions = true;
-    this.optionsError = "";
+    this.ask(question);
+  }
+
+  private ask(question: string): void {
+    this.modalQuestion = question;
+    this.selected = this.campaignMethods();
     this.answers = [];
     this.picked = "";
+    this.optionsError = "";
+    this.modalOpen = false;
+    this.loadingOptions = true;
     const history = this.session.historyPayload().slice(0, -1);
     this.chatApi
       .compare(
@@ -176,9 +296,14 @@ export class ChatViewComponent implements OnInit {
       .subscribe({
         next: (out: unknown) => {
           const data = out as CompareResponse;
-          this.answers = data.answers;
           this.session.setConversationId(data.conversation_id);
           this.loadingOptions = false;
+          if (data.mode === "simple" || !data.needs_rating || !data.answers?.length) {
+            this.commitSimple(data.reply || "");
+            return;
+          }
+          this.answers = data.answers;
+          this.modalOpen = true;
         },
         error: (err: unknown) => {
           this.loadingOptions = false;
@@ -191,8 +316,18 @@ export class ChatViewComponent implements OnInit {
           } else {
             this.optionsError = "No se pudieron generar las respuestas.";
           }
+          this.modalOpen = true;
         },
       });
+  }
+
+  private commitSimple(reply: string): void {
+    this.session.addAssistant({
+      content: displayAnswer(reply),
+      mode: "simple",
+    });
+    this.resetModal(false);
+    this.scrollSoon();
   }
 
   onPick(label: AnswerLabel): void {
@@ -210,7 +345,7 @@ export class ChatViewComponent implements OnInit {
       next: (out: unknown) => {
         const data = out as CompareChoiceResponse;
         this.lab.saveLikert(scores);
-        this.commitChoice(chosen, data.technique_id, scores, data.reveal ?? {});
+        this.commitChoice(chosen, data.technique_id, scores, data.reveal ?? {}, data.arms ?? []);
       },
       error: () => {
         const fallback = Object.fromEntries(
@@ -222,6 +357,7 @@ export class ChatViewComponent implements OnInit {
           this.selected[rating.choice.charCodeAt(0) - 65] || this.selected[0],
           scores,
           fallback,
+          [],
         );
       },
     });
@@ -245,6 +381,8 @@ export class ChatViewComponent implements OnInit {
     this.session.newChat();
     this.draft = "";
     this.error = "";
+    this.topicsOpen = false;
+    this.modelsOpen = false;
     this.resetModal();
   }
 
@@ -259,31 +397,47 @@ export class ChatViewComponent implements OnInit {
     };
   }
 
-  private openOptions(question: string): void {
-    this.modalQuestion = question;
-    this.selected = this.campaignMethods();
-    this.answers = [];
-    this.picked = "";
-    this.optionsError = "";
-    this.modalOpen = true;
-    this.generateOptions();
-  }
-
   private commitChoice(
     chosen: CompareAnswer,
     methodId: string | null,
     scores: LikertScores,
     reveal: Record<string, string> = {},
+    arms: CompareArmStats[] = [],
   ): void {
     const content = displayAnswer(chosen.answer);
-    const options = this.answers.map((item) => ({
-      label: item.label,
-      answer: displayAnswer(item.answer),
-      methodId: reveal[item.label] || (item.label === chosen.label ? methodId : null),
-    }));
+    const byLabel = new Map(arms.map((arm) => [arm.label, arm]));
+    const options = this.answers.map((item) => {
+      const arm = byLabel.get(item.label);
+      return {
+        label: item.label,
+        answer: displayAnswer(item.answer),
+        methodId:
+          arm?.technique_id ||
+          reveal[item.label] ||
+          (item.label === chosen.label ? methodId : null),
+        ragas: arm?.ragas ?? null,
+        tokensIn: arm?.tokens_in ?? null,
+        tokensOut: arm?.tokens_out ?? null,
+        latencyMs: arm?.latency_ms ?? null,
+        retrieveMs: arm?.retrieve_ms ?? null,
+        reduceMs: arm?.reduce_ms ?? null,
+        reduceDoneFromT0Ms: arm?.reduce_done_from_t0_ms ?? null,
+        llmSendFromT0Ms: arm?.llm_send_from_t0_ms ?? null,
+        llmMs: arm?.llm_ms ?? null,
+        answerFromT0Ms: arm?.answer_from_t0_ms ?? arm?.latency_ms ?? null,
+        tokensReceived: arm?.tokens_received ?? null,
+        tokensReducedTo: arm?.tokens_reduced_to ?? null,
+        tokensCut: arm?.tokens_cut ?? null,
+        processingSpeedTokS: arm?.processing_speed_tok_s ?? null,
+        compressionRatio: arm?.compression_ratio ?? null,
+        costClaudeUsd: arm?.cost_claude_usd ?? null,
+        costGroqUsd: arm?.cost_groq_usd ?? null,
+      };
+    });
     this.session.addAssistant({
       content,
       methodId: methodId ?? undefined,
+      mode: "context",
       options: this.answers.map((item) => ({ ...item, answer: displayAnswer(item.answer) })),
       choice: chosen.label,
       optionsOpen: false,
@@ -318,42 +472,12 @@ export class ChatViewComponent implements OnInit {
 
   private campaignMethods(): string[] {
     const cap = this.catalog.max_parallel || 3;
-    const assigned = (this.assigned()?.methodIds ?? []).filter(Boolean);
-    const seed = assigned.length >= 2 ? assigned : CANONICAL;
-    const unique: string[] = [];
-    for (const id of seed) {
-      if (id && !unique.includes(id)) {
-        unique.push(id);
-      }
-      if (unique.length >= cap) {
-        break;
-      }
-    }
-    while (unique.length < cap) {
-      const extra = CANONICAL[unique.length] || "identity";
-      if (!unique.includes(extra)) {
-        unique.push(extra);
-      } else {
-        break;
-      }
-    }
-    const key = `${this.assigned()?.seed || "elm"}-${this.goldDone()}`;
-    return this.shuffle(unique.slice(0, cap), key);
-  }
-
-  private shuffle(items: string[], seed: string): string[] {
-    const copy = [...items];
-    let h = 2166136261;
-    for (const ch of seed) {
-      h ^= ch.charCodeAt(0);
-      h = Math.imul(h, 16777619);
-    }
-    for (let i = copy.length - 1; i > 0; i--) {
-      h = Math.imul(h, 1664525) + 1013904223;
-      const j = Math.abs(h) % (i + 1);
-      [copy[i], copy[j]] = [copy[j], copy[i]];
-    }
-    return copy;
+    return campaignMethodsForTurn(
+      this.assigned()?.methodIds,
+      this.goldDone(),
+      this.assigned()?.seed || "elm",
+      cap,
+    );
   }
 
   private scrollSoon(): void {
