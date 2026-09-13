@@ -1,4 +1,11 @@
-import { Component, EventEmitter, Input, Output } from "@angular/core";
+import {
+  Component,
+  EventEmitter,
+  Input,
+  OnChanges,
+  Output,
+  SimpleChanges,
+} from "@angular/core";
 import { AnswerLabel, CompareAnswer } from "../../api.types";
 import { AnswerRichTextComponent } from "../answer-rich-text/answer-rich-text.component";
 import { LoadingSceneComponent } from "../loading-scene/loading-scene.component";
@@ -16,7 +23,7 @@ export interface TrialRating {
   templateUrl: "./answer-options-modal.component.html",
   styleUrl: "./answer-options-modal.component.css",
 })
-export class AnswerOptionsModalComponent {
+export class AnswerOptionsModalComponent implements OnChanges {
   @Input() open = false;
   @Input() question = "";
   @Input() answers: CompareAnswer[] = [];
@@ -32,6 +39,17 @@ export class AnswerOptionsModalComponent {
 
   utilidad = 0;
   completitud = 0;
+  /** Opción visible en el carrusel móvil (un solo recuadro). */
+  viewingLabel: AnswerLabel | "" = "";
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes["answers"] || changes["open"]) {
+      this.syncViewingLabel();
+    }
+    if (changes["picked"] && this.picked) {
+      this.viewingLabel = this.picked;
+    }
+  }
 
   close(): void {
     if (this.loading || !this.closable) {
@@ -40,10 +58,26 @@ export class AnswerOptionsModalComponent {
     this.closed.emit();
   }
 
+  view(label: AnswerLabel): void {
+    this.viewingLabel = label;
+  }
+
+  viewRelative(delta: number): void {
+    if (!this.answers.length) {
+      return;
+    }
+    const labels = this.answers.map((item) => item.label);
+    const current = this.viewingLabel || labels[0];
+    const idx = Math.max(0, labels.indexOf(current as AnswerLabel));
+    const next = (idx + delta + labels.length) % labels.length;
+    this.viewingLabel = labels[next];
+  }
+
   pick(label: AnswerLabel): void {
     if (this.loading) {
       return;
     }
+    this.viewingLabel = label;
     this.choose.emit(label);
   }
 
@@ -76,5 +110,21 @@ export class AnswerOptionsModalComponent {
       return "sky";
     }
     return "teal";
+  }
+
+  private syncViewingLabel(): void {
+    if (!this.answers.length) {
+      this.viewingLabel = "";
+      return;
+    }
+    const labels = this.answers.map((item) => item.label);
+    if (this.picked && labels.includes(this.picked)) {
+      this.viewingLabel = this.picked;
+      return;
+    }
+    if (this.viewingLabel && labels.includes(this.viewingLabel as AnswerLabel)) {
+      return;
+    }
+    this.viewingLabel = labels[0];
   }
 }

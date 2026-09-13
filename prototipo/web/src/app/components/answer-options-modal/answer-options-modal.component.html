@@ -25,13 +25,59 @@
           </button>
         </div>
       } @else {
-        <p class="lead">Leé con calma. Los datos destacados (organismo, fecha, horario) están marcados. Tocá una opción.</p>
+        <p class="lead desk-lead">
+          Leé con calma. Los datos destacados (organismo, fecha, horario) están marcados. Tocá una
+          opción.
+        </p>
+        <p class="lead mobile-lead">
+          Leé con calma. Usá A / B / C o las flechas para ver cada respuesta a pantalla completa.
+          Tocá el recuadro para elegirla.
+        </p>
+
+        <nav class="mobile-switch" aria-label="Cambiar entre opciones">
+          <button
+            type="button"
+            class="nav-arrow"
+            aria-label="Opción anterior"
+            (click)="viewRelative(-1)"
+          >
+            ‹
+          </button>
+          <div class="tabs" role="tablist">
+            @for (item of answers; track item.label) {
+              <button
+                type="button"
+                role="tab"
+                [attr.aria-selected]="viewingLabel === item.label"
+                [class.on]="viewingLabel === item.label"
+                [class.chosen]="picked === item.label"
+                [attr.data-tone]="tone(item.label)"
+                (click)="view(item.label)"
+              >
+                {{ item.label }}
+                @if (picked === item.label) {
+                  <span class="sr"> (elegida)</span>
+                }
+              </button>
+            }
+          </div>
+          <button
+            type="button"
+            class="nav-arrow"
+            aria-label="Opción siguiente"
+            (click)="viewRelative(1)"
+          >
+            ›
+          </button>
+        </nav>
+
         <div class="options" [class.duo]="answers.length === 2" [class.triple]="answers.length >= 3">
           @for (item of answers; track item.label) {
             <article
               class="option"
               [class.on]="picked === item.label"
               [class.dim]="picked && picked !== item.label"
+              [class.viewing]="viewingLabel === item.label"
               [attr.data-tone]="tone(item.label)"
               role="button"
               tabindex="0"

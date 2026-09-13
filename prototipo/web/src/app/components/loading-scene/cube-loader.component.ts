@@ -5,20 +5,22 @@ import { Component } from "@angular/core";
   standalone: true,
   template: `
     <div class="viewport" aria-hidden="true">
-      <div class="container">
-        @for (h of layers; track h) {
-          <div>
-            @for (w of layers; track w) {
-              @for (l of layers; track l) {
-                <div class="cube" [class]="'cube h' + h + ' w' + w + ' l' + l">
-                  <div class="face top"></div>
-                  <div class="face left"></div>
-                  <div class="face right"></div>
-                </div>
+      <div class="world">
+        <div class="container">
+          @for (h of layers; track h) {
+            <div>
+              @for (w of layers; track w) {
+                @for (l of layers; track l) {
+                  <div class="cube" [class]="'cube h' + h + ' w' + w + ' l' + l">
+                    <div class="face top"></div>
+                    <div class="face left"></div>
+                    <div class="face right"></div>
+                  </div>
+                }
               }
-            }
-          </div>
-        }
+            </div>
+          }
+        </div>
       </div>
     </div>
   `,

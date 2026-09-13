@@ -11,6 +11,10 @@
   --left-face: var(--load-sky, #6cb6ff);
   --right-face: var(--load-sky-deep, #2d7ad4);
   --top-face: var(--load-sky-light, #a8d4ff);
+  --cube-w: 86px;
+  --cube-h: 100px;
+  --span-w: 430px;
+  --span-h: 500px;
 }
 
 .viewport {
@@ -18,23 +22,35 @@
   place-items: center;
   width: 100%;
   height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.world {
+  --fit: min(1, 90cqw / var(--span-w), 90cqh / var(--span-h));
+  width: calc(var(--span-w) * var(--fit));
+  height: calc(var(--span-h) * var(--fit));
+  max-width: 100%;
+  max-height: 100%;
+  display: grid;
+  place-items: center;
   overflow: hidden;
 }
 
 .container {
   position: relative;
-  height: 100px;
-  width: 86px;
-  /* El racimo isométrico queda arriba-derecha del box 86×100; lo bajamos al centro. */
-  --fit: clamp(0.8, min(100cqw / 20rem, 100cqh / 18rem), 1.62);
-  transform: translate(4px, 0.55rem) scale(var(--fit));
-  transform-origin: 43px 50px;
+  width: var(--cube-w);
+  height: var(--cube-h);
+  transform: scale(var(--fit));
+  transform-origin: center center;
 }
 
 .cube {
   position: absolute;
-  width: 86px;
-  height: 100px;
+  inset: 0;
+  width: var(--cube-w);
+  height: var(--cube-h);
 }
 
 .face {

@@ -41,7 +41,7 @@ app = FastAPI(
         "Caja negra HTTP para testers. POST /v1/chat ejecuta S1–S4 "
         "(mensaje, tokens, índice, retrieve) y no arma el prompt por defecto."
     ),
-    version="0.2.0",
+    version="1.1.0",
 )
 app.add_middleware(
     CORSMiddleware,
@@ -108,7 +108,14 @@ def health() -> HealthResponse:
         db_ok=db_ok,
         redis_ok=redis_ok,
         ragas_engine=_ragas_engine_name(),
+        release=_release_name(),
     )
+
+
+def _release_name() -> str:
+    import os
+
+    return (os.environ.get("PROTOTIPO_RELEASE") or "1.1").strip() or "1.1"
 
 
 def _ragas_engine_name() -> str:

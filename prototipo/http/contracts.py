@@ -142,6 +142,7 @@ class HealthResponse(BaseModel):
     ok: bool = True
     service: str = "prototipo-tesis"
     api_version: str = "v1"
+    release: str = "1.1"
     prompt_default: Literal["off"] = "off"
     llm: str = "echo"
     db: str = "unknown"
