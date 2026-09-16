@@ -1,4 +1,4 @@
-import { Component, Input, inject } from "@angular/core";
+import { Component, ElementRef, Input, afterNextRender, inject } from "@angular/core";
 import { PageChip } from "../../lab.types";
 import { UiStateService } from "../../ui-state.service";
 
@@ -7,9 +7,13 @@ import { UiStateService } from "../../ui-state.service";
   standalone: true,
   templateUrl: "./page-frame.component.html",
   styleUrl: "./page-frame.component.css",
+  host: {
+    "[attr.title]": "null",
+  },
 })
 export class PageFrameComponent {
   private readonly ui = inject(UiStateService);
+  private readonly host = inject(ElementRef<HTMLElement>);
 
   @Input({ required: true }) kicker = "";
   @Input({ required: true }) title = "";
@@ -21,4 +25,10 @@ export class PageFrameComponent {
   @Input() collapsibleHeader = false;
 
   protected readonly chromeCollapsed = this.ui.participantChromeCollapsed;
+
+  constructor() {
+    afterNextRender(() => {
+      this.host.nativeElement.removeAttribute("title");
+    });
+  }
 }

@@ -16,7 +16,7 @@ import { BrandMarkComponent } from "../components/brand-mark/brand-mark.componen
         </div>
       </div>
       <h1>Participá en la sesión</h1>
-      <p class="note">Consentimiento, datos, chat y cierre. Te vamos guiando en cada paso.</p>
+      <p class="note">Cinco pasos: consentimiento, tus datos, chat, resumen y cierre.</p>
       <div class="choices">
         <a class="card" routerLink="/participante">
           <span>Participante</span>

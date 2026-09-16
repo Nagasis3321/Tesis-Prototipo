@@ -1,6 +1,7 @@
 import { inject } from "@angular/core";
 import { CanActivateFn, Router } from "@angular/router";
 import { AdminAuthService } from "./admin-auth.service";
+import { clientError, formatErrorForUi } from "./error-report";
 
 export const adminGuard: CanActivateFn = async () => {
   const auth = inject(AdminAuthService);
@@ -11,7 +12,10 @@ export const adminGuard: CanActivateFn = async () => {
   if (await auth.tryRefresh()) {
     return true;
   }
-  return router.createUrlTree(["/administracion/login"]);
+  return router.createUrlTree(["/administracion/login"], {
+    queryParams: { reason: "AUTH_FRONTEND_GUARD_BLOCKED" },
+    // state no viaja en UrlTree; el reason en query basta para UI
+  });
 };
 
 export const adminGuestGuard: CanActivateFn = () => {
@@ -22,3 +26,8 @@ export const adminGuestGuard: CanActivateFn = () => {
   }
   return true;
 };
+
+/** Texto canónico si el login llega con reason=AUTH_FRONTEND_GUARD_BLOCKED. */
+export function adminGuardBlockedMessage(): string {
+  return formatErrorForUi(clientError("AUTH_FRONTEND_GUARD_BLOCKED"));
+}

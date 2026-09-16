@@ -14,6 +14,7 @@ from prototipo.generation.tramite_focus import (
     focus_reduced_context,
     focus_text,
     required_fields,
+    resolve_domain,
     select_band,
     word_count,
 )
@@ -122,3 +123,33 @@ def test_extractive_uses_madariaga_without_asking_which_hospital():
     )
     assert "Madariaga" in packed.text
     assert packed.text != ctx
+
+
+def test_new_emsa_question_does_not_inherit_dni_domain():
+    history = [
+        ChatTurn(role="user", content="¿Cómo tramito el DNI en RENAPER?"),
+        ChatTurn(role="assistant", content="Turno online y DNI anterior."),
+    ]
+    question = "¿Cómo denuncio un corte de luz ante EMSA?"
+    assert resolve_domain(question, history) == "emsa"
+    mixed = (
+        "RENAPER Posadas, Sarmiento 2150, turno web para DNI.\n\n"
+        "Denuncia de corte de luz EMSA. Llamá al 0800-555-3672 las 24 horas "
+        "o WhatsApp 3764 580100. energiademisiones.com.ar sección Reclamos."
+    )
+    focused = focus_text(mixed, question, history)
+    assert "0800" in focused
+    assert "RENAPER" not in focused
+    answer = extractive_citizen_answer(question, mixed, history)
+    assert "No hay fragmentos" not in answer
+    assert "0800" in answer
+    assert "RENAPER en Misiones" not in answer
+    assert "ALEGRAMED" not in answer
+
+
+def test_followup_horario_still_uses_history_domain():
+    history = [
+        ChatTurn(role="user", content="¿Cómo tramito el DNI en RENAPER?"),
+        ChatTurn(role="assistant", content="Turno y DNI anterior."),
+    ]
+    assert resolve_domain("¿y el horario?", history) == "dni"

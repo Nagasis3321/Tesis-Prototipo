@@ -76,6 +76,35 @@ def test_named_sequence_as_one_technique():
     assert identity.user_message.text == seq.user_message.text == "¿horario?"
 
 
+def test_warm_catalog_only_imports_requested_methods():
+    from prototipo.compression.catalog import MethodCatalog
+    from prototipo.generation import generator as gen
+
+    gen._WARMED_METHODS.clear()
+    catalog = MethodCatalog.from_file()
+    built: list[str] = []
+    original = catalog.build
+
+    def spy(method_id):
+        built.append(method_id)
+        return original(method_id)
+
+    catalog.build = spy  # type: ignore[method-assign]
+    gen.warm_generation_catalog(catalog, method_ids=["identity", "truncate_chars"])
+    assert built == ["identity", "truncate_chars"]
+    assert "summarization" not in built
+    assert "llmlingua2" not in built
+    assert "compact" not in built
+
+    gen._WARMED_METHODS.clear()
+    built.clear()
+    gen.warm_generation_catalog(catalog, method_ids=["rerank_then_truncate"])
+    assert "rerank" in built
+    assert "truncate_chars" in built
+    assert "summarization" not in built
+    assert "pruning" not in built
+
+
 def test_frontend_dict_as_user_message():
     inbound = {
         "question": "¿horario de inscripción?",

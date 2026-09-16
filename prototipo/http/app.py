@@ -35,13 +35,15 @@ from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from prototipo.core.api_errors import json_error_response, register_exception_handlers
+
 app = FastAPI(
     title="Prototipo tesis — contrato v1",
     description=(
         "Caja negra HTTP para testers. POST /v1/chat ejecuta S1–S4 "
         "(mensaje, tokens, índice, retrieve) y no arma el prompt por defecto."
     ),
-    version="1.1.0",
+    version="1.2.0",
 )
 app.add_middleware(
     CORSMiddleware,
@@ -49,6 +51,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+register_exception_handlers(app)
 
 _SAFE_PATHS = frozenset({"/v1/health", "/health"})
 
@@ -73,7 +76,10 @@ async def lab_request_guard(request: Request, call_next):
                         entity_id=ip,
                         summary=f"rechazo de {path} desde {ip}",
                     )
-                    return JSONResponse({"detail": "Acceso bloqueado."}, status_code=403)
+                    return json_error_response(
+                        "SEC_IP_BLOCKED",
+                        where=f"{request.method} {path}",
+                    )
             except Exception:
                 pass
         return await call_next(request)
@@ -96,17 +102,35 @@ def health() -> HealthResponse:
     except Exception:
         db_ok = False
     redis_ok = False
+    cache_backend = "memory"
+    cache_ok = False
+    cache_hits = 0
+    cache_misses = 0
+    cache_hit_rate = None
     try:
         from prototipo.data.agent import data_agent
 
-        redis_ok = data_agent().backend_name() == "redis" and data_agent().ping()
+        status = data_agent().cache_status()
+        cache_backend = str(status.get("backend") or "memory")
+        cache_ok = bool(status.get("alive"))
+        redis_ok = bool(status.get("redis_ok"))
+        cache_hits = int(status.get("cache_hits") or 0)
+        cache_misses = int(status.get("cache_misses") or 0)
+        rate = status.get("cache_hit_rate")
+        cache_hit_rate = float(rate) if rate is not None else None
     except Exception:
         redis_ok = False
+        cache_ok = False
     return HealthResponse(
         llm=runtime_llm_name(),
         db=db_name,
         db_ok=db_ok,
         redis_ok=redis_ok,
+        cache_backend=cache_backend,
+        cache_ok=cache_ok,
+        cache_hits=cache_hits,
+        cache_misses=cache_misses,
+        cache_hit_rate=cache_hit_rate,
         ragas_engine=_ragas_engine_name(),
         release=_release_name(),
     )
@@ -115,7 +139,7 @@ def health() -> HealthResponse:
 def _release_name() -> str:
     import os
 
-    return (os.environ.get("PROTOTIPO_RELEASE") or "1.1").strip() or "1.1"
+    return (os.environ.get("PROTOTIPO_RELEASE") or "1.2").strip() or "1.2"
 
 
 def _ragas_engine_name() -> str:
@@ -174,8 +198,13 @@ def compare(body: CompareRequest, background_tasks: BackgroundTasks) -> CompareR
 
 
 @app.post("/v1/compare/choice", response_model=CompareChoiceResponse)
-def compare_choice(body: CompareChoiceRequest) -> CompareChoiceResponse:
-    return handle_compare_choice(body.conversation_id, body.choice, body.participant_id)
+def compare_choice(body: CompareChoiceRequest, background_tasks: BackgroundTasks) -> CompareChoiceResponse:
+    return handle_compare_choice(
+        body.conversation_id,
+        body.choice,
+        body.participant_id,
+        background_tasks,
+    )
 
 
 @app.get("/v1/compare/ragas", response_model=CompareRagasResponse)

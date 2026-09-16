@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional, Protocol, runtime_checkable
+from typing import Optional, Protocol, Sequence, runtime_checkable
 
 
 @runtime_checkable
@@ -26,4 +26,14 @@ class CachePort(Protocol):
         ...
 
     def keys(self, pattern: str) -> list[str]:
+        ...
+
+    def clear_prefix(self, prefix: str) -> None:
+        ...
+
+    def set_many(
+        self,
+        items: Sequence[tuple[str, str, Optional[int]]],
+    ) -> None:
+        """Escribe varias claves; Redis usa pipeline (transaction=False)."""
         ...

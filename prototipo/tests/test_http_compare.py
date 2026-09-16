@@ -149,4 +149,10 @@ def test_compare_rejects_more_than_three_techniques(client):
             "techniques": ["identity", "truncate_chars", "pruning", "rerank"],
         },
     )
+    # Pydantic max_length=3 → 422 con código de catálogo.
     assert payload.status_code == 422
+    detail = payload.json()["detail"]
+    assert detail["code"] in {
+        "VAL_COMPARE_MAX_TECHNIQUES",
+        "COMPARE_TECHNIQUES_MISSING",
+    }

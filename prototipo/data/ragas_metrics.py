@@ -32,6 +32,9 @@ def build_metrics_json(source: Optional[dict[str, Any]]) -> Optional[dict[str, A
     ctx = source.get("compressed_context")
     if isinstance(ctx, str) and ctx.strip():
         out["compressed_context"] = ctx
+    label = source.get("compare_label")
+    if isinstance(label, str) and label.strip():
+        out["compare_label"] = label.strip()
     return out or None
 
 

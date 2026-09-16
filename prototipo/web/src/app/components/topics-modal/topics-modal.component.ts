@@ -19,21 +19,28 @@ export class TopicsModalComponent {
   @Input() asked: string[] = [];
   @Input() canAsk = false;
   @Input() selectedId = "";
-  @Input() goldTotal = 10;
   @Output() closed = new EventEmitter<void>();
   @Output() picked = new EventEmitter<string>();
   @Output() ask = new EventEmitter<string>();
-  @Output() guide = new EventEmitter<string>();
 
   @HostListener("document:keydown.escape")
   onEsc(): void {
-    if (this.open) {
-      this.close();
+    if (!this.open) {
+      return;
     }
+    if (this.selected()) {
+      this.back();
+      return;
+    }
+    this.close();
   }
 
   close(): void {
     this.closed.emit();
+  }
+
+  back(): void {
+    this.picked.emit("");
   }
 
   topics(): PromptTopic[] {
@@ -50,10 +57,6 @@ export class TopicsModalComponent {
       return [];
     }
     return modelsForTopic(this.catalog, topic.category);
-  }
-
-  guideText(): string {
-    return this.selected()?.guide ?? "";
   }
 
   answeredCount(topic: PromptTopic): number {
@@ -74,17 +77,9 @@ export class TopicsModalComponent {
   }
 
   pick(row: PromptModel): void {
-    if (!this.canAsk || this.answered(row)) {
+    if (this.answered(row) || !this.canAsk) {
       return;
     }
     this.ask.emit(row.prompt);
-  }
-
-  guideNow(): void {
-    const text = this.guideText();
-    if (!this.canAsk || !text) {
-      return;
-    }
-    this.guide.emit(text);
   }
 }

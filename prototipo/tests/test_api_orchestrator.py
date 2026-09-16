@@ -6,6 +6,7 @@ import pytest
 
 from prototipo.core.context import (
     CandidateSet,
+    Chunk,
     ReducedContext,
     RepresentationKind,
     UserMessage,
@@ -13,7 +14,8 @@ from prototipo.core.context import (
 from prototipo.core.exceptions import TooManyTechniquesError
 from prototipo.core.identity import EchoLlmClient, IdentityPromptBuilder
 from prototipo.core.trials import LabeledApiBundle, LabeledContext, LabeledContextBundle
-from prototipo.orchestration import run_labeled_api_calls
+from prototipo.http.prompting import load_compare_template
+from prototipo.orchestration import is_control_technique, run_labeled_api_calls
 
 
 QUESTION = "¿Cuál es el horario del registro?"
@@ -247,3 +249,111 @@ def test_thread_error_is_reraised_without_partial_bundle():
             llm=BoomLlm(),
             generate_fn=fake_generate,
         )
+
+
+def test_identity_is_control_and_presentation_order_stays():
+    assert is_control_technique("identity")
+    assert is_control_technique("Identity")
+    assert not is_control_technique("truncate_chars")
+    bundle = run_labeled_api_calls(
+        QUESTION,
+        ["pruning", "identity", "truncate_chars"],
+        generate_fn=fake_generate,
+    )
+    assert [item.technique_id for item in bundle.results] == [
+        "pruning",
+        "identity",
+        "truncate_chars",
+    ]
+    assert [item.order for item in bundle.results] == [0, 1, 2]
+
+
+def test_identity_llm_starts_while_others_still_compress():
+    """C0 sale primero al modelo; el resto comprime en paralelo. Métricas por brazo."""
+    events: list[tuple[str, str, float]] = []
+
+    def slow_generate(user_message, techniques, candidates=None, **kwargs):
+        tid = str(techniques[0])
+        if tid != "identity":
+            time.sleep(0.12)
+        events.append(("reduce_done", tid, time.perf_counter()))
+        return fake_generate(user_message, techniques, candidates, **kwargs)
+
+    class SpyLlm:
+        name = "spy"
+        accepts_embeddings = False
+
+        def complete(self, prompt):
+            events.append(("llm", prompt.method_id, time.perf_counter()))
+            from prototipo.core.context import LlmResult
+
+            return LlmResult(
+                text=f"ok:{prompt.method_id}",
+                tokens_in=10 if prompt.method_id == "identity" else 4,
+                tokens_out=2,
+                latency_ms=5,
+                model="spy",
+                provider="test",
+            )
+
+    bundle = run_labeled_api_calls(
+        QUESTION,
+        ["pruning", "identity", "truncate_chars"],
+        llm=SpyLlm(),
+        generate_fn=slow_generate,
+    )
+    llm_at = {tid: t for kind, tid, t in events if kind == "llm"}
+    reduce_at = {tid: t for kind, tid, t in events if kind == "reduce_done"}
+    assert llm_at["identity"] < reduce_at["pruning"]
+    assert llm_at["identity"] < reduce_at["truncate_chars"]
+    by_id = bundle.by_technique()
+    assert by_id["identity"].llm.tokens_in == 10
+    assert by_id["pruning"].llm.tokens_in == 4
+    assert by_id["identity"].reduce_ms < by_id["pruning"].reduce_ms
+    assert by_id["identity"].llm_ms >= 0
+    assert by_id["pruning"].llm_ms >= 0
+
+
+def test_identity_keeps_uncut_context_on_compare_template():
+    dni = Chunk(id="dni", text="RENAPER Posadas atiende de 8 a 14 para el DNI.")
+    noise = Chunk(id="imusa", text="IMUSA hace castraciones en Zaiman.")
+
+    def gen(user_message, techniques, candidates=None, **kwargs):
+        tid = str(techniques[0])
+        reduced = ReducedContext(
+            kind=RepresentationKind.CHUNKS,
+            chunks=[dni, noise],
+            text=f"{dni.text}\n\n{noise.text}",
+            method_id=tid,
+            tokens_in=40,
+            tokens_out=40 if tid == "identity" else 12,
+        )
+        return LabeledContextBundle(
+            user_message=user_message,
+            candidates=candidates or CandidateSet(),
+            contexts=[
+                LabeledContext(
+                    technique_id=tid,
+                    order=0,
+                    reduced=reduced,
+                    user_message=user_message,
+                )
+            ],
+        )
+
+    bundle = run_labeled_api_calls(
+        "¿Cómo tramito el DNI en RENAPER?",
+        ["identity", "truncate_chars"],
+        llm=EchoLlmClient(),
+        generate_fn=gen,
+        template=load_compare_template(),
+    )
+    ident = bundle.by_technique()["identity"]
+    other = bundle.by_technique()["truncate_chars"]
+    ident_text = ident.compressed_context.as_text("test")
+    other_text = other.compressed_context.as_text("test")
+    assert "IMUSA" in ident_text
+    assert "RENAPER" in ident_text
+    assert ident.compressed_context.tokens_in == ident.compressed_context.tokens_out == 40
+    assert "IMUSA" not in other_text
+    assert other.compressed_context.tokens_out == 12

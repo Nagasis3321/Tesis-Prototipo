@@ -7,7 +7,7 @@ Esto levanta:
 1. **api** — FastAPI `prototipo.http.app`, contrato **`/v1/*`**.
 2. **web** — Angular (chat estándar). Solo habla JSON con `/api/v1/*`.
 3. **postgres** — fuente de verdad del laboratorio (testers, compare, cupos, `lab_audit_log`). Puerto host **5433**.
-4. **redis** — cache caliente (stats, mapas ciegos). No sustituye a Postgres.
+4. **redis** — cache caliente (stats, mapas ciegos, respuestas compare, S4, FAQ, refresh admin). No sustituye a Postgres. Flags: `TESIS_ANSWER_CACHE`, `TESIS_S4_CACHE`, `TESIS_FREQ_CACHE` (ver `.env.example`).
 
 ## Contrato (cajas negras)
 
@@ -19,7 +19,7 @@ Esto levanta:
 - `POST /v1/chat` — mensaje + historial → S1 (texto), S2 (tokens), S3 (reusa índice), S4 (retrieve). **`prompt_built: false`** por defecto.
 - `GET /v1/knowledge` — PDFs de `base_conocimiento_resumido` + FAISS **dentro** de la imagen.
 - `GET /v1/runtime` — libs S1–S7 e inventario de la KB.
-- `GET /v1/libraries` — bibliotecas de S1–S7 (S5–S7: lib en imagen, técnica stub).
+- `GET /v1/libraries` — bibliotecas de S1–S7 (S5 corre en el catálogo; S6 opt-in; S7 lab + RAGAS).
 - `GET /v1/phases` — qué fase corre en el chat vs. solo libs.
 - `GET /v1/health`
 
@@ -75,4 +75,4 @@ Sin clave, compare/chat usan Echo. Con `prototipo/.env` y `ANTHROPIC_API_KEY`, c
 
 - Frontend React de ElMisio
 - Postgres / JWT / cupo diario **de ElMisio** (el lab de tesis sí usa Postgres propio)
-- Técnicas S5 de papers (siguen stubs, salvo `truncate_chars`). Las **bibliotecas** sí están en la imagen.
+- Pesos opcionales de papers (LLMLingua GPU, CrossEncoder, SmolLM2): no se bajan en el build; el catálogo S5 usa motores extractivos offline.

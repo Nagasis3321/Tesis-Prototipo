@@ -17,9 +17,11 @@ import {
   SessionOffered,
   SessionTurn,
 } from "../../participant-session.store";
+import { mergeSessionTurns, turnsFromTraces as turnsFromTraceRows } from "../../session-from-traces";
 import { displayAnswer } from "../../text-display";
 import { methodLabel, methodShortLabel } from "../../method-label";
-import { campaignMethodsForTurn } from "../../campaign-methods";
+import { campaignMethodsForTurn, methodFitsCompression } from "../../campaign-methods";
+import { AspectWinners, winnersForOptions } from "../../metric-winners";
 
 interface QueryEntry {
   index: number;
@@ -61,11 +63,10 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   private ragasTries = 0;
 
   protected readonly items = computed((): SessionTurn[] => {
-    const live = this.session.turns();
-    if (live.length) {
-      return live.map((turn, index) => this.enrichTurn(turn, index));
-    }
-    return this.turnsFromTraces();
+    const pid = this.lab.current()?.id;
+    const fromDb = turnsFromTraceRows(this.lab.state().traces, pid);
+    const merged = mergeSessionTurns(this.session.turns(), fromDb);
+    return merged.map((turn, index) => this.enrichTurn(turn, index));
   });
 
   protected readonly current = computed((): SessionTurn | null => {
@@ -75,6 +76,14 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
     }
     const index = Math.min(this.selectedIndex(), rows.length - 1);
     return rows[index];
+  });
+
+  protected readonly currentWinners = computed((): Map<string, AspectWinners> => {
+    const turn = this.current();
+    if (!turn) {
+      return new Map();
+    }
+    return winnersForOptions(this.optionsOf(turn));
   });
 
   /** Técnicas distintas vistas en toda la sesión (prueba de rotación). */
@@ -126,7 +135,10 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.lab.refresh();
-    this.refreshRagas();
+    void this.lab.refreshParticipantSession(this.lab.current()?.id).then(() => {
+      this.session.syncFromLab();
+      this.refreshRagas();
+    });
     this.ragasTimer = setInterval(() => this.refreshRagas(), 3000);
   }
 
@@ -284,6 +296,10 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
     return `repeat(${n}, minmax(0, 1fr))`;
   }
 
+  protected isBest(opt: SessionOffered, aspect: keyof AspectWinners): boolean {
+    return this.currentWinners().get(opt.label)?.[aspect] === true;
+  }
+
   protected compressionLine(opt: SessionOffered): string {
     const pre = opt.tokensReceived;
     const post = opt.tokensReducedTo;
@@ -370,40 +386,34 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
     const inferred = campaignMethodsForTurn(
       this.lab.current()?.assigned?.methodIds,
       index,
-      this.lab.current()?.assigned?.seed || "elm",
+      this.lab.current()?.assigned?.seed || this.lab.current()?.id || "elm",
     );
-    // Si el lab tiene las 3 (o más) trazas del compare, esa es la fuente de verdad
-    // (corrige sesiones viejas que guardaron siempre la misma terna).
-    const traceIds = [...new Set(byMethod.map((row) => row.methodId).filter(Boolean))];
-    const storedIds = options.map((opt) => (opt.methodId || "").trim()).filter(Boolean);
-    const storedUnique = new Set(storedIds);
-    const preferTraces =
-      traceIds.length >= 2 &&
-      (storedUnique.size < Math.min(3, traceIds.length) ||
-        storedIds.some((id) => !traceIds.includes(id)));
 
     const used = new Set<string>();
     let changed = false;
     const next = options.map((opt, i) => {
       const slot = Math.max(0, opt.label.charCodeAt(0) - 65);
-      let methodId = (opt.methodId || "").trim() || null;
-      if (preferTraces) {
-        const fromTrace =
-          byMethod.find((row) => row.compareChoice === opt.label)?.methodId ||
-          byMethod[Number.isFinite(slot) ? slot : i]?.methodId ||
-          null;
-        if (fromTrace) {
-          methodId = fromTrace;
+      const candidates = [
+        opt.methodId,
+        byMethod.find((row) => (row.compareChoice || "") === opt.label)?.methodId,
+        byMethod.find((row) => (row.compareLabel || "") === opt.label)?.methodId,
+        inferred[Number.isFinite(slot) ? slot : i],
+        ...byMethod.map((row) => row.methodId),
+      ];
+      let methodId: string | null = null;
+      for (const candidate of candidates) {
+        const id = (candidate || "").trim();
+        if (!id || used.has(id)) {
+          continue;
         }
+        if (!methodFitsCompression(id, opt.tokensReceived, opt.tokensReducedTo)) {
+          continue;
+        }
+        methodId = id;
+        break;
       }
       if (!methodId) {
-        methodId =
-          inferred[Number.isFinite(slot) ? slot : i] ||
-          byMethod[i]?.methodId ||
-          null;
-      }
-      if (methodId && used.has(methodId) && preferTraces) {
-        methodId = byMethod.find((row) => !used.has(row.methodId))?.methodId || methodId;
+        methodId = (opt.methodId || "").trim() || null;
       }
       if (!methodId) {
         return opt;
@@ -433,72 +443,6 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
     return this.lab
       .state()
       .traces.filter((row) => row.participantId === pid && (row.query || "").trim() === q);
-  }
-
-  private turnsFromTraces(): SessionTurn[] {
-    const pid = this.lab.current()?.id;
-    const rows = this.lab.state().traces.filter((row) => row.participantId === pid);
-    const order: string[] = [];
-    const groups = new Map<string, TraceRow[]>();
-    for (const row of rows) {
-      const key = (row.query || "").trim() || row.id;
-      if (!groups.has(key)) {
-        order.push(key);
-        groups.set(key, []);
-      }
-      groups.get(key)!.push(row);
-    }
-    return order.map((key, index) => {
-      const group = groups.get(key) || [];
-      const chosen = group.find((row) => row.compareChoice) || group[group.length - 1];
-      const labels = ["A", "B", "C"];
-      const options = group.slice(0, 3).map((row, i) => this.offeredFromTrace(row, labels[i] || "A"));
-      // Preferir etiqueta de la traza elegida
-      if (chosen?.compareChoice && options.length) {
-        const hit = options.find((opt) => opt.methodId === chosen.methodId);
-        if (hit) {
-          hit.label = chosen.compareChoice;
-        }
-      }
-      return this.fillMissingMethods(
-        {
-          question: chosen?.query || key,
-          answer: chosen?.answer || "—",
-          choice: chosen?.compareChoice || "",
-          methodId: chosen?.methodId || null,
-          conversationId: null,
-          at: chosen?.at || "",
-          utilidad: chosen?.likert?.utilidad,
-          completitud: chosen?.likert?.completitud,
-          options: options.length ? options : chosen ? [this.offeredFromTrace(chosen, "A")] : [],
-        },
-        index,
-      );
-    });
-  }
-
-  private offeredFromTrace(row: TraceRow, label: string): SessionOffered {
-    return {
-      label: row.compareChoice || label,
-      answer: row.answer || "—",
-      methodId: row.methodId,
-      tokensIn: row.tokensIn,
-      tokensOut: row.tokensOut,
-      latencyMs: row.latencyMs,
-      retrieveMs: row.retrieveMs ?? null,
-      reduceMs: row.reduceMs ?? null,
-      reduceDoneFromT0Ms: row.reduceDoneFromT0Ms ?? null,
-      llmSendFromT0Ms: row.llmSendFromT0Ms ?? null,
-      llmMs: row.llmMs ?? null,
-      answerFromT0Ms: row.answerFromT0Ms ?? row.latencyMs,
-      tokensReceived: row.tokensReceived ?? null,
-      tokensReducedTo: row.tokensReducedTo ?? null,
-      tokensCut: row.tokensCut ?? null,
-      processingSpeedTokS: row.processingSpeedTokS ?? null,
-      compressionRatio: row.compressionRatio ?? null,
-      costClaudeUsd: row.costClaudeUsd ?? null,
-      costGroqUsd: row.costGroqUsd ?? null,
-    };
   }
 
   /** Completa el brazo ganador con la traza lab si faltan timings (sesiones viejas). */

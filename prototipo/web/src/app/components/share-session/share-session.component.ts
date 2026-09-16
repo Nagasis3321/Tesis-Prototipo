@@ -7,6 +7,7 @@ import {
 } from "../../utils/table-export";
 import { LabStore } from "../../lab.store";
 import { ParticipantSessionStore, SessionTurn } from "../../participant-session.store";
+import { mergeSessionTurns, turnsFromTraces } from "../../session-from-traces";
 import { displayAnswer } from "../../text-display";
 
 export interface SharePayload {
@@ -89,24 +90,10 @@ export class ShareSessionComponent {
   });
 
   private turns(): SessionTurn[] {
-    const live = this.session.turns();
-    if (live.length) {
-      return live;
-    }
     const pid = this.lab.current()?.id;
-    return this.lab
-      .state()
-      .traces.filter((row) => row.participantId === pid)
-      .map((row) => ({
-        question: row.query,
-        answer: row.answer || "—",
-        choice: row.compareChoice || "",
-        methodId: row.methodId,
-        conversationId: null,
-        at: row.at,
-        utilidad: row.likert?.utilidad,
-        completitud: row.likert?.completitud,
-      }));
+    const fromApi = this.lab.sessionMetrics()?.particular?.traces;
+    const traces = fromApi?.length ? fromApi : this.lab.state().traces;
+    return mergeSessionTurns(this.session.turns(), turnsFromTraces(traces, pid));
   }
 
   downloadJsonSession(): void {

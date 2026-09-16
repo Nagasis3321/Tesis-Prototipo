@@ -1,7 +1,6 @@
 import { Component, Input, computed, inject } from "@angular/core";
 import { Router } from "@angular/router";
 import { LabStore } from "../../lab.store";
-import { ParticipantRememberService } from "../../participant-remember.service";
 import { ParticipantSessionStore } from "../../participant-session.store";
 import { UiStateService } from "../../ui-state.service";
 
@@ -250,7 +249,6 @@ export class ParticipantProgressComponent {
   private router = inject(Router);
   private lab = inject(LabStore);
   private session = inject(ParticipantSessionStore);
-  private remember = inject(ParticipantRememberService);
   private ui = inject(UiStateService);
 
   @Input({ required: true }) current: ParticipantStep = "consentimiento";
@@ -298,7 +296,7 @@ export class ParticipantProgressComponent {
   }
 
   logout(): void {
-    this.remember.clear();
+    // Conserva remember (email/DNI) para matchmaking en "Ya participé".
     this.session.clearPersisted();
     this.lab.resetLocal();
     void this.router.navigateByUrl("/participante/consentimiento");

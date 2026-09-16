@@ -6,6 +6,7 @@ import { ParticipantProfile } from "../../lab.types";
 import { ParticipantSessionStore } from "../../participant-session.store";
 import { ParticipantProgressComponent } from "../../components/participant-progress/participant-progress.component";
 import { UiStateService } from "../../ui-state.service";
+import { clientError, formatApiError, formatErrorForUi } from "../../error-report";
 
 const SCOPE_LEGACY: Record<string, string> = {
   Posadas: "Vivo o trabajo en Posadas",
@@ -65,6 +66,7 @@ export class FichaViewComponent {
   protected readonly chromeCollapsed = inject(UiStateService).participantChromeCollapsed;
   identity = { firstName: "", lastName: "", dni: "" };
   profile: ParticipantProfile = this.blank();
+  busy = false;
   error = "";
 
   constructor() {
@@ -103,22 +105,31 @@ export class FichaViewComponent {
     );
   }
 
-  saveAndGo(): void {
+  async saveAndGo(): Promise<void> {
     this.error = "";
-    if (!this.canSave()) {
-      this.error = "Completá nombre, DNI y todos los datos de muestra.";
+    if (!this.canSave() || this.busy) {
+      if (!this.canSave()) {
+        this.error = formatErrorForUi(clientError("LAB_PROFILE_INCOMPLETE_UI"));
+      }
       return;
     }
-    this.lab.saveProfile(this.profile, {
-      firstName: this.identity.firstName.trim(),
-      lastName: this.identity.lastName.trim(),
-      dni: this.identity.dni.trim(),
-    });
-    if (!this.lab.current()?.assigned) {
-      this.lab.assignBlock();
+    this.busy = true;
+    try {
+      await this.lab.saveProfile(this.profile, {
+        firstName: this.identity.firstName.trim(),
+        lastName: this.identity.lastName.trim(),
+        dni: this.identity.dni.trim(),
+      });
+      if (!this.lab.current()?.assigned?.goldQueryIds?.length) {
+        await this.lab.assignBlock();
+      }
+      this.session.resetSession();
+      await this.router.navigateByUrl("/participante/chat");
+    } catch (err: unknown) {
+      this.error = formatApiError(err) || formatErrorForUi(clientError("LAB_PROFILE_SAVE_FAILED"));
+    } finally {
+      this.busy = false;
     }
-    this.session.resetSession();
-    this.router.navigateByUrl("/participante/chat");
   }
 
   private blank(): ParticipantProfile {

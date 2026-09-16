@@ -11,6 +11,7 @@ from prototipo.adapters.elmisio.retrieval_stack import (
     merge_and_dedup_context,
 )
 from prototipo.core.context import CandidateSet, Query, RetrievalRoute
+from prototipo.core.message_filter import should_search_history_questions
 
 
 class ElMisioHybridRetriever:
@@ -46,21 +47,27 @@ class ElMisioHybridRetriever:
 
         stack = self._stack_or_load()
         previous_docs = []
-        pairs = query.history_pairs()
-        for previous_question, _answer in pairs[-self.max_history_questions :]:
-            docs = get_context_docs_with_soft_routing(
-                previous_question,
-                bm25=stack.bm25,
-                idx2doc=stack.idx2doc,
-                global_faiss=stack.global_faiss,
-                indices_por_categoria=stack.indices_por_categoria,
-                topk_lex=40,
-                topk_vec=40,
-                final_k=self.documents_per_history_question,
-                print_debug=False,
-            )
-            previous_docs.extend(docs)
+        final_k = k or self.max_final_context_documents
+        # Pregunta nueva: chunks solo de la KB. Follow-up corto: el historial suma.
+        if should_search_history_questions(query.text):
+            pairs = query.history_pairs()
+            for previous_question, _answer in pairs[-self.max_history_questions :]:
+                docs = get_context_docs_with_soft_routing(
+                    previous_question,
+                    bm25=stack.bm25,
+                    idx2doc=stack.idx2doc,
+                    global_faiss=stack.global_faiss,
+                    indices_por_categoria=stack.indices_por_categoria,
+                    topk_lex=40,
+                    topk_vec=40,
+                    final_k=self.documents_per_history_question,
+                    print_debug=False,
+                )
+                previous_docs.extend(docs)
 
+        current_k = (
+            self.documents_per_current_question if previous_docs else final_k
+        )
         current_docs = get_context_docs_with_soft_routing(
             query.text,
             bm25=stack.bm25,
@@ -69,13 +76,13 @@ class ElMisioHybridRetriever:
             indices_por_categoria=stack.indices_por_categoria,
             topk_lex=80,
             topk_vec=80,
-            final_k=self.documents_per_current_question,
+            final_k=current_k,
             print_debug=False,
         )
         merged = merge_and_dedup_context(
             current_docs,
             previous_docs,
-            final_k=k or self.max_final_context_documents,
+            final_k=final_k,
         )
         chunks = [
             document_to_chunk(doc, fallback_id=str(i)) for i, doc in enumerate(merged)

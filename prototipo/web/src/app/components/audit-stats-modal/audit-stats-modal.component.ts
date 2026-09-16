@@ -2,6 +2,7 @@ import { Component, EventEmitter, Input, Output } from "@angular/core";
 import { DatePipe } from "@angular/common";
 import { methodLabel } from "../../method-label";
 import { SessionOffered, SessionTurn } from "../../participant-session.store";
+import { AspectWinners, winnersForOptions } from "../../metric-winners";
 
 @Component({
   selector: "app-audit-stats-modal",
@@ -41,6 +42,14 @@ export class AuditStatsModalComponent {
 
   isChosen(opt: SessionOffered): boolean {
     return !!this.turn?.choice && opt.label === this.turn.choice;
+  }
+
+  isBest(opt: SessionOffered, aspect: keyof AspectWinners): boolean {
+    return this.winners().get(opt.label)?.[aspect] === true;
+  }
+
+  private winners(): Map<string, AspectWinners> {
+    return winnersForOptions(this.arms());
   }
 
   fmtMs(ms: number | null | undefined): string {

@@ -180,6 +180,76 @@ def test_lab_assign_is_unified_compare_and_likert_shares_trace(client):
     assert stats["totals"]["n_selections"] >= 1
 
 
+def test_lab_compare_and_likert_can_be_revised_without_new_turn(client):
+    invited = client.post("/v1/lab/participants").json()
+    pid = invited["state"]["current_id"]
+    client.post("/v1/lab/consent", json={"participant_id": pid})
+    client.post("/v1/lab/assign", json={"participant_id": pid})
+    compared = client.post(
+        "/v1/compare",
+        json={
+            "message": "¿Cómo tramito el DNI en RENAPER?",
+            "history": [],
+            "techniques": ["identity", "truncate_chars", "rerank_then_truncate"],
+            "participant_id": pid,
+        },
+    )
+    assert compared.status_code == 200
+    cid = compared.json()["conversation_id"]
+    first = client.post(
+        "/v1/compare/choice",
+        json={"conversation_id": cid, "choice": "A", "participant_id": pid},
+    )
+    assert first.status_code == 200
+    winner_a = first.json()["technique_id"]
+    likert = client.post(
+        "/v1/lab/likert",
+        json={"participant_id": pid, "utilidad": 5, "completitud": 3},
+    )
+    assert likert.status_code == 200
+    before = likert.json()["state"]
+    person_before = next(p for p in before["participants"] if p["id"] == pid)
+    index_before = person_before["assigned"]["current_query_index"]
+    n_traces = len(before["traces"])
+    quota_before = ((before.get("data_ledger") or {}).get("client_quotas") or {}).get(pid) or {}
+
+    revised = client.post(
+        "/v1/compare/choice",
+        json={"conversation_id": cid, "choice": "B", "participant_id": pid},
+    )
+    assert revised.status_code == 200, revised.text
+    winner_b = revised.json()["technique_id"]
+    assert winner_b != winner_a
+    scored = client.post(
+        "/v1/lab/likert",
+        json={
+            "participant_id": pid,
+            "utilidad": 2,
+            "completitud": 1,
+            "query": "¿Cómo tramito el DNI en RENAPER?",
+            "conversation_id": cid,
+        },
+    )
+    assert scored.status_code == 200
+    after = scored.json()["state"]
+    traces = after["traces"]
+    assert len(traces) == n_traces
+    picked = [row for row in traces if row.get("compare_choice")]
+    assert len(picked) == 1
+    assert picked[0]["compare_choice"] == "B"
+    assert picked[0]["method_id"] == winner_b
+    assert picked[0]["likert"]["utilidad"] == 2
+    assert picked[0]["likert"]["completitud"] == 1
+    assert all(not row.get("likert") for row in traces if not row.get("compare_choice"))
+    person_after = next(p for p in after["participants"] if p["id"] == pid)
+    assert person_after["assigned"]["current_query_index"] == index_before
+    quota_after = ((after.get("data_ledger") or {}).get("client_quotas") or {}).get(pid) or {}
+    if quota_before.get("n_choices") is not None:
+        assert quota_after.get("n_choices") == quota_before.get("n_choices")
+    if quota_before.get("n_likert") is not None:
+        assert quota_after.get("n_likert") == quota_before.get("n_likert")
+
+
 def test_lab_identify_reuses_existing_email_or_dni(client):
     first = client.post(
         "/v1/lab/identify",
@@ -417,3 +487,60 @@ def test_audit_captures_ip_and_block_rejects(client):
     assert denied.status_code == 403
     health = client.get("/v1/health", headers={"X-Forwarded-For": "203.0.113.9"})
     assert health.status_code == 200
+
+
+def test_likert_does_not_clone_last_turn_on_simple_chat(client):
+    invited = client.post("/v1/lab/participants").json()
+    pid = invited["state"]["current_id"]
+    client.post("/v1/lab/consent", json={"participant_id": pid})
+    gold = client.post(
+        "/v1/chat",
+        json={
+            "message": "¿Cómo tramito el DNI en RENAPER?",
+            "history": [],
+            "method_id": "identity",
+            "participant_id": pid,
+        },
+    )
+    assert gold.status_code == 200
+    assert gold.json()["mode"] != "simple"
+    client.post(
+        "/v1/lab/likert",
+        json={"participant_id": pid, "utilidad": 4, "completitud": 4, "overall": 4},
+    )
+    off = client.post(
+        "/v1/chat",
+        json={
+            "message": "¿Qué documentación necesito para reinscripción?",
+            "history": [],
+            "method_id": "identity",
+            "participant_id": pid,
+        },
+    )
+    assert off.status_code == 200
+    assert off.json()["mode"] == "simple"
+    likert = client.post(
+        "/v1/lab/likert",
+        json={
+            "participant_id": pid,
+            "utilidad": 2,
+            "completitud": 2,
+            "overall": 2,
+            "query": "¿Qué documentación necesito para reinscripción?",
+        },
+    )
+    assert likert.status_code == 200
+    traces = likert.json()["state"]["traces"]
+    mine = [row for row in traces if row["participant_id"] == pid]
+    assert len(mine) == 1
+    assert mine[0]["query"] == "¿Cómo tramito el DNI en RENAPER?"
+    assert mine[0]["likert"]["overall"] == 4
+
+
+def test_invite_ids_skip_gaps(client):
+    first = client.post("/v1/lab/participants").json()["state"]["current_id"]
+    second = client.post("/v1/lab/participants").json()["state"]["current_id"]
+    assert first != second
+    assert first.startswith("P-")
+    assert int(second.split("-")[1]) == int(first.split("-")[1]) + 1
+

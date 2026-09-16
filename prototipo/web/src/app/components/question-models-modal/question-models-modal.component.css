@@ -246,6 +246,16 @@ h2 {
   font-weight: 700;
 }
 
+.tag.send {
+  background: #6d7cff;
+  color: #0b0d18;
+  font-weight: 700;
+}
+
+.row:not(:disabled):not(.done) {
+  cursor: pointer;
+}
+
 .hint {
   margin: 0.7rem 0 0;
   color: #9aa3d4;

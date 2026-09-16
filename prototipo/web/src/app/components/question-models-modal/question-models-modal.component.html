@@ -15,7 +15,8 @@
         <button type="button" class="x" (click)="close()" aria-label="Cerrar">×</button>
       </header>
       <p class="lead">
-        Todas las consultas posibles, agrupadas por organismo. Las que ya contestaste quedan remarcadas.
+        Todas las consultas posibles, agrupadas por organismo. Tocá una pendiente para enviarla.
+        Las que ya contestaste quedan remarcadas.
       </p>
       <p class="progress">
         Contestadas <b>{{ doneCount() }}</b> de {{ totalCount() }}
@@ -51,7 +52,7 @@
                 [class.done]="answered(row)"
                 [class.mine]="assigned(row) && !answered(row)"
                 [disabled]="!canAsk || answered(row)"
-                (click)="pick(row)"
+                (click)="pick(row); $event.stopPropagation()"
               >
                 <span class="mark" aria-hidden="true">{{ answered(row) ? "✓" : "·" }}</span>
                 <span class="text">
@@ -61,8 +62,11 @@
                     @if (answered(row)) {
                       <span class="tag done">Ya la contestaste</span>
                     }
-                    @if (assigned(row)) {
-                      <span class="tag mine">De tu sesión</span>
+                    @if (assigned(row) && !answered(row)) {
+                      <span class="tag mine">De tu bloque</span>
+                    }
+                    @if (!answered(row) && canAsk) {
+                      <span class="tag send">Enviar</span>
                     }
                   </span>
                 </span>
@@ -72,11 +76,10 @@
         }
       </div>
 
-      @if (!canAsk) {
-        <p class="hint">
-          Podés mirar el banco ahora. Enviar un modelo extra se habilita después de las
-          {{ goldTotal }} consultas asignadas.
-        </p>
+      @if (canAsk) {
+        <p class="hint">Tocá una pregunta pendiente: se envía al toque.</p>
+      } @else {
+        <p class="hint">Esperá a que terminen de cargar las respuestas para elegir otra.</p>
       }
     </div>
   </div>

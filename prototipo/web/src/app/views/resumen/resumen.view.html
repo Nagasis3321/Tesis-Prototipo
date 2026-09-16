@@ -3,7 +3,7 @@
   <app-page-frame
     kicker="Paso 4"
     title="Resumen de chats"
-    lead="Cada pregunta usó una terna distinta de las 6 políticas. Cambiá de consulta en la lista para ver cómo rotan las técnicas."
+    lead="Cada pregunta usó una terna distinta de las 6 políticas. En cada conjunto se marca qué técnica actuó mejor en tiempo, recorte, costo y RAGAS."
     [wide]="true"
     [fill]="true"
     [collapsibleHeader]="true"
@@ -116,51 +116,95 @@
                 </section>
               }
 
-              <div class="option-list" [style.grid-template-columns]="optionGrid(turn)">
-                @for (opt of optionsOf(turn); track opt.label) {
-                  <article class="option" [class.chosen]="opt.label === turn.choice">
-                    <div class="option-bar">
-                      <div>
-                        <strong>Opción {{ opt.label }}</strong>
-                        <p class="tech">{{ methodLabel(opt.methodId) }}</p>
+              <section class="same-q" aria-label="Técnicas de la misma pregunta">
+                <p class="same-q-comment">
+                  /* misma pregunta · {{ optionsOf(turn).length }} {{ optionsOf(turn).length === 1 ? "técnica" : "técnicas" }} */
+                </p>
+                <div class="option-list" [style.grid-template-columns]="optionGrid(turn)">
+                  @for (opt of optionsOf(turn); track opt.label) {
+                    <article class="option" [class.chosen]="opt.label === turn.choice">
+                      <div class="option-bar">
+                        <div>
+                          <strong>Opción {{ opt.label }}</strong>
+                          <p class="tech">{{ methodLabel(opt.methodId) }}</p>
+                        </div>
+                        @if (opt.label === turn.choice) {
+                          <span class="pill">Elegida</span>
+                        }
                       </div>
-                      @if (opt.label === turn.choice) {
-                        <span class="pill">Elegida</span>
-                      }
-                    </div>
-                    <dl class="ficha">
-                      <div>
-                        <dt>Compresión</dt>
-                        <dd>{{ compressionLine(opt) }}</dd>
+                      <dl class="ficha">
+                        <div [class.best]="isBest(opt, 'compressionPct')">
+                          <dt>Compresión</dt>
+                          <dd>
+                            {{ compressionLine(opt) }}
+                            @if (isBest(opt, "compressionPct")) {
+                              <span class="best-tag">mejor</span>
+                            }
+                          </dd>
+                        </div>
+                        <div [class.best]="isBest(opt, 'tokensReducedTo') || isBest(opt, 'tokensCut')">
+                          <dt>Contexto</dt>
+                          <dd>
+                            {{ tokensLine(opt) }}
+                            @if (isBest(opt, "tokensReducedTo") || isBest(opt, "tokensCut")) {
+                              <span class="best-tag">mejor</span>
+                            }
+                          </dd>
+                        </div>
+                        <div [class.best]="isBest(opt, 'reduceMs')">
+                          <dt>T_comp</dt>
+                          <dd>
+                            {{ fmtMs(opt.reduceMs) }}
+                            @if (isBest(opt, "reduceMs")) {
+                              <span class="best-tag">mejor</span>
+                            }
+                          </dd>
+                        </div>
+                        <div [class.best]="isBest(opt, 'llmMs')">
+                          <dt>T_inf</dt>
+                          <dd>
+                            {{ fmtMs(opt.llmMs ?? opt.latencyMs) }}
+                            @if (isBest(opt, "llmMs")) {
+                              <span class="best-tag">mejor</span>
+                            }
+                          </dd>
+                        </div>
+                        <div [class.best]="isBest(opt, 'tokensIn')">
+                          <dt>Tokens LLM</dt>
+                          <dd>
+                            {{ fmtNum(opt.tokensIn) }} in · {{ fmtNum(opt.tokensOut) }} out
+                            @if (isBest(opt, "tokensIn")) {
+                              <span class="best-tag">mejor</span>
+                            }
+                          </dd>
+                        </div>
+                        <div [class.best]="isBest(opt, 'ragas')">
+                          <dt>RAGAS</dt>
+                          <dd>
+                            {{ ragasLine(opt) }}
+                            @if (isBest(opt, "ragas")) {
+                              <span class="best-tag">mejor</span>
+                            }
+                          </dd>
+                        </div>
+                        <div [class.best]="isBest(opt, 'costClaudeUsd') || isBest(opt, 'costGroqUsd')">
+                          <dt>Costo est.</dt>
+                          <dd>
+                            Claude {{ fmtUsd(opt.costClaudeUsd) }} · Groq {{ fmtUsd(opt.costGroqUsd) }}
+                            @if (isBest(opt, "costClaudeUsd") || isBest(opt, "costGroqUsd")) {
+                              <span class="best-tag">mejor</span>
+                            }
+                          </dd>
+                        </div>
+                      </dl>
+                      <div class="answer-body">
+                        <p class="tiny">Respuesta</p>
+                        <app-answer-rich-text [text]="displayAnswer(opt.answer || turn.answer)" />
                       </div>
-                      <div>
-                        <dt>Contexto</dt>
-                        <dd>{{ tokensLine(opt) }}</dd>
-                      </div>
-                      <div>
-                        <dt>T_comp / T_inf</dt>
-                        <dd>{{ fmtMs(opt.reduceMs) }} / {{ fmtMs(opt.llmMs ?? opt.latencyMs) }}</dd>
-                      </div>
-                      <div>
-                        <dt>Tokens LLM</dt>
-                        <dd>{{ fmtNum(opt.tokensIn) }} in · {{ fmtNum(opt.tokensOut) }} out</dd>
-                      </div>
-                      <div>
-                        <dt>RAGAS</dt>
-                        <dd>{{ ragasLine(opt) }}</dd>
-                      </div>
-                      <div>
-                        <dt>Costo est.</dt>
-                        <dd>Claude {{ fmtUsd(opt.costClaudeUsd) }} · Groq {{ fmtUsd(opt.costGroqUsd) }}</dd>
-                      </div>
-                    </dl>
-                    <div class="answer-body">
-                      <p class="tiny">Respuesta</p>
-                      <app-answer-rich-text [text]="displayAnswer(opt.answer || turn.answer)" />
-                    </div>
-                  </article>
-                }
-              </div>
+                    </article>
+                  }
+                </div>
+              </section>
             </div>
           }
         </div>

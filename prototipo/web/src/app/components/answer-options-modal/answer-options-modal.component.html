@@ -3,10 +3,15 @@
     <div class="dialog" role="dialog" aria-labelledby="cmp-title" aria-modal="true">
       <header>
         <div>
-          <p class="kicker">Elegí a ciegas</p>
-          <h2 id="cmp-title">¿Cuál te sirve más para el trámite?</h2>
+          <p class="kicker">{{ reviewing ? "Ya la contestaste" : "Elegí a ciegas" }}</p>
+          <h2 id="cmp-title">
+            {{ reviewing ? "¿Querés cambiar de opción o de nota?" : "¿Cuál te sirve más para el trámite?" }}
+          </h2>
           <p class="question">{{ question }}</p>
         </div>
+        @if (closable) {
+          <button type="button" class="dismiss" (click)="close()">Volver al chat</button>
+        }
       </header>
 
       @if (loading && !answers.length) {
@@ -26,12 +31,20 @@
         </div>
       } @else {
         <p class="lead desk-lead">
-          Leé con calma. Los datos destacados (organismo, fecha, horario) están marcados. Tocá una
-          opción.
+          @if (reviewing) {
+            Tu elección está marcada. Podés cambiar de opción y las notas Likert, y guardar de nuevo.
+          } @else {
+            Leé con calma. Los datos destacados (organismo, fecha, horario) están marcados. Tocá una
+            opción.
+          }
         </p>
         <p class="lead mobile-lead">
-          Leé con calma. Usá A / B / C o las flechas para ver cada respuesta a pantalla completa.
-          Tocá el recuadro para elegirla.
+          @if (reviewing) {
+            Tu elección está marcada. Cambiá de opción o de nota y guardá.
+          } @else {
+            Leé con calma. Usá A / B / C o las flechas para ver cada respuesta a pantalla completa.
+            Tocá el recuadro para elegirla.
+          }
         </p>
 
         <nav class="mobile-switch" aria-label="Cambiar entre opciones">
@@ -128,7 +141,7 @@
               </div>
             </div>
             <button type="button" class="go" [disabled]="!canConfirm()" (click)="submit()">
-              Continuar con esta respuesta
+              {{ reviewing ? "Guardar el cambio" : "Continuar con esta respuesta" }}
             </button>
           </section>
         }

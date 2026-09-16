@@ -18,6 +18,9 @@ CONV_SEQ = f"{PREFIX}:seq:conversation"
 CACHE_HITS = f"{PREFIX}:cache:hits"
 CACHE_MISSES = f"{PREFIX}:cache:misses"
 INSIGHTS = f"{PREFIX}:hot:insights"
+RATING = f"{PREFIX}:rating"
+AUTH_REFRESH = f"{PREFIX}:auth:refresh"
+FREQ_TOP = f"{PREFIX}:freq:top"
 
 
 def hot_bundle(revision: int) -> str:
@@ -52,6 +55,10 @@ def tech_assign(participant_id: str) -> str:
     return f"{TECH_ASSIGN}:{participant_id}"
 
 
+def tech_last(method_id: str) -> str:
+    return f"{TECH_LEDGER}:last:{method_id}"
+
+
 def frequent(query_hash: str) -> str:
     return f"{FREQ}:{query_hash}"
 
@@ -66,3 +73,20 @@ def s4_candidates(query_hash: str, kb_fingerprint: str) -> str:
 
 def insights(revision: int) -> str:
     return f"{INSIGHTS}:{revision}"
+
+
+def rating(conversation_id: str) -> str:
+    return f"{RATING}:{conversation_id}"
+
+
+def auth_refresh(jti: str) -> str:
+    return f"{AUTH_REFRESH}:{jti}"
+
+
+# Prefijos revision-scoped: se invalidan acotados tras bump_revision (no FLUSHDB).
+HOT_REVISION_PREFIXES = (
+    f"{HOT_BUNDLE}:",
+    f"{HOT_STATS}:",
+    f"{HOT_SESSION}:",
+    f"{INSIGHTS}:",
+)

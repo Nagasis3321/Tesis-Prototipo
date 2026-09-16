@@ -2,6 +2,9 @@
 
 from pathlib import Path
 
+import pytest
+
+from prototipo.data import keys
 from prototipo.data.agent import DataManagerAgent, reset_data_agent
 from prototipo.data.analytics import build_insights
 from prototipo.data.cache.memory import MemoryCache
@@ -18,7 +21,7 @@ from prototipo.lab.seed import empty_state
 from prototipo.lab.store import reset_store
 
 
-def test_memory_cache_roundtrip_and_ttl():
+def test_memory_cache_roundtrip_and_ttl(monkeypatch):
     cache = MemoryCache()
     cache.set("a", "1")
     assert cache.get("a") == "1"
@@ -26,7 +29,20 @@ def test_memory_cache_roundtrip_and_ttl():
     assert cache.get("b") == "2"
     assert cache.incr("n") == 1
     assert cache.incr("n") == 2
-    assert "tesis:x" in cache.keys("tesis:*") or cache.keys("*")
+    cache.set("tesis:x", "ok")
+    assert "tesis:x" in cache.keys("tesis:*")
+
+    # Expiry por TTL: avanza monotonic sin sleep real.
+    clock = {"now": 1000.0}
+
+    def fake_monotonic():
+        return clock["now"]
+
+    monkeypatch.setattr("prototipo.data.cache.memory.time.monotonic", fake_monotonic)
+    cache.set("ephemeral", "v", ttl_seconds=5)
+    assert cache.get("ephemeral") == "v"
+    clock["now"] = 1006.0
+    assert cache.get("ephemeral") is None
 
 
 def test_query_hash_is_stable_and_normalized():
@@ -81,7 +97,55 @@ def test_ledger_partitions_compare_techniques_quotas_and_frequent():
     digest = query_hash("¿Cómo tramito el DNI?")
     assert ledger["query_index"][digest]["n_hits"] == 1
     assert ledger["query_index"][digest]["n_compare"] == 1
-    assert "42" not in (ledger.get("pending_blind") or {})
+    assert "42" in (ledger.get("pending_blind") or {})
+
+
+def test_record_compare_choice_replace_swaps_winner_without_new_quota():
+    state = empty_state()
+    record_compare_run(
+        state,
+        conversation_id=42,
+        participant_id="P-1",
+        question="¿Cómo tramito el DNI?",
+        retrieved=3,
+        runs=[
+            {"technique_id": "identity", "answer": "A", "latency_ms": 10},
+            {"technique_id": "truncate_chars", "answer": "B", "latency_ms": 12},
+        ],
+        labels=["A", "B"],
+    )
+    put_pending_blind(
+        state,
+        "42",
+        blind={"A": "identity", "B": "truncate_chars"},
+        question="¿Cómo tramito el DNI?",
+        retrieved=3,
+        answers={},
+        participant_id="P-1",
+    )
+    record_compare_choice(
+        state,
+        conversation_id=42,
+        choice="A",
+        winner_id="identity",
+        participant_id="P-1",
+    )
+    record_compare_choice(
+        state,
+        conversation_id=42,
+        choice="B",
+        winner_id="truncate_chars",
+        participant_id="P-1",
+        replace_existing=True,
+    )
+    ledger = state["data_ledger"]
+    assert "42" in (ledger.get("pending_blind") or {})
+    assert ledger["client_quotas"]["P-1"]["n_choices"] == 1
+    assert ledger["technique_ledger"]["identity"]["n_selected"] == 0
+    assert ledger["technique_ledger"]["truncate_chars"]["n_selected"] == 1
+    assert ledger["compare_runs"][0]["choice"] == "B"
+    assert ledger["compare_runs"][0]["winner_id"] == "truncate_chars"
+    assert len(ledger["compare_choices"]) == 2
 
 
 def test_agent_hot_cache_and_blind_map_survives_via_ledger():
@@ -110,12 +174,222 @@ def test_agent_hot_cache_and_blind_map_survives_via_ledger():
 
 
 def test_answer_cache_avoids_regeneration():
-    agent = reset_data_agent()
-    payload = {"answer": "RENAPER", "tokens_out": 2}
+    cache = MemoryCache()
+    agent = reset_data_agent(cache)
+    payload = {"answer": "RENAPER", "tokens_out": 2, "latency_ms": 42}
     agent.remember_answer("¿DNI?", "identity", "kb:1", payload)
+    # Misma normalización de query_hash: espacios/mayúsculas no cambian la clave.
+    assert query_hash("¿DNI?") == query_hash("  ¿dni?  ")
     hit = agent.recall_answer("  ¿dni?  ", "identity", "kb:1")
     assert hit["answer"] == "RENAPER"
+    assert hit["latency_ms"] == 42
     assert agent.recall_answer("¿DNI?", "truncate_chars", "kb:1") is None
+    hits = int(cache.get(keys.CACHE_HITS) or 0)
+    misses = int(cache.get(keys.CACHE_MISSES) or 0)
+    assert hits >= 1
+    assert misses >= 1
+
+
+def test_hydrate_conversation_seq_uses_max_of_ledger_and_cache():
+    cache = MemoryCache()
+    cache.set(keys.CONV_SEQ, "1500")
+    agent = DataManagerAgent(cache)
+    state = empty_state()
+    state["data_ledger"] = empty_ledger()
+    state["data_ledger"]["conversation_seq"] = 1200
+    agent.hydrate_from_state(state)
+    assert int(cache.get(keys.CONV_SEQ)) == 1500
+    state["data_ledger"]["conversation_seq"] = 2000
+    agent.hydrate_from_state(state)
+    assert int(cache.get(keys.CONV_SEQ)) == 2000
+
+
+def test_frequent_mirror_and_hot_frequent():
+    cache = MemoryCache()
+    agent = reset_data_agent(cache)
+    state = empty_state()
+    hit_query(state, "¿Cómo tramito el DNI?")
+    hit_query(state, "¿Cómo tramito el DNI?")
+    hit_query(state, "horario RENAPER")
+    agent.hydrate_from_state(state)
+
+    # Espejo por hash + top caliente.
+    mirrored = agent.recall_frequent("¿Cómo tramito el DNI?")
+    assert mirrored is not None
+    assert int(mirrored["n_hits"]) >= 2
+    top = agent.hot_frequent(state, limit=5)
+    assert top
+    assert int(top[0]["n_hits"]) >= int(top[-1]["n_hits"])
+    # Segundo hot_frequent debe pegar FREQ_TOP (hit).
+    hits_before = int(cache.get(keys.CACHE_HITS) or 0)
+    again = agent.hot_frequent(state, limit=5)
+    assert again == top[:5] or again[0]["hash"] == top[0]["hash"]
+    assert int(cache.get(keys.CACHE_HITS) or 0) > hits_before
+
+
+def test_s4_candidates_cache_roundtrip_and_counters():
+    cache = MemoryCache()
+    agent = reset_data_agent(cache)
+    payload = {"candidates": [{"id": "c1", "text": "doc", "score": 0.9}], "kb_fingerprint": "kb:1"}
+    agent.remember_s4("¿DNI?", "kb:1", payload)
+    assert agent.recall_s4("  ¿dni?  ", "kb:1")["candidates"][0]["id"] == "c1"
+    assert agent.recall_s4("¿DNI?", "kb:other") is None
+    assert int(cache.get(keys.CACHE_HITS) or 0) >= 1
+    assert int(cache.get(keys.CACHE_MISSES) or 0) >= 1
+
+
+def test_hot_session_and_quota_cache():
+    cache = MemoryCache()
+    agent = reset_data_agent(cache)
+    state = empty_state()
+    assign_techniques(state, "P-9", ["identity", "pruning"], seed="q")
+    agent.hydrate_from_state(state)
+
+    calls = {"n": 0}
+
+    def compute():
+        calls["n"] += 1
+        return {"participant_id": "P-9", "ok": True}
+
+    first = agent.hot_session(state, "P-9", compute)
+    second = agent.hot_session(state, "P-9", compute)
+    assert first == second == {"participant_id": "P-9", "ok": True}
+    assert calls["n"] == 1
+
+    hits_before = int(cache.get(keys.CACHE_HITS) or 0)
+    quota = agent.quota_of(state, "P-9")
+    assert quota["participant_id"] == "P-9"
+    assert int(cache.get(keys.CACHE_HITS) or 0) == hits_before + 1
+    again = agent.quota_of(state, "P-9")
+    assert again["participant_id"] == "P-9"
+    assert int(cache.get(keys.CACHE_HITS) or 0) == hits_before + 2
+
+
+def test_auth_refresh_roundtrip_via_memory_cache():
+    import prototipo.data.cache.factory as factory
+    from prototipo.data.cache.factory import reset_cache
+    from prototipo.lab import auth as lab_auth
+
+    cache = reset_cache("")
+    assert isinstance(cache, MemoryCache)
+    factory._cache = cache
+    lab_auth.reset_auth_state()
+    jti = "jti-cache-qa-1"
+    lab_auth._refresh_store(jti, "admin", ttl_sec=60)
+    assert cache.get(keys.auth_refresh(jti)) == "admin"
+    # Simula multi-worker: solo cache compartida, sin dict local.
+    lab_auth._REFRESH.clear()
+    taken = lab_auth._refresh_take(jti)
+    assert taken is not None
+    assert taken["sub"] == "admin"
+    assert cache.get(keys.auth_refresh(jti)) is None
+
+
+def test_cached_compare_runs_preserve_latency():
+    from prototipo.http.compare import _cached_compare_runs
+
+    agent = reset_data_agent()
+    agent.remember_answer(
+        "q1",
+        "identity",
+        "kb:x",
+        {"answer": "a", "latency_ms": 77, "tokens_out": 2},
+    )
+    runs = _cached_compare_runs("q1", ["identity"], "kb:x")
+    assert runs is not None
+    assert runs[0]["latency_ms"] == 77
+    assert runs[0]["from_cache"] is True
+    # Sin hit completo (técnica faltante) no inventa latency.
+    assert _cached_compare_runs("q1", ["identity", "pruning"], "kb:x") is None
+
+
+def test_invalidate_stale_hot_keeps_current_revision():
+    cache = MemoryCache()
+    agent = DataManagerAgent(cache)
+    cache.set(keys.hot_bundle(1), '{"old":true}', ttl_seconds=120)
+    cache.set(keys.hot_bundle(2), '{"keep":true}', ttl_seconds=120)
+    cache.set(keys.insights(1), '{"old":true}', ttl_seconds=120)
+    cache.set(keys.hot_session("P-1", 1), '{"old":true}', ttl_seconds=120)
+    cache.set(keys.hot_session("P-1", 2), '{"keep":true}', ttl_seconds=120)
+    deleted = agent.invalidate_stale_hot(2)
+    assert deleted >= 3
+    assert cache.get(keys.hot_bundle(2)) == '{"keep":true}'
+    assert cache.get(keys.hot_session("P-1", 2)) == '{"keep":true}'
+    assert cache.get(keys.hot_bundle(1)) is None
+    assert cache.get(keys.insights(1)) is None
+
+
+def test_hydrate_warms_frequent_quotas_and_compare_runs():
+    cache = MemoryCache()
+    agent = DataManagerAgent(cache)
+    state = empty_state()
+    hit_query(state, "¿Cómo tramito el DNI?")
+    record_compare_run(
+        state,
+        conversation_id=9,
+        participant_id="P-9",
+        question="¿Cómo tramito el DNI?",
+        retrieved=2,
+        runs=[{"technique_id": "identity", "answer": "A", "latency_ms": 11}],
+        labels=["A"],
+    )
+    state["data_ledger"]["revision"] = 3
+    cache.set(keys.hot_bundle(1), '{"stale":true}', ttl_seconds=120)
+    agent.hydrate_from_state(state)
+    assert agent.recall_frequent("¿Cómo tramito el DNI?") is not None
+    assert cache.get(keys.FREQ_TOP) is not None
+    assert agent.quota_of(state, "P-9")["n_compare_runs"] == 1
+    run_id = state["data_ledger"]["compare_runs"][0]["id"]
+    assert agent.recall_compare_run(run_id)["id"] == run_id
+    assert cache.get(keys.hot_bundle(1)) is None
+    assert cache.get(keys.insights(3)) is not None
+    status = agent.cache_status()
+    assert "cache_hit_rate" in status
+    assert status["ttl"]["answer_s"] == 3600
+
+
+def test_memory_set_many_pipeline_shape():
+    cache = MemoryCache()
+    cache.set_many(
+        [
+            ("tesis:a", "1", 60),
+            ("tesis:b", "2", None),
+        ]
+    )
+    assert cache.get("tesis:a") == "1"
+    assert cache.get("tesis:b") == "2"
+
+
+def _redis_available() -> bool:
+    try:
+        import redis  # type: ignore
+    except ImportError:
+        return False
+    try:
+        client = redis.Redis(host="127.0.0.1", port=6379, decode_responses=True, socket_connect_timeout=0.4)
+        return bool(client.ping())
+    except Exception:
+        return False
+
+
+@pytest.mark.skipif(not _redis_available(), reason="Redis local no responde PING o falta paquete redis")
+def test_redis_cache_port_roundtrip_optional():
+    from prototipo.data.cache.redis_cache import RedisCache
+
+    cache = RedisCache("redis://127.0.0.1:6379/15")
+    key = "tesis:qa:optional:ping"
+    try:
+        cache.set(key, "ok", ttl_seconds=30)
+        assert cache.get(key) == "ok"
+        cache.set_many([(f"{key}:m", "batch", 30)])
+        assert cache.get(f"{key}:m") == "batch"
+        assert cache.incr(f"{key}:n") >= 1
+        assert cache.ping() is True
+        assert cache.backend_name() == "redis"
+    finally:
+        cache.delete(key)
+        cache.delete(f"{key}:m")
+        cache.delete(f"{key}:n")
 
 
 def test_insights_include_pairwise_and_hottest():
@@ -182,11 +456,18 @@ def test_lab_http_exposes_data_agent_partitions(tmp_path: Path, monkeypatch):
 
     overview = client.get("/v1/lab/data").json()
     assert overview["backend"] in {"memory", "redis"}
+    assert "cache" in overview
+    assert "cache_hit_rate" in overview["cache"]
     assert overview["compare"]["n_runs"] == 1
     assert overview["compare"]["n_choices"] == 1
     assert overview["quotas"][0]["participant_id"] == pid
     assert overview["quotas"][0]["n_choices"] == 1
     assert overview["frequent"]
+    frequent = client.get("/v1/lab/data/frequent").json()
+    assert frequent["frequent"]
+    health = client.get("/v1/health").json()
+    assert "cache_hits" in health
+    assert "cache_hit_rate" in health
     insights = client.get("/v1/lab/data/insights").json()
     assert insights["n_compare_runs"] == 1
     session = assigned

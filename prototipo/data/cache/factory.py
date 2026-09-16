@@ -42,7 +42,13 @@ def get_cache() -> CachePort:
 def reset_cache(url: Optional[str] = None) -> CachePort:
     global _cache
     current = _cache
-    if current is not None and hasattr(current, "clear"):
-        current.clear()
+    if current is not None:
+        if hasattr(current, "clear_prefix"):
+            try:
+                current.clear_prefix("tesis:")
+            except Exception:
+                _LOG.debug("data-gestor: no se pudo limpiar prefijo tesis:", exc_info=True)
+        elif hasattr(current, "clear"):
+            current.clear()
     _cache = build_cache(url if url is not None else "")
     return _cache

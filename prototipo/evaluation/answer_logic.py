@@ -16,6 +16,14 @@ TECHNIQUE_LEAKS = (
     "técnica de reducción",
     "tecnicas de reduccion",
     "contexto comprimido",
+    "analisis interno",
+    "análisis interno",
+    "checklist interno",
+    "clasificacion:",
+    "clasificación:",
+    "campo pedido",
+    "no hay fragmentos de tramites",
+    "no hay fragmentos de trámites",
 )
 
 HISTORY_WITHOUT_HISTORY = (
@@ -32,10 +40,12 @@ NO_HISTORY_WHEN_HISTORY = (
 
 DOMAIN_KEYWORDS: dict[str, tuple[str, ...]] = {
     "dni": ("dni", "renaper", "documento nacional", "identificacion", "identificación"),
-    "boleto": ("boleto", "estudiantil", "transporte", "sube"),
+    "boleto": ("boleto", "estudiantil", "transporte", "sube", "pasajes"),
     "domicilio": ("domicilio", "certificado", "comisaria", "comisaría", "policia", "policía"),
     "cuil": ("cuil", "anses", "mi anses"),
-    "salud": ("turno", "hospital", "salud", "madariaga"),
+    "emsa": ("emsa", "luz", "corte", "0800", "energiademisiones", "medidor"),
+    "atm": ("atm", "inmobiliario", "clave fiscal", "atmisiones", "agencia tributaria"),
+    "salud": ("turno", "hospital", "salud", "madariaga", "vacuna", "antigripal", "vacunatorio"),
     "licencia": ("licencia", "conducir", "transito", "tránsito", "municipalidad"),
 }
 
@@ -44,6 +54,8 @@ RIVAL_MARKERS: dict[str, tuple[str, ...]] = {
     "boleto": ("renaper", "emsa factura", "imusa", "castracion", "castración", "intendente"),
     "domicilio": ("boleto estudiantil", "renaper"),
     "cuil": ("emsa", "boleto estudiantil"),
+    "emsa": ("renaper", "alegramed", "boleto estudiantil", "clave fiscal"),
+    "atm": ("emsa", "renaper", "alegramed", "boleto estudiantil"),
     "salud": ("boleto estudiantil", "renaper dni"),
     "licencia": ("boleto estudiantil", "cuil"),
 }
@@ -53,13 +65,22 @@ def infer_domain(question: str) -> Optional[str]:
     compact = normalize_talk(question)
     if any(k in compact for k in ("dni", "renaper")):
         return "dni"
-    if "boleto" in compact or "estudiantil" in compact:
+    if "boleto" in compact or "estudiantil" in compact or "pasajes" in compact:
         return "boleto"
     if "domicilio" in compact:
         return "domicilio"
     if "cuil" in compact or "anses" in compact:
         return "cuil"
+    if any(
+        k in compact
+        for k in ("emsa", "corte de luz", "factura de luz", "energia de misiones", "energia misiones")
+    ):
+        return "emsa"
+    if any(k in compact for k in ("atm", "inmobiliario", "clave fiscal", "agencia tributaria")):
+        return "atm"
     if any(k in compact for k in ("hospital", "madariaga", "turno en un hospital", "salud publica")):
+        return "salud"
+    if any(k in compact for k in ("vacuna", "antigripal", "vacunatorio", "calendario de vacunacion")):
         return "salud"
     if "licencia" in compact or "conducir" in compact:
         return "licencia"

@@ -1,0 +1,259 @@
+import { AnswerLabel, CompareAnswer, UiMessage } from "./api.types";
+import { TraceRow } from "./lab.types";
+import type { SessionOffered, SessionTurn } from "./participant-session.store";
+import { displayAnswer } from "./text-display";
+
+const LABELS = ["A", "B", "C"] as const;
+
+/** Agrupa trazas del participante en turnos (una consulta = hasta 3 brazos A/B/C). */
+export function turnsFromTraces(
+  traces: TraceRow[],
+  participantId: string | null | undefined,
+): SessionTurn[] {
+  const pid = (participantId || "").trim();
+  if (!pid) {
+    return [];
+  }
+  const rows = traces.filter((row) => row.participantId === pid);
+  const order: string[] = [];
+  const groups = new Map<string, TraceRow[]>();
+  for (const row of rows) {
+    const key = (row.query || "").trim() || row.id;
+    if (!groups.has(key)) {
+      order.push(key);
+      groups.set(key, []);
+    }
+    groups.get(key)!.push(row);
+  }
+  return order.map((key) => {
+    const group = sortArms(groups.get(key) || []);
+    const chosen =
+      group.find((row) => row.compareChoice) ||
+      group.find((row) => row.likert) ||
+      group[group.length - 1];
+    const options = group.slice(0, 3).map((row, i) => offeredFromTrace(row, labelOf(row, i)));
+    if (chosen?.compareChoice && options.length) {
+      const hit = options.find((opt) => opt.methodId === chosen.methodId);
+      if (hit) {
+        hit.label = chosen.compareChoice;
+      }
+    }
+    return {
+      question: chosen?.query || key,
+      answer: displayAnswer(chosen?.answer || "—"),
+      choice: chosen?.compareChoice || "",
+      methodId: chosen?.methodId || null,
+      conversationId: null,
+      at: chosen?.at || group[0]?.at || "",
+      utilidad: chosen?.likert?.utilidad,
+      completitud: chosen?.likert?.completitud,
+      options: options.length ? options : chosen ? [offeredFromTrace(chosen, "A")] : [],
+    };
+  });
+}
+
+/** Une turnos locales con los reconstruidos desde DB; la DB gana si hay más consultas. */
+export function mergeSessionTurns(local: SessionTurn[], fromDb: SessionTurn[]): SessionTurn[] {
+  if (!fromDb.length) {
+    return local.slice();
+  }
+  if (!local.length) {
+    return fromDb.slice();
+  }
+  const byKey = new Map<string, SessionTurn>();
+  const order: string[] = [];
+
+  const push = (turn: SessionTurn, preferIncoming: boolean): void => {
+    const key = normalizeQuestion(turn.question);
+    if (!key) {
+      return;
+    }
+    const prev = byKey.get(key);
+    if (!prev) {
+      order.push(key);
+      byKey.set(key, turn);
+      return;
+    }
+    byKey.set(key, preferIncoming ? richerTurn(turn, prev) : richerTurn(prev, turn));
+  };
+
+  for (const turn of fromDb) {
+    push(turn, true);
+  }
+  for (const turn of local) {
+    push(turn, false);
+  }
+
+  return order
+    .map((key) => byKey.get(key)!)
+    .sort((a, b) => compareAt(a.at, b.at));
+}
+
+/** Reconstruye el hilo user/assistant a partir de turnos (fuente DB o fusionada). */
+export function messagesFromTurns(turns: SessionTurn[]): UiMessage[] {
+  const out: UiMessage[] = [];
+  for (const turn of turns) {
+    const question = (turn.question || "").trim();
+    if (!question) {
+      continue;
+    }
+    out.push({ role: "user", content: question });
+    const options = (turn.options || []).map(
+      (opt, i): CompareAnswer => ({
+        label: (opt.label || "A") as AnswerLabel,
+        order: i + 1,
+        answer: displayAnswer(opt.answer || "—"),
+      }),
+    );
+    out.push({
+      role: "assistant",
+      content: displayAnswer(turn.answer || "—"),
+      methodId: turn.methodId ?? undefined,
+      mode: "context",
+      options: options.length ? options : undefined,
+      choice: (turn.choice || undefined) as AnswerLabel | undefined,
+      optionsOpen: false,
+    });
+  }
+  return out;
+}
+
+export function userMessageCount(messages: UiMessage[]): number {
+  return messages.filter((row) => row.role === "user" && (row.content || "").trim()).length;
+}
+
+export function shouldRebuildMessages(
+  messages: UiMessage[],
+  turns: SessionTurn[],
+  threadCleared: boolean,
+): boolean {
+  if (!turns.length) {
+    return false;
+  }
+  if (threadCleared) {
+    return false;
+  }
+  return userMessageCount(messages) < turns.length;
+}
+
+function offeredFromTrace(row: TraceRow, label: string): SessionOffered {
+  return {
+    label: row.compareChoice || label,
+    answer: displayAnswer(row.answer || "—"),
+    methodId: row.methodId,
+    tokensIn: row.tokensIn,
+    tokensOut: row.tokensOut,
+    latencyMs: row.latencyMs,
+    retrieveMs: row.retrieveMs ?? null,
+    reduceMs: row.reduceMs ?? null,
+    reduceDoneFromT0Ms: row.reduceDoneFromT0Ms ?? null,
+    llmSendFromT0Ms: row.llmSendFromT0Ms ?? null,
+    llmMs: row.llmMs ?? null,
+    answerFromT0Ms: row.answerFromT0Ms ?? row.latencyMs,
+    tokensReceived: row.tokensReceived ?? null,
+    tokensReducedTo: row.tokensReducedTo ?? null,
+    tokensCut: row.tokensCut ?? null,
+    processingSpeedTokS: row.processingSpeedTokS ?? null,
+    compressionRatio: row.compressionRatio ?? null,
+    costClaudeUsd: row.costClaudeUsd ?? null,
+    costGroqUsd: row.costGroqUsd ?? null,
+  };
+}
+
+function labelOf(row: TraceRow, index: number): string {
+  const fromRow = (row.compareLabel || "").trim().toUpperCase();
+  if (fromRow === "A" || fromRow === "B" || fromRow === "C") {
+    return fromRow;
+  }
+  return LABELS[index] || "A";
+}
+
+function sortArms(group: TraceRow[]): TraceRow[] {
+  return group.slice().sort((a, b) => {
+    const la = labelRank(a);
+    const lb = labelRank(b);
+    if (la !== lb) {
+      return la - lb;
+    }
+    return compareAt(a.at, b.at);
+  });
+}
+
+function labelRank(row: TraceRow): number {
+  const label = (row.compareLabel || row.compareChoice || "").trim().toUpperCase();
+  if (label === "A") return 0;
+  if (label === "B") return 1;
+  if (label === "C") return 2;
+  return 9;
+}
+
+function normalizeQuestion(question: string): string {
+  return (question || "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function richerTurn(preferred: SessionTurn, other: SessionTurn): SessionTurn {
+  const aScore = turnScore(preferred);
+  const bScore = turnScore(other);
+  if (bScore > aScore) {
+    return {
+      ...other,
+      ...pickDefined(preferred),
+      options: richerOptions(preferred.options, other.options),
+    };
+  }
+  return {
+    ...preferred,
+    ...pickDefined(other),
+    options: richerOptions(other.options, preferred.options),
+    question: preferred.question || other.question,
+    answer: preferred.answer && preferred.answer !== "—" ? preferred.answer : other.answer,
+    choice: preferred.choice || other.choice,
+    methodId: preferred.methodId || other.methodId,
+    conversationId: preferred.conversationId ?? other.conversationId,
+    at: preferred.at || other.at,
+    utilidad: preferred.utilidad ?? other.utilidad,
+    completitud: preferred.completitud ?? other.completitud,
+  };
+}
+
+function richerOptions(
+  primary: SessionOffered[] | undefined,
+  secondary: SessionOffered[] | undefined,
+): SessionOffered[] | undefined {
+  const a = primary?.length ? primary : undefined;
+  const b = secondary?.length ? secondary : undefined;
+  if (!a) return b;
+  if (!b) return a;
+  return a.length >= b.length ? a : b;
+}
+
+function turnScore(turn: SessionTurn): number {
+  let score = 0;
+  if ((turn.question || "").trim()) score += 1;
+  if ((turn.answer || "").trim() && turn.answer !== "—") score += 2;
+  if (turn.choice) score += 2;
+  if (turn.options?.length) score += turn.options.length;
+  if (turn.utilidad != null) score += 1;
+  if (turn.completitud != null) score += 1;
+  if (turn.conversationId != null) score += 1;
+  return score;
+}
+
+function pickDefined(turn: SessionTurn): Partial<SessionTurn> {
+  const out: Partial<SessionTurn> = {};
+  if (turn.utilidad != null) out.utilidad = turn.utilidad;
+  if (turn.completitud != null) out.completitud = turn.completitud;
+  if (turn.conversationId != null) out.conversationId = turn.conversationId;
+  if (turn.methodId) out.methodId = turn.methodId;
+  if (turn.choice) out.choice = turn.choice;
+  return out;
+}
+
+function compareAt(a: string | undefined, b: string | undefined): number {
+  const ta = a ? Date.parse(a) : NaN;
+  const tb = b ? Date.parse(b) : NaN;
+  if (Number.isNaN(ta) && Number.isNaN(tb)) return 0;
+  if (Number.isNaN(ta)) return 1;
+  if (Number.isNaN(tb)) return -1;
+  return ta - tb;
+}

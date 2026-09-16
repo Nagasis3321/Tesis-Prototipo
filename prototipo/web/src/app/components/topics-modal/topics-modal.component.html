@@ -8,78 +8,71 @@
       (click)="$event.stopPropagation()"
     >
       <header>
-        <div>
-          <p class="kicker">Paso 3 · temas</p>
-          <h2 id="topics-title">Temas por los que podés preguntar</h2>
+        <div class="titles">
+          @if (selected(); as topic) {
+            <button type="button" class="back" (click)="back()">← Temas</button>
+            <p class="kicker">Paso 3 · temas</p>
+            <h2 id="topics-title">{{ topic.short }}</h2>
+          } @else {
+            <p class="kicker">Paso 3 · temas</p>
+            <h2 id="topics-title">Temas por los que podés preguntar</h2>
+          }
         </div>
         <button type="button" class="x" (click)="close()" aria-label="Cerrar">×</button>
       </header>
-      <p class="lead">
-        Elegí un organismo: aparecen las preguntas posibles. Tocá una para enviarla.
-      </p>
-
-      <div class="mosaic">
-        @for (topic of topics(); track topic.id) {
-          <button
-            type="button"
-            class="tile"
-            [class.on]="selectedId === topic.id"
-            (click)="select(topic.id)"
-          >
-            <span class="code">{{ topic.code }}</span>
-            <strong>{{ topic.short }}</strong>
-            <span class="blurb">{{ topic.blurb }}</span>
-            <span class="n">{{ answeredCount(topic) }}/{{ topic.count }} contestadas</span>
-          </button>
-        }
-      </div>
 
       @if (selected(); as topic) {
-        <section class="detail">
-          <p class="detail-kicker">{{ topic.category }}</p>
-          <p class="blurb-copy">{{ topic.blurb }}</p>
+        <p class="lead">
+          Preguntas de {{ topic.short }}. Tocá una pendiente para enviarla.
+        </p>
+        <p class="progress">
+          Contestadas <b>{{ answeredCount(topic) }}</b> de {{ topic.count }}
+        </p>
 
-          <p class="path-label">Preguntas de este tema</p>
-          <div class="q-list" role="list">
-            @for (row of questions(); track row.id) {
-              <button
-                type="button"
-                class="q-row"
-                role="listitem"
-                [class.done]="answered(row)"
-                [disabled]="!canAsk || answered(row)"
-                (click)="pick(row)"
-              >
-                <span class="mark" aria-hidden="true">{{ answered(row) ? "✓" : "·" }}</span>
-                <span class="text">
-                  <span class="prompt">{{ row.prompt }}</span>
-                  <span class="meta">
-                    <span>{{ row.difficulty }}</span>
-                    @if (answered(row)) {
-                      <span class="tag">Ya la contestaste</span>
-                    }
-                  </span>
+        <div class="q-list" role="list">
+          @for (row of questions(); track row.id) {
+            <button
+              type="button"
+              class="q-row"
+              role="listitem"
+              [class.done]="answered(row)"
+              [disabled]="!canAsk || answered(row)"
+              (click)="pick(row); $event.stopPropagation()"
+            >
+              <span class="mark" aria-hidden="true">{{ answered(row) ? "✓" : "·" }}</span>
+              <span class="text">
+                <span class="prompt">{{ row.prompt }}</span>
+                <span class="meta">
+                  <span>{{ row.difficulty }}</span>
+                  @if (answered(row)) {
+                    <span class="tag done">Ya la contestaste</span>
+                  }
+                  @if (!answered(row) && canAsk) {
+                    <span class="tag send">Enviar</span>
+                  }
                 </span>
-              </button>
-            }
-          </div>
-
-          @if (guideText()) {
-            <div class="guide-bar">
-              <p class="guide-copy">{{ guideText() }}</p>
-              <button type="button" class="ghost" (click)="guideNow()" [disabled]="!canAsk">
-                Usar esta guía
-              </button>
-            </div>
+              </span>
+            </button>
           }
+        </div>
 
-          @if (!canAsk) {
-            <p class="hint">
-              Podés elegir el tema ahora. Enviar una pregunta se habilita después de las
-              {{ goldTotal }} consultas asignadas.
-            </p>
+        @if (canAsk) {
+          <p class="hint">Tocá una pregunta pendiente: se envía al toque.</p>
+        } @else {
+          <p class="hint">Esperá a que terminen de cargar las respuestas para elegir otra.</p>
+        }
+      } @else {
+        <p class="lead">Elegí un organismo para ver solo sus preguntas. Después tocá una para enviarla.</p>
+        <div class="mosaic">
+          @for (topic of topics(); track topic.id) {
+            <button type="button" class="tile" (click)="select(topic.id)">
+              <span class="code">{{ topic.code }}</span>
+              <strong>{{ topic.short }}</strong>
+              <span class="blurb">{{ topic.blurb }}</span>
+              <span class="n">{{ answeredCount(topic) }}/{{ topic.count }} contestadas</span>
+            </button>
           }
-        </section>
+        </div>
       }
     </div>
   </div>

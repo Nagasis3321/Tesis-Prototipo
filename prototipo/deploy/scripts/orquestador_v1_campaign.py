@@ -25,24 +25,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 ENV_FILE = ROOT / "prototipo" / ".env"
 COMPOSE = ROOT / "prototipo" / "deploy" / "docker-compose.yml"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from prototipo.lab.seed import GOLD  # noqa: E402
 
-QUESTIONS = [
-    "¿Cuándo abren las inscripciones a materias?",
-    "¿Cómo solicito un certificado de alumno regular?",
-    "¿Dónde consulto el calendario académico?",
-    "¿Qué documentación necesito para reinscripción?",
-    "¿Cómo tramito el título o constancia de egreso?",
-    "¿Cuál es el horario de atención de bedelía?",
-    "¿Cómo pido equivalencias de materias?",
-    "¿Dónde veo las correlatividades de mi carrera?",
-    "¿Cómo me anoto a un final?",
-    "¿Qué hago si perdí el plazo de inscripción?",
-    "¿Cómo solicito una constancia de materias aprobadas?",
-    "¿Hay turnos para trámites de alumnos?",
-    "¿Cómo actualizo mis datos personales en el sistema?",
-    "¿Dónde consulto aranceles o cuotas?",
-    "¿Cómo presento un reclamo por una nota?",
-]
+QUESTIONS = [str(item["prompt"]) for item in GOLD]
+
+_POSTGRES_CANDIDATES = ("ELMISIO-TESIS-DB", "tesis-postgres")
+_API_CANDIDATES = ("ELMISIO-TESIS-API", "tesis-api")
 
 
 def _load_dotenv() -> None:
@@ -94,17 +84,33 @@ def _docker(*args: str) -> str:
     return out
 
 
+def _container(service: str) -> str:
+    names = _POSTGRES_CANDIDATES if service == "postgres" else _API_CANDIDATES
+    for name in names:
+        try:
+            status = _docker("inspect", "-f", "{{.State.Running}}", name).strip().lower()
+        except subprocess.CalledProcessError:
+            continue
+        if status == "true":
+            return name
+    cid = _docker("compose", "-f", str(COMPOSE), "ps", "-q", service).strip()
+    if cid:
+        return cid.splitlines()[0]
+    raise RuntimeError(f"No hay contenedor en ejecución para {service}")
+
+
 def _sql_counts() -> dict[str, int]:
     sql = (
         "SELECT 'lab_participants' AS t, COUNT(*)::int FROM lab_participants "
         "UNION ALL SELECT 'lab_traces', COUNT(*)::int FROM lab_traces "
         "UNION ALL SELECT 'lab_audit_log', COUNT(*)::int FROM lab_audit_log "
         "UNION ALL SELECT 'lab_compare_runs', COUNT(*)::int FROM lab_compare_runs "
+        "UNION ALL SELECT 'lab_feedback', COUNT(*)::int FROM lab_feedback "
         "ORDER BY 1;"
     )
     out = _docker(
         "exec",
-        "deploy-postgres-1",
+        _container("postgres"),
         "psql",
         "-U",
         "tesis",
@@ -137,12 +143,42 @@ def _wait_health(base: str, tries: int = 40) -> None:
     raise RuntimeError("API health no respondió a tiempo tras el restart")
 
 
+def _unique_pairs(pids: list[str]) -> int:
+    if not pids:
+        return 0
+    quoted = ",".join("'" + pid.replace("'", "''") + "'" for pid in pids)
+    sql = (
+        "SELECT COUNT(*)::int FROM ("
+        "SELECT DISTINCT participant_id, query FROM lab_traces "
+        f"WHERE participant_id IN ({quoted})"
+        ") s;"
+    )
+    out = _docker(
+        "exec",
+        _container("postgres"),
+        "psql",
+        "-U",
+        "tesis",
+        "-d",
+        "tesis_lab",
+        "-At",
+        "-c",
+        sql,
+    )
+    return int(out.strip().splitlines()[-1])
+
+
 def main() -> int:
-    p = argparse.ArgumentParser(description="Campaña orquestador V1 (15 preguntas)")
+    p = argparse.ArgumentParser(description="Campaña orquestador 1.2 (testers × gold)")
     p.add_argument("--base", default=os.environ.get("TESIS_API_BASE", "http://localhost:8000"))
     p.add_argument("--skip-restart", action="store_true")
+    p.add_argument("--testers", type=int, default=5)
+    p.add_argument("--questions", type=int, default=5)
     args = p.parse_args()
     base = args.base.rstrip("/")
+    n_testers = max(1, args.testers)
+    n_q = max(1, min(args.questions, len(QUESTIONS)))
+    expected = n_testers * n_q
 
     _load_dotenv()
     user = (os.environ.get("TESIS_ADMIN_USER") or "admin").strip()
@@ -151,10 +187,11 @@ def main() -> int:
         print("FAIL: falta TESIS_ADMIN_PASSWORD (env o prototipo/.env)", file=sys.stderr)
         return 2
 
-    print("=== Orquestador V1 — campaña 3×5 ===")
+    print(f"=== Orquestador 1.2 — campaña {n_testers}×{n_q} gold ===")
     code, health = _http("GET", f"{base}/v1/health")
     db_ok = health.get("db_ok") if isinstance(health, dict) else None
-    print(f"health {code}: ok={isinstance(health, dict) and health.get('ok')} db_ok={db_ok}")
+    release = health.get("release") if isinstance(health, dict) else None
+    print(f"health {code}: ok={isinstance(health, dict) and health.get('ok')} db_ok={db_ok} release={release}")
     if code != 200:
         print("FAIL: API no healthy")
         return 1
@@ -170,8 +207,8 @@ def main() -> int:
     print("login admin: OK")
 
     rows: list[dict] = []
-    q_idx = 0
-    for t_i in range(3):
+    pids: list[str] = []
+    for t_i in range(n_testers):
         code, invited = _http("POST", f"{base}/v1/lab/participants", {}, token=token)
         if code != 200 or not isinstance(invited, dict):
             print(f"FAIL: invite tester {t_i+1} HTTP {code} {invited!r}")
@@ -187,6 +224,7 @@ def main() -> int:
         if not pid:
             print(f"FAIL: no participant_id en invite: {json.dumps(invited)[:400]}")
             return 1
+        pids.append(str(pid))
 
         steps = [
             ("/v1/lab/consent", {"participant_id": pid}),
@@ -195,8 +233,8 @@ def main() -> int:
                 {
                     "participant_id": pid,
                     "first_name": f"Tester{t_i+1}",
-                    "last_name": "V1",
-                    "dni": f"400000{t_i+1:02d}",
+                    "last_name": "V12",
+                    "dni": f"410000{t_i+1:02d}",
                     "role": "Estudiante",
                     "age_range": "18-24",
                     "device": "desktop",
@@ -220,14 +258,13 @@ def main() -> int:
             parts = (assigned.get("state") or {}).get("participants") or []
             for pobj in parts:
                 if pobj.get("id") == pid and (pobj.get("assigned") or {}).get("method_ids"):
-                    method = pobj["assigned"]["method_ids"][0]
+                    method = "identity"
                     break
 
         print(f"tester {t_i+1} id={pid} method={method}")
 
-        for _ in range(5):
-            question = QUESTIONS[q_idx]
-            q_idx += 1
+        for q_i in range(n_q):
+            question = QUESTIONS[(t_i * n_q + q_i) % len(QUESTIONS)]
             c, chat = _http(
                 "POST",
                 f"{base}/v1/chat",
@@ -239,9 +276,7 @@ def main() -> int:
                 },
             )
             ok = c == 200
-            trace_id = None
-            if isinstance(chat, dict):
-                trace_id = chat.get("trace_id") or chat.get("id") or (chat.get("trace") or {}).get("id")
+            mode = chat.get("mode") if isinstance(chat, dict) else None
             c2, _likert = _http(
                 "POST",
                 f"{base}/v1/lab/likert",
@@ -252,6 +287,7 @@ def main() -> int:
                     "completitud": 3,
                     "confianza": 4,
                     "overall": 4,
+                    "query": question,
                 },
             )
             rows.append(
@@ -261,24 +297,29 @@ def main() -> int:
                     "question": question,
                     "chat_status": c,
                     "likert_status": c2,
-                    "trace_id": trace_id,
-                    "ok": ok and c2 < 400,
+                    "mode": mode,
+                    "ok": ok and c2 < 400 and mode != "simple",
                 }
             )
-            print(f"  Q{q_idx:02d} chat={c} likert={c2} ok={ok and c2 < 400}")
+            print(f"  T{t_i+1}Q{q_i+1} chat={c} mode={mode} likert={c2} ok={ok and c2 < 400}")
 
     after = _sql_counts()
     print(f"SQL después: {after}")
 
     delta_traces = after.get("lab_traces", 0) - before.get("lab_traces", 0)
     delta_parts = after.get("lab_participants", 0) - before.get("lab_participants", 0)
-    chat_ok = sum(1 for r in rows if r["chat_status"] == 200)
-    print(f"chats_ok={chat_ok}/15 delta_traces={delta_traces} delta_participants={delta_parts}")
+    chat_ok = sum(1 for r in rows if r["chat_status"] == 200 and r.get("mode") != "simple")
+    unique_pairs = _unique_pairs(pids)
+    print(
+        f"chats_ok={chat_ok}/{expected} unique_pairs={unique_pairs} "
+        f"delta_traces={delta_traces} delta_participants={delta_parts}"
+    )
 
     post_restart = dict(after)
     if not args.skip_restart:
-        print("Reiniciando deploy-api-1 ...")
-        _docker("restart", "deploy-api-1")
+        api_name = _container("api")
+        print(f"Reiniciando {api_name} ...")
+        _docker("restart", api_name)
         _wait_health(base)
         post_restart = _sql_counts()
         print(f"SQL post-restart API: {post_restart}")
@@ -286,9 +327,11 @@ def main() -> int:
     persist_ok = (
         post_restart.get("lab_traces", 0) >= after.get("lab_traces", 0)
         and post_restart.get("lab_participants", 0) >= after.get("lab_participants", 0)
-        and delta_traces >= 15
-        and chat_ok == 15
-        and delta_parts >= 3
+        and delta_traces == expected
+        and chat_ok == expected
+        and unique_pairs >= expected
+        and delta_parts >= n_testers
+        and all(r["ok"] for r in rows)
     )
 
     report = {
@@ -297,6 +340,8 @@ def main() -> int:
         "after": after,
         "post_restart": post_restart,
         "chats_ok": chat_ok,
+        "expected": expected,
+        "unique_pairs": unique_pairs,
         "delta_traces": delta_traces,
         "delta_participants": delta_parts,
         "rows": rows,

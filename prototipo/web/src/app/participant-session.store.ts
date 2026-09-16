@@ -1,6 +1,13 @@
 import { Injectable, inject, signal } from "@angular/core";
 import { RagasScores, UiMessage, CompareRagasArm } from "./api.types";
 import { LabStore } from "./lab.store";
+import { TraceRow } from "./lab.types";
+import {
+  mergeSessionTurns,
+  messagesFromTurns,
+  shouldRebuildMessages,
+  turnsFromTraces,
+} from "./session-from-traces";
 
 /** Brazo A/B/C ofrecido en un turno, con métricas S5 para auditoría. */
 export interface SessionOffered {
@@ -43,6 +50,7 @@ interface SessionSnapshot {
   conversationId: number | null;
   messages: UiMessage[];
   turns: SessionTurn[];
+  threadCleared?: boolean;
 }
 
 const KEY = "prototipo.participantSession";
@@ -53,6 +61,9 @@ export class ParticipantSessionStore {
   readonly conversationId = signal<number | null>(null);
   readonly messages = signal<UiMessage[]>([]);
   readonly turns = signal<SessionTurn[]>([]);
+  /** Tras "Nueva charla" post-gold: no reconstruir el hilo desde turnos/DB. */
+  private threadCleared = false;
+  private snapshotParticipantId = "";
 
   constructor() {
     this.restore();
@@ -63,6 +74,16 @@ export class ParticipantSessionStore {
     this.persist();
   }
 
+  /** Quita el último mensaje de usuario si quedó sin respuesta (reintento / nueva elección). */
+  dropTrailingUser(): void {
+    const rows = this.messages();
+    if (!rows.length || rows[rows.length - 1]?.role !== "user") {
+      return;
+    }
+    this.messages.set(rows.slice(0, -1));
+    this.persist();
+  }
+
   addAssistant(msg: Omit<UiMessage, "role">): void {
     this.messages.update((rows) => [...rows, { ...msg, role: "assistant" }]);
     this.persist();
@@ -70,6 +91,20 @@ export class ParticipantSessionStore {
 
   addTurn(turn: SessionTurn): void {
     this.turns.update((rows) => [...rows, turn]);
+    this.persist();
+  }
+
+  updateTurn(index: number, patch: Partial<SessionTurn>): void {
+    this.turns.update((rows) =>
+      rows.map((row, i) => (i === index ? { ...row, ...patch } : row)),
+    );
+    this.persist();
+  }
+
+  updateAssistantAt(index: number, patch: Partial<UiMessage>): void {
+    this.messages.update((rows) =>
+      rows.map((row, i) => (i === index ? { ...row, ...patch } : row)),
+    );
     this.persist();
   }
 
@@ -128,6 +163,7 @@ export class ParticipantSessionStore {
   newChat(): void {
     this.messages.set([]);
     this.conversationId.set(null);
+    this.threadCleared = true;
     this.persist();
   }
 
@@ -135,6 +171,7 @@ export class ParticipantSessionStore {
     this.messages.set([]);
     this.conversationId.set(null);
     this.turns.set([]);
+    this.threadCleared = false;
     this.persist();
   }
 
@@ -143,11 +180,54 @@ export class ParticipantSessionStore {
     this.messages.set([]);
     this.conversationId.set(null);
     this.turns.set([]);
+    this.threadCleared = false;
+    this.snapshotParticipantId = "";
     try {
       sessionStorage.removeItem(KEY);
     } catch {
       /* ignore */
     }
+  }
+
+  /**
+   * Reconstruye turnos (y el hilo si hace falta) desde trazas persistidas en DB.
+   * Fusiona con lo local para no perder progreso en vuelo.
+   */
+  syncFromTraces(traces?: TraceRow[]): boolean {
+    const person = this.lab.current();
+    const pid = person?.id || "";
+    if (!pid) {
+      return false;
+    }
+    if (this.snapshotParticipantId && this.snapshotParticipantId !== pid) {
+      this.messages.set([]);
+      this.turns.set([]);
+      this.conversationId.set(null);
+      this.threadCleared = false;
+    }
+    this.snapshotParticipantId = pid;
+
+    const source = traces ?? this.lab.state().traces;
+    const fromDb = turnsFromTraces(source, pid);
+    if (!fromDb.length && !this.turns().length) {
+      this.persist();
+      return false;
+    }
+
+    const merged = mergeSessionTurns(this.turns(), fromDb);
+    this.turns.set(merged);
+
+    if (shouldRebuildMessages(this.messages(), this.turns(), this.threadCleared)) {
+      this.messages.set(messagesFromTurns(this.turns()));
+    }
+
+    this.persist();
+    return true;
+  }
+
+  /** Atajo: sincroniza con el estado lab actual del participante. */
+  syncFromLab(): boolean {
+    return this.syncFromTraces(this.lab.state().traces);
   }
 
   historyPayload(): { role: "user" | "assistant"; content: string }[] {
@@ -187,9 +267,16 @@ export class ParticipantSessionStore {
         return;
       }
       const snap = JSON.parse(raw) as SessionSnapshot;
+      const currentId = this.lab.current()?.id || "";
+      if (snap.participantId && currentId && snap.participantId !== currentId) {
+        sessionStorage.removeItem(KEY);
+        return;
+      }
+      this.snapshotParticipantId = snap.participantId || "";
       this.conversationId.set(snap.conversationId ?? null);
       this.messages.set(snap.messages ?? []);
       this.turns.set(snap.turns ?? []);
+      this.threadCleared = !!snap.threadCleared;
     } catch {
       return;
     }
@@ -197,11 +284,13 @@ export class ParticipantSessionStore {
 
   private persist(): void {
     const snap: SessionSnapshot = {
-      participantId: this.lab.current()?.id ?? "",
+      participantId: this.lab.current()?.id || this.snapshotParticipantId || "",
       conversationId: this.conversationId(),
       messages: this.messages(),
       turns: this.turns(),
+      threadCleared: this.threadCleared,
     };
+    this.snapshotParticipantId = snap.participantId;
     sessionStorage.setItem(KEY, JSON.stringify(snap));
   }
 }

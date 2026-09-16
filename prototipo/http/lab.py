@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel
 
+from prototipo.core.api_errors import api_error
 from prototipo.http.auth import require_admin
 from prototipo.http.research import research_instances_csv, router as research_router
 from prototipo.http.request_context import set_participant
@@ -74,6 +75,8 @@ class LikertIn(BaseModel):
     confianza: Optional[int] = None
     overall: Optional[int] = None
     participant_id: Optional[str] = None
+    query: str = ""
+    conversation_id: Optional[int] = None
 
 
 class ComparePickIn(BaseModel):
@@ -82,6 +85,7 @@ class ComparePickIn(BaseModel):
     method_id: str
     participant_id: Optional[str] = None
     justification: str = ""
+    conversation_id: Optional[int] = None
 
 
 class FeedbackIn(BaseModel):
@@ -98,10 +102,8 @@ class BlockIpIn(BaseModel):
 
 
 def _call(fn):
-    try:
-        return fn()
-    except LabError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    """Ejecuta lógica de lab; LabError lo atrapa el handler de la app."""
+    return fn()
 
 
 @admin.get("/bundle")
@@ -111,6 +113,9 @@ def lab_bundle() -> dict[str, Any]:
 
 @admin.get("/stats")
 def lab_stats() -> dict[str, Any]:
+    store = lab_service().store
+    if not store.ping():
+        raise api_error("LAB_STATS_LOAD_FAILED")
     data = _call(lambda: lab_service().bundle())
     return {
         "totals": data["totals"],
@@ -189,17 +194,23 @@ def lab_data_quotas() -> dict[str, Any]:
 
 @admin.get("/data/frequent")
 def lab_data_frequent() -> dict[str, Any]:
-    overview = _call(lambda: data_agent().overview(lab_service().store.snapshot()))
-    return {"frequent": overview["frequent"]}
+    return _call(
+        lambda: {
+            "frequent": data_agent().hot_frequent(lab_service().store.snapshot(), limit=20)
+        }
+    )
 
 
 @admin.get("/data/tables")
 def lab_data_tables() -> dict[str, Any]:
     store = lab_service().store
+    ok = store.ping()
+    if not ok:
+        raise api_error("INFRA_DB_DOWN")
     return {
         "dialect": store.dialect,
         "url_scheme": store.url.split(":", 1)[0],
-        "ok": store.ping(),
+        "ok": ok,
         "counts": store.counts(),
     }
 
@@ -229,7 +240,11 @@ def lab_block_ip(body: BlockIpIn, username: str = Depends(require_admin)) -> dic
     try:
         row = lab_service().store.block_ip(body.ip, reason=body.reason, actor=username)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise api_error(
+            "SEC_IP_REQUIRED",
+            message=str(exc),
+            where="POST /v1/lab/security/block",
+        ) from exc
     return {"blocked": row, "ips": lab_service().store.blocked_ips()}
 
 
@@ -237,7 +252,10 @@ def lab_block_ip(body: BlockIpIn, username: str = Depends(require_admin)) -> dic
 def lab_unblock_ip(ip: str) -> dict[str, Any]:
     row = lab_service().store.unblock_ip(ip)
     if row is None:
-        raise HTTPException(status_code=404, detail="Esa IP no está bloqueada.")
+        raise api_error(
+            "SEC_IP_NOT_BLOCKED",
+            where=f"DELETE /v1/lab/security/block/{ip}",
+        )
     return {"unblocked": row, "ips": lab_service().store.blocked_ips()}
 
 
@@ -324,6 +342,7 @@ def lab_compare(body: ComparePickIn) -> dict[str, Any]:
             body.method_id,
             body.participant_id,
             body.justification,
+            conversation_id=body.conversation_id,
         )
     )
 

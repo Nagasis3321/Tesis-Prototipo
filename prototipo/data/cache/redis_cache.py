@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 
 class RedisCache:
@@ -28,6 +28,17 @@ class RedisCache:
             return
         self._client.set(key, value)
 
+    def set_many(self, items: Sequence[tuple[str, str, Optional[int]]]) -> None:
+        if not items:
+            return
+        pipe = self._client.pipeline(transaction=False)
+        for key, value, ttl_seconds in items:
+            if ttl_seconds is not None and ttl_seconds > 0:
+                pipe.set(key, value, ex=int(ttl_seconds))
+            else:
+                pipe.set(key, value)
+        pipe.execute()
+
     def delete(self, key: str) -> None:
         self._client.delete(key)
 
@@ -35,12 +46,14 @@ class RedisCache:
         return int(self._client.incrby(key, amount))
 
     def keys(self, pattern: str) -> list[str]:
+        # SCAN, nunca KEYS: no bloquea el servidor en prod.
         found: list[str] = []
         for raw in self._client.scan_iter(match=pattern, count=200):
             found.append(str(raw))
         return found
 
     def clear_prefix(self, prefix: str) -> None:
+        """Borra por prefijo acotado (SCAN + DEL en lotes). Nunca FLUSHDB."""
         batch: list[Any] = []
         for key in self._client.scan_iter(match=f"{prefix}*", count=200):
             batch.append(key)

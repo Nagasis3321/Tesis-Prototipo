@@ -43,36 +43,48 @@
             }
 
             <ul class="rows">
-              <li>
+              <li [class.best]="isBest(opt, 'ragas')">
                 <span class="label">RAGAS</span>
                 <span class="value">
                   Faithfulness {{ fmtRagas(opt.ragas?.faithfulness) }}
                   · Relevancy {{ fmtRagas(opt.ragas?.answer_relevancy) }}
                   · Precision {{ fmtRagas(opt.ragas?.context_precision) }}
                   <em>({{ ragasStatus(opt) }})</em>
+                  @if (isBest(opt, "ragas")) {
+                    <span class="best-tag">mejor</span>
+                  }
                 </span>
               </li>
-              <li>
+              <li [class.best]="isBest(opt, 'tokensIn')">
                 <span class="label">Tokens LLM</span>
                 <span class="value">
                   in {{ fmtNum(opt.tokensIn) }} · out {{ fmtNum(opt.tokensOut) }}
+                  @if (isBest(opt, "tokensIn")) {
+                    <span class="best-tag">mejor</span>
+                  }
                 </span>
               </li>
-              <li>
+              <li [class.best]="isBest(opt, 'tokensCut') || isBest(opt, 'tokensReducedTo') || isBest(opt, 'compressionPct')">
                 <span class="label">Contexto</span>
                 <span class="value">
                   recibidos {{ fmtNum(opt.tokensReceived) }}
                   · reducidos a {{ fmtNum(opt.tokensReducedTo) }}
                   · recortados {{ fmtNum(opt.tokensCut) }}
                   · {{ compressionPct(opt) }}
+                  @if (isBest(opt, "tokensCut") || isBest(opt, "tokensReducedTo") || isBest(opt, "compressionPct")) {
+                    <span class="best-tag">mejor</span>
+                  }
                 </span>
               </li>
-              <li>
+              <li [class.best]="isBest(opt, 'latencyMs')">
                 <span class="label">Latencia total</span>
                 <span class="value">
                   {{ fmtMs(opt.latencyMs) }}
                   @if (opt.answerFromT0Ms != null && opt.answerFromT0Ms !== opt.latencyMs) {
                     <em>(t0→respuesta {{ fmtMs(opt.answerFromT0Ms) }})</em>
+                  }
+                  @if (isBest(opt, "latencyMs")) {
+                    <span class="best-tag">mejor</span>
                   }
                 </span>
               </li>
@@ -80,8 +92,20 @@
                 <span class="label">Tiempos</span>
                 <span class="value">
                   T_retrieve {{ fmtMs(opt.retrieveMs) }}
-                  · T_comp {{ fmtMs(opt.reduceMs) }}
-                  · T_inf {{ fmtMs(opt.llmMs) }}
+                  ·
+                  <span [class.best-inline]="isBest(opt, 'reduceMs')">
+                    T_comp {{ fmtMs(opt.reduceMs) }}
+                    @if (isBest(opt, "reduceMs")) {
+                      <span class="best-tag">mejor</span>
+                    }
+                  </span>
+                  ·
+                  <span [class.best-inline]="isBest(opt, 'llmMs')">
+                    T_inf {{ fmtMs(opt.llmMs) }}
+                    @if (isBest(opt, "llmMs")) {
+                      <span class="best-tag">mejor</span>
+                    }
+                  </span>
                 </span>
               </li>
               <li>
@@ -102,11 +126,14 @@
                   }}
                 </span>
               </li>
-              <li>
+              <li [class.best]="isBest(opt, 'costClaudeUsd') || isBest(opt, 'costGroqUsd')">
                 <span class="label">Costo est.</span>
                 <span class="value">
                   Claude {{ fmtUsd(opt.costClaudeUsd) }}
                   · Groq {{ fmtUsd(opt.costGroqUsd) }}
+                  @if (isBest(opt, "costClaudeUsd") || isBest(opt, "costGroqUsd")) {
+                    <span class="best-tag">mejor</span>
+                  }
                 </span>
               </li>
               @if (isChosen(opt)) {

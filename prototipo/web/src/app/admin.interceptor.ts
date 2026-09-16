@@ -4,6 +4,7 @@ import { Router } from "@angular/router";
 import { from, throwError } from "rxjs";
 import { catchError, switchMap } from "rxjs/operators";
 import { AdminAuthService } from "./admin-auth.service";
+import { clientError, formatErrorForUi } from "./error-report";
 
 export const adminAuthInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AdminAuthService);
@@ -22,7 +23,12 @@ export const adminAuthInterceptor: HttpInterceptorFn = (req, next) => {
         switchMap((ok: boolean) => {
           if (!ok) {
             if (router.url.startsWith("/administracion") && !router.url.includes("/login")) {
-              void router.navigate(["/administracion/login"]);
+              void router.navigate(["/administracion/login"], {
+                queryParams: { reason: "AUTH_FRONTEND_SESSION_LOST" },
+                state: {
+                  errorBanner: formatErrorForUi(clientError("AUTH_FRONTEND_SESSION_LOST")),
+                },
+              });
             }
             return throwError(err);
           }

@@ -159,6 +159,30 @@ def test_s1_s4_multiturn_dni_horario_uses_history(s4_manager):
     assert not_identical or includes_prev
 
 
+def test_s4_new_tramite_retrieves_kb_not_previous_organismo(s4_manager):
+    history = [
+        {"role": "user", "content": "¿Cómo tramito el DNI en un centro RENAPER de Posadas?"},
+        {"role": "assistant", "content": "Turno online y DNI anterior."},
+        {"role": "user", "content": "¿Dónde pago el impuesto inmobiliario de ATM?"},
+        {"role": "assistant", "content": "Rapipago o la extranet de ATM."},
+    ]
+    result = s4_manager.run_until_s4(
+        _front(
+            "¿Cómo denuncio un corte de luz ante EMSA?",
+            conversation_id=24,
+            history=history,
+        )
+    )
+    chunks = result.candidates.chunks
+    assert chunks, "la pregunta de EMSA debe traer chunks de la fuente de verdad"
+    emsa_cat = ["Energia de Misiones SA"]
+    assert any(_matches_category(chunk, emsa_cat) or _matches_text(chunk, ["emsa"]) for chunk in chunks)
+    dominant = _dominant_category(chunks)
+    if dominant:
+        assert "registro nacional" not in dominant
+        assert "agencia tributaria" not in dominant
+
+
 @pytest.mark.parametrize("case", _load_cases(), ids=lambda case: case["id"])
 def test_s4_golden_retrieval(s4_manager, case):
     expect = case["expect"]

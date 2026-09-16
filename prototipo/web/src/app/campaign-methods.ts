@@ -29,24 +29,58 @@ function combinations(items: string[], k: number): string[][] {
 }
 
 function hashSeed(seed: string): number {
-  let h = 2166136261;
+  let h = 2166136261 >>> 0;
   for (const ch of seed) {
     h ^= ch.charCodeAt(0);
-    h = Math.imul(h, 16777619);
+    h = Math.imul(h, 16777619) >>> 0;
   }
   return h >>> 0;
 }
 
-/** Baraja etiquetas A/B/C sin cambiar el conjunto. */
+/** Baraja etiquetas A/B/C. Misma aritmética uint32 que `shuffle_methods` en Python. */
 export function shuffleMethods(items: string[], seed: string): string[] {
   const copy = [...items];
   let h = hashSeed(seed);
   for (let i = copy.length - 1; i > 0; i--) {
-    h = Math.imul(h, 1664525) + 1013904223;
-    const j = Math.abs(h) % (i + 1);
+    h = (Math.imul(h, 1664525) + 1013904223) >>> 0;
+    const j = h % (i + 1);
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+/** Recorte 0–1 del contexto (1 = se tiró todo). */
+export function compressionCut(
+  tokensReceived?: number | null,
+  tokensReducedTo?: number | null,
+): number | null {
+  if (tokensReceived == null || tokensReducedTo == null || tokensReceived <= 0) {
+    return null;
+  }
+  return Math.max(0, Math.min(1, 1 - tokensReducedTo / tokensReceived));
+}
+
+/**
+ * Evita pegar "Sin reducción" a un brazo recortado o "Truncado" a uno intacto.
+ * identity deja el contexto; truncate_chars sobre un retrieve largo recorta fuerte.
+ */
+export function methodFitsCompression(
+  methodId: string,
+  tokensReceived?: number | null,
+  tokensReducedTo?: number | null,
+): boolean {
+  const cut = compressionCut(tokensReceived, tokensReducedTo);
+  if (cut == null) {
+    return true;
+  }
+  const id = (methodId || "").trim();
+  if (id === "identity") {
+    return cut < 0.2;
+  }
+  if (id === "truncate_chars") {
+    return cut > 0.4;
+  }
+  return true;
 }
 
 /**

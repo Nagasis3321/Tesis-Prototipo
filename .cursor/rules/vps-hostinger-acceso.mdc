@@ -1,0 +1,15 @@
+---
+description: Acceso SSH al VPS Hostinger — pedir contraseña en cada operación remota
+alwaysApply: true
+---
+
+# VPS Hostinger — acceso SSH
+
+Cuando el usuario pida actualizar, desplegar, reiniciar contenedores, revisar logs o cualquier cambio en el VPS:
+
+1. **Pedí siempre la contraseña SSH** en ese mismo mensaje (o confirmá que la pegó en el chat de esa sesión).
+2. **No guardes** la contraseña en el repo, en reglas, en `.env` versionado ni en archivos permanentes del workspace.
+3. **No asumas** que una contraseña de un chat anterior sigue válida: pedila de nuevo en cada pedido de trabajo remoto.
+4. Datos de conexión (sin secreto): `isaac@72.61.47.236`, repo en `~/Tesis-Prototipo`.
+5. Update canónico tras `git pull`: `bash ~/Tesis-Prototipo/prototipo/deploy/scripts/vps_update.sh`.
+6. Si no hay clave SSH local usable, autenticá con la contraseña que el usuario dé en ese turno (p. ej. `SSH_ASKPASS`) y borrá archivos temporales de askpass al terminar.

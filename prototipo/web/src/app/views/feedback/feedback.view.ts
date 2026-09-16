@@ -9,6 +9,7 @@ import { displayAnswer } from "../../text-display";
 import { methodLabel } from "../../method-label";
 import { ShareSessionComponent } from "../../components/share-session/share-session.component";
 import { campaignMethodsForTurn } from "../../campaign-methods";
+import { winnerFlags } from "../../metric-winners";
 
 export interface RecapOption {
   label: string;
@@ -34,9 +35,42 @@ export interface MethodCompareRow {
   groupPct: number | null;
   likert: number | null;
   youPicked: boolean;
+  latencyMean: number | null;
   reduceMsMean: number | null;
   tokensCutMean: number | null;
+  tokensReceivedMean: number | null;
+  tokensOutMean: number | null;
   costClaudeUsdMean: number | null;
+}
+
+export interface ColTip {
+  id: string;
+  label: string;
+  text: string;
+}
+
+export interface ParticularMetricRow {
+  id: string;
+  query: string;
+  methodId: string;
+  tokensReceived: number | null;
+  tokensCut: number | null;
+  reduceMs: number | null;
+  latencyMs: number | null;
+  costClaudeUsd: number | null;
+  costFull: number | null;
+  best: {
+    tokensCut: boolean;
+    reduceMs: boolean;
+    latencyMs: boolean;
+    costClaudeUsd: boolean;
+  };
+}
+
+export interface ParticularMetricGroup {
+  key: string;
+  query: string;
+  rows: ParticularMetricRow[];
 }
 
 @Component({
@@ -56,6 +90,101 @@ export class FeedbackViewComponent implements OnInit {
   comment = "";
   saved = false;
 
+  private readonly claudeUsdPerMIn = 3;
+  private readonly claudeUsdPerMOut = 15;
+  private readonly defaultCompletionTok = 180;
+
+  protected readonly compareColTips: ColTip[] = [
+    {
+      id: "cmp-method",
+      label: "Técnica",
+      text: "El método de reducción de contexto. Identity es el control: no recorta nada.",
+    },
+    {
+      id: "cmp-yours-n",
+      label: "Tus elecciones",
+      text: "Cuántas veces elegiste esa técnica en tu sesión.",
+    },
+    {
+      id: "cmp-yours-pct",
+      label: "Vos",
+      text: "Tu porcentaje de elecciones sobre el total de tu sesión.",
+    },
+    {
+      id: "cmp-group-n",
+      label: "Grupo",
+      text: "Cuántas veces eligió esa técnica el conjunto de participantes válidos.",
+    },
+    {
+      id: "cmp-win",
+      label: "Win-rate grupo",
+      text: "Fracción de comparaciones ciegas en las que el grupo prefirió esa técnica.",
+    },
+    {
+      id: "cmp-likert",
+      label: "Likert grupo",
+      text: "Valoración media del grupo (1 a 5) sobre las respuestas de esa técnica.",
+    },
+    {
+      id: "cmp-reduce",
+      label: "Reduce ms",
+      text: "Tiempo medio, en milisegundos, que tardó esa técnica en recortar el contexto. No incluye búsqueda ni generación.",
+    },
+    {
+      id: "cmp-cut",
+      label: "Tok. recortados",
+      text: "Media de tokens sacados del contexto. En Sin reducción (control) es 0.",
+    },
+    {
+      id: "cmp-usd",
+      label: "USD Claude",
+      text: "Costo estimado del turno con esa técnica (prompt ya recortado + respuesta), en dólares. No es una factura de la API.",
+    },
+    {
+      id: "cmp-usd-full",
+      label: "USD sin reducir",
+      text: "Qué habría costado el mismo turno si el contexto no se recortaba. En Sin reducción (control) coincide con USD Claude.",
+    },
+  ];
+
+  protected readonly metricColTips: ColTip[] = [
+    {
+      id: "method",
+      label: "Técnica",
+      text: "El método de reducción de contexto que se aplicó a esa respuesta (por ejemplo truncado, rerank o el control sin recorte).",
+    },
+    {
+      id: "received",
+      label: "Recibidos",
+      text: "Tokens del contexto recuperado antes de recortar. Es el tamaño que llegó a S5, no el de la respuesta del modelo.",
+    },
+    {
+      id: "cut",
+      label: "Recorte",
+      text: "Tokens que se sacaron del contexto. Cero si no hubo reducción (control). No es el largo de la respuesta. En cada pregunta se marca el recorte más alto.",
+    },
+    {
+      id: "reduce",
+      label: "Reduce ms",
+      text: "Tiempo, en milisegundos, que tardó esa técnica en recortar el contexto. No incluye la búsqueda ni la generación. En cada pregunta se marca el tiempo más bajo.",
+    },
+    {
+      id: "latency",
+      label: "Latencia",
+      text: "Tiempo total de espera, en milisegundos, desde que enviaste la pregunta hasta tener esa respuesta. En cada pregunta se marca el más rápido.",
+    },
+    {
+      id: "usd",
+      label: "USD Claude",
+      text: "Costo estimado de esa respuesta con la técnica aplicada (prompt recortado + generación), en dólares. En cada pregunta se marca el más barato.",
+    },
+    {
+      id: "usd-full",
+      label: "USD sin reducir",
+      text: "Costo estimado de esa misma pregunta si el contexto no se recortaba. En Sin reducción (control) es el mismo valor que USD Claude.",
+    },
+  ];
+
   protected readonly recap = computed((): RecapQuery[] => this.buildRecap());
 
   protected readonly yourCounts = computed(() => {
@@ -73,20 +202,6 @@ export class FeedbackViewComponent implements OnInit {
   });
 
   protected readonly topYours = computed(() => this.yourCounts()[0] ?? null);
-
-  protected readonly utilidadMean = computed(() => {
-    const xs = this.recap()
-      .map((row) => row.utilidad)
-      .filter((n): n is number => n != null);
-    return xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null;
-  });
-
-  protected readonly completitudMean = computed(() => {
-    const xs = this.recap()
-      .map((row) => row.completitud)
-      .filter((n): n is number => n != null);
-    return xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null;
-  });
 
   protected readonly compareRows = computed((): MethodCompareRow[] => {
     const yours = this.yourCounts();
@@ -108,8 +223,11 @@ export class FeedbackViewComponent implements OnInit {
           groupPct: g?.winRate ?? (groupTotal ? nGroup / groupTotal : null),
           likert: g?.likertMean ?? null,
           youPicked: nYours > 0,
+          latencyMean: g?.latencyMean ?? null,
           reduceMsMean: g?.reduceMsMean ?? null,
           tokensCutMean: g?.tokensCutMean ?? null,
+          tokensReceivedMean: g?.tokensReceivedMean ?? null,
+          tokensOutMean: g?.tokensOutMean ?? null,
           costClaudeUsdMean: g?.costClaudeUsdMean ?? null,
         };
       })
@@ -141,7 +259,7 @@ export class FeedbackViewComponent implements OnInit {
 
   ngOnInit(): void {
     this.lab.refresh();
-    this.lab.loadSessionMetrics(this.lab.current()?.id);
+    void this.lab.refreshParticipantSession(this.lab.current()?.id);
   }
 
   setOverall(n: number): void {
@@ -170,11 +288,154 @@ export class FeedbackViewComponent implements OnInit {
     return this.lab.state().traces.filter((row) => row.participantId === pid);
   });
 
+  protected readonly particularGroups = computed((): ParticularMetricGroup[] => {
+    const traces = this.particularTraces();
+    const order: string[] = [];
+    const buckets = new Map<string, typeof traces>();
+    for (const row of traces) {
+      const key = (row.query || "").trim() || row.id;
+      if (!buckets.has(key)) {
+        order.push(key);
+        buckets.set(key, []);
+      }
+      buckets.get(key)!.push(row);
+    }
+    return order.map((key) => {
+      const raw = [...(buckets.get(key) ?? [])].sort((a, b) =>
+        methodLabel(a.methodId).localeCompare(methodLabel(b.methodId), "es"),
+      );
+      const cut = winnerFlags(
+        raw.map((row) => row.tokensCut),
+        "max",
+      );
+      const reduce = winnerFlags(
+        raw.map((row) => row.reduceMs),
+        "min",
+      );
+      const latency = winnerFlags(
+        raw.map((row) => row.latencyMs),
+        "min",
+      );
+      const cost = winnerFlags(
+        raw.map((row) => row.costClaudeUsd),
+        "min",
+      );
+      return {
+        key,
+        query: raw[0]?.query || key,
+        rows: raw.map((row, i) => ({
+          id: row.id,
+          query: row.query,
+          methodId: row.methodId,
+          tokensReceived: row.tokensReceived ?? null,
+          tokensCut: row.tokensCut ?? null,
+          reduceMs: row.reduceMs ?? null,
+          latencyMs: row.latencyMs ?? null,
+          costClaudeUsd: row.costClaudeUsd ?? null,
+          costFull: this.traceCostFull(row),
+          best: {
+            tokensCut: cut[i],
+            reduceMs: reduce[i],
+            latencyMs: latency[i],
+            costClaudeUsd: cost[i],
+          },
+        })),
+      };
+    });
+  });
+
   fmt(n: number | null | undefined, digits = 0): string {
     if (n == null || Number.isNaN(n)) {
       return "—";
     }
     return digits ? Number(n).toFixed(digits) : String(Math.round(Number(n)));
+  }
+
+  fmtInt(n: number | null | undefined): string {
+    if (n == null || Number.isNaN(n)) {
+      return "—";
+    }
+    return String(Math.round(Number(n)));
+  }
+
+  fmtTok(n: number | null | undefined): string {
+    if (n == null || Number.isNaN(n)) {
+      return "—";
+    }
+    return `${Math.round(Number(n))} tok`;
+  }
+
+  fmtMs(n: number | null | undefined): string {
+    if (n == null || Number.isNaN(n)) {
+      return "—";
+    }
+    const ms = Math.round(Number(n));
+    if (ms >= 1000) {
+      return `${(ms / 1000).toFixed(2).replace(".", ",")} s`;
+    }
+    return `${ms} ms`;
+  }
+
+  fmtUsd(n: number | null | undefined): string {
+    if (n == null || Number.isNaN(n)) {
+      return "—";
+    }
+    return Number(n).toFixed(4);
+  }
+
+  fmtUsdLabel(n: number | null | undefined): string {
+    if (n == null || Number.isNaN(n)) {
+      return "—";
+    }
+    return `USD ${this.fmtUsd(n)}`;
+  }
+
+  isIdentity(methodId: string | null | undefined): boolean {
+    return (methodId || "") === "identity";
+  }
+
+  groupCostFull(row: MethodCompareRow): number | null {
+    if (this.isIdentity(row.methodId)) {
+      return row.costClaudeUsdMean ?? null;
+    }
+    const identity = this.compareRows().find((item) => this.isIdentity(item.methodId));
+    if (identity?.costClaudeUsdMean != null) {
+      return identity.costClaudeUsdMean;
+    }
+    return this.estimateIdentityUsd(row.tokensReceivedMean, row.tokensOutMean);
+  }
+
+  traceCostFull(row: { methodId: string; query: string; tokensReceived?: number | null; tokensOut?: number | null; costClaudeUsd?: number | null }): number | null {
+    if (this.isIdentity(row.methodId)) {
+      return row.costClaudeUsd ?? null;
+    }
+    const query = (row.query || "").trim();
+    const sibling = this.particularTraces().find(
+      (item) => this.isIdentity(item.methodId) && (item.query || "").trim() === query && item.costClaudeUsd != null,
+    );
+    if (sibling?.costClaudeUsd != null) {
+      return sibling.costClaudeUsd;
+    }
+    return this.estimateIdentityUsd(row.tokensReceived, row.tokensOut);
+  }
+
+  cheaper(actual: number | null | undefined, full: number | null | undefined): boolean {
+    return actual != null && full != null && actual < full - 1e-9;
+  }
+
+  private estimateIdentityUsd(
+    tokensReceived: number | null | undefined,
+    tokensOut: number | null | undefined,
+  ): number | null {
+    if (tokensReceived == null || Number.isNaN(tokensReceived)) {
+      return null;
+    }
+    const completion =
+      tokensOut == null || Number.isNaN(tokensOut) ? this.defaultCompletionTok : Number(tokensOut);
+    return (
+      (Number(tokensReceived) * this.claudeUsdPerMIn) / 1_000_000 +
+      (completion * this.claudeUsdPerMOut) / 1_000_000
+    );
   }
 
   pct(n: number | null): string {
@@ -193,10 +454,20 @@ export class FeedbackViewComponent implements OnInit {
       return live.map((turn, i) => this.fromTurn(turn, assistants[i]?.options, i));
     }
     const pid = this.lab.current()?.id;
-    return this.lab
-      .state()
-      .traces.filter((row) => row.participantId === pid)
-      .map((row) => ({
+    const fromApi = this.lab.sessionMetrics()?.particular?.traces;
+    const rows = (fromApi?.length ? fromApi : this.lab.state().traces).filter(
+      (row) => row.participantId === pid,
+    );
+    // Una fila por consulta (no una por brazo A/B/C).
+    const seen = new Set<string>();
+    const out: RecapQuery[] = [];
+    for (const row of rows) {
+      const key = (row.query || "").trim() || row.id;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      out.push({
         question: row.query,
         choice: row.compareChoice || "",
         chosenMethodId: row.methodId || null,
@@ -210,7 +481,9 @@ export class FeedbackViewComponent implements OnInit {
             chosen: true,
           },
         ],
-      }));
+      });
+    }
+    return out;
   }
 
   private fromTurn(

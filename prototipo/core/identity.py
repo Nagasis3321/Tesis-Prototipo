@@ -211,18 +211,12 @@ class ExtractiveLlmClient:
                 model="extractive",
                 provider="identity",
             )
-        joined = "\n\n".join(blocks).strip()
-        if joined:
-            from prototipo.generation.tramite_focus import extractive_citizen_answer
+        from prototipo.generation.answer_format import sanitize_citizen_answer
+        from prototipo.generation.tramite_focus import extractive_citizen_answer
 
-            answer = extractive_citizen_answer(last_user, joined, history)
-        elif last_user:
-            answer = (
-                "No hay fragmentos de trámites para armar una respuesta a: "
-                + last_user
-            )
-        else:
-            answer = "No hay fragmentos de trámites para armar una respuesta."
+        joined = "\n\n".join(blocks).strip()
+        answer = extractive_citizen_answer(last_user, joined, history)
+        answer = sanitize_citizen_answer(answer)
         return LlmResult(
             text=answer,
             tokens_in=0,

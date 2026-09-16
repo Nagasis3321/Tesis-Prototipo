@@ -39,6 +39,7 @@ def require_knowledge_base() -> Path:
 
 
 def compute_kb_fingerprint(root: Path | None = None) -> str:
+    """Huella estable: ruta relativa + bytes. Sin mtime (Docker COPY la cambia)."""
     kb = root or require_knowledge_base()
     digest = hashlib.sha256()
     files = sorted(path for path in kb.rglob("*") if path.is_file())
@@ -46,8 +47,9 @@ def compute_kb_fingerprint(root: Path | None = None) -> str:
         raise KnowledgeBaseMissingError(kb)
     for path in files:
         relative = path.relative_to(kb).as_posix()
-        stat = path.stat()
-        digest.update(f"{relative}|{stat.st_size}|{stat.st_mtime_ns}\n".encode("utf-8"))
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
     return digest.hexdigest()
 
 

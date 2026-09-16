@@ -7,8 +7,9 @@ import threading
 import time
 from typing import Any, Optional
 
-from fastapi import BackgroundTasks, HTTPException
+from fastapi import BackgroundTasks
 
+from prototipo.core.api_errors import api_error, http_exception_from_api
 from prototipo.core.context import IncomingUserPayload
 from prototipo.core.message_filter import MODE_CONTEXT, MODE_SIMPLE, filter_message
 from prototipo.core.exceptions import (
@@ -31,7 +32,6 @@ from prototipo.http.contracts import (
     CompareRequest,
     CompareResponse,
 )
-from prototipo.http.lexical import fill_empty_candidates
 from prototipo.http.llm import COMPARE_TEMPLATE, resolve_runtime_llm
 from prototipo.response import build_user_facing_response_from_orchestrator
 
@@ -157,15 +157,14 @@ def _enqueue_ragas_rescore(
 
 
 def _run_s4(inbound: IncomingUserPayload):
+    from prototipo.http.s4_runtime import run_s4_cached
+
     registry = get_default_registry()
-    config = _s4_config()
-    pipeline = registry.build_pipeline(config)
-    try:
-        result = pipeline.run_until_s4(inbound)
-    except Exception:
-        pipeline = registry.build_pipeline(_identity_config())
-        result = pipeline.run_until_s4(inbound)
-    return fill_empty_candidates(result)
+    return run_s4_cached(
+        inbound,
+        build_pipeline=lambda: registry.build_pipeline(_s4_config()),
+        build_fallback=lambda: registry.build_pipeline(_identity_config()),
+    )
 
 
 def _record_compare_runs(
@@ -214,12 +213,17 @@ def _publish_compare(
     s4_fallback: bool = False,
     cache_answers: bool = False,
 ) -> CompareResponse:
-    labels = ANSWER_LABELS[: len(techniques)]
+    labels = ANSWER_LABELS[: len(runs)]
     blind: dict[str, str] = {}
     answers: list[CompareAnswerOut] = []
     meta_answers: dict[str, Any] = {}
     agent = data_agent()
-    for order, (label, technique_id, run) in enumerate(zip(labels, techniques, runs)):
+    for order, (label, run) in enumerate(zip(labels, runs)):
+        technique_id = str(
+            run.get("technique_id")
+            or (techniques[order] if order < len(techniques) else "")
+            or "identity"
+        )
         reply = str(run.get("answer") or "")
         tokens_in = int(run.get("tokens_in") or 0)
         tokens_out = int(run.get("tokens_out") or max(1, len(reply) // 4))
@@ -287,13 +291,14 @@ def _cached_compare_runs(
     techniques: list[str],
     kb_fingerprint: Optional[str],
 ) -> Optional[list[dict[str, Any]]]:
+    """Reusa respuestas cacheadas sin falsear latency_ms (conserva la medición original)."""
     agent = data_agent()
     runs: list[dict[str, Any]] = []
     for technique_id in techniques:
         hit = agent.recall_answer(question, technique_id, kb_fingerprint)
         if not hit:
             return None
-        runs.append(dict(hit, technique_id=technique_id, latency_ms=0))
+        runs.append(dict(hit, technique_id=technique_id, from_cache=True))
     return runs
 
 
@@ -324,8 +329,35 @@ def handle_compare(
     body: CompareRequest,
     background: Optional[BackgroundTasks] = None,
 ) -> CompareResponse:
+    if not (body.text or "").strip():
+        raise api_error("COMPARE_EMPTY_QUERY")
+    if not body.techniques:
+        raise api_error("COMPARE_TECHNIQUES_MISSING")
     started_at = time.perf_counter()
     techniques = _resolve_compare_techniques(body)
+    # #region agent log
+    try:
+        import json
+        import pathlib
+
+        payload = {
+            "sessionId": "0cd35a",
+            "runId": "post-fix",
+            "hypothesisId": "F",
+            "location": "http/compare.py:handle_compare",
+            "message": "compare_start",
+            "data": {
+                "techniques": list(techniques),
+                "q_len": len(body.text or ""),
+                "history_n": len(body.history or []),
+            },
+            "timestamp": int(time.time() * 1000),
+        }
+        with pathlib.Path("/app/prototipo/debug-0cd35a.log").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+    # #endregion
     mapping = body.to_inbound_mapping()
     if mapping.get("conversation_id") is None:
         mapping["conversation_id"] = alloc_conversation_id()
@@ -394,12 +426,9 @@ def handle_compare(
         UnknownMethodError,
         UnknownSequenceError,
     ) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise http_exception_from_api(exc, where="POST /v1/compare") from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="No se pudo generar la respuesta con el modelo.",
-        ) from exc
+        raise api_error("COMPARE_MODEL_FAILED") from exc
 
     runs = [
         {
@@ -457,6 +486,30 @@ def handle_compare(
         cache_answers=True,
     )
     _enqueue_ragas_rescore(run_id, background)
+    # #region agent log
+    try:
+        import json
+        import pathlib
+
+        payload = {
+            "sessionId": "0cd35a",
+            "runId": "post-fix",
+            "hypothesisId": "F",
+            "location": "http/compare.py:handle_compare",
+            "message": "compare_done",
+            "data": {
+                "techniques": list(techniques),
+                "answers_n": len(response.answers or []),
+                "elapsed_ms": int((time.perf_counter() - started_at) * 1000),
+                "mode": response.mode,
+            },
+            "timestamp": int(time.time() * 1000),
+        }
+        with pathlib.Path("/app/prototipo/debug-0cd35a.log").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+    # #endregion
     return response
 
 
@@ -510,9 +563,10 @@ def _arm_stats_from_meta(
     meta: dict[str, Any],
     *,
     conversation_id: Optional[int] = None,
+    include_db_ragas: bool = True,
 ) -> list[CompareArmStatsOut]:
     answers = meta.get("answers") if isinstance(meta.get("answers"), dict) else {}
-    db_rows = _ragas_rows_for_conversation(conversation_id)
+    db_rows = _ragas_rows_for_conversation(conversation_id) if include_db_ragas else []
     question = str(meta.get("question") or "")
     arms: list[CompareArmStatsOut] = []
     for label in sorted(blind.keys()):
@@ -593,26 +647,31 @@ def handle_compare_choice(
     conversation_id: Optional[int],
     choice: str,
     participant_id: Optional[str] = None,
+    background_tasks: Optional[BackgroundTasks] = None,
 ) -> CompareChoiceResponse:
     key = str(conversation_id or "anon")
-    state = None
-    try:
-        from prototipo.lab.store import get_store
-
-        state = get_store().snapshot()
-    except Exception:
-        state = None
     agent = data_agent()
-    blind = agent.get_blind(key, state)
+    state = None
+    blind = agent.get_blind(key)
+    if not blind:
+        try:
+            from prototipo.lab.store import get_store
+
+            state = get_store().snapshot()
+        except Exception:
+            state = None
+        blind = agent.get_blind(key, state)
     if choice not in blind:
-        raise HTTPException(
-            status_code=404,
-            detail="No hay una comparación ciega para esa conversación o etiqueta.",
-        )
+        raise api_error("COMPARE_BLIND_NOT_FOUND")
     technique_id = blind[choice]
     meta = agent.get_compare_meta(key, state)
-    arms = _arm_stats_from_meta(blind, meta, conversation_id=conversation_id)
-    if participant_id:
+    arms = _arm_stats_from_meta(
+        blind, meta, conversation_id=conversation_id, include_db_ragas=False
+    )
+
+    def persist_choice() -> None:
+        if not participant_id:
+            return
         try:
             from prototipo.lab.service import lab_service
 
@@ -623,8 +682,66 @@ def handle_compare_choice(
                 participant_id,
                 conversation_id=conversation_id,
             )
-        except Exception:
+            # #region agent log
+            try:
+                import json
+                import pathlib
+                import time
+
+                payload = {
+                    "sessionId": "0cd35a",
+                    "runId": "post-fix",
+                    "hypothesisId": "D",
+                    "location": "http/compare.py:persist_choice",
+                    "message": "save_compare_ok",
+                    "data": {
+                        "participant_id_len": len(str(participant_id)),
+                        "choice": choice,
+                        "conversation_id": conversation_id,
+                    },
+                    "timestamp": int(time.time() * 1000),
+                }
+                with (pathlib.Path("/app/prototipo/debug-0cd35a.log")).open(
+                    "a", encoding="utf-8"
+                ) as fh:
+                    fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+            except Exception:
+                pass
+            # #endregion
+        except Exception as exc:
+            # #region agent log
+            try:
+                import json
+                import pathlib
+                import time
+
+                payload = {
+                    "sessionId": "0cd35a",
+                    "runId": "post-fix",
+                    "hypothesisId": "D",
+                    "location": "http/compare.py:persist_choice",
+                    "message": "save_compare_fail",
+                    "data": {
+                        "participant_id_len": len(str(participant_id or "")),
+                        "exc": type(exc).__name__,
+                        "msg": str(exc)[:200],
+                    },
+                    "timestamp": int(time.time() * 1000),
+                }
+                with (pathlib.Path("/app/prototipo/debug-0cd35a.log")).open(
+                    "a", encoding="utf-8"
+                ) as fh:
+                    fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+            except Exception:
+                pass
+            # #endregion
             _LOG.exception("lab: no se pudo registrar la elección compare")
+
+    if participant_id:
+        if background_tasks is not None:
+            background_tasks.add_task(persist_choice)
+        else:
+            persist_choice()
     return CompareChoiceResponse(
         ok=True,
         choice=choice,  # type: ignore[arg-type]

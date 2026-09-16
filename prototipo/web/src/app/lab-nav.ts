@@ -6,9 +6,10 @@ export interface LabNavItem {
 
 export const PARTICIPANT_NAV: LabNavItem[] = [
   { path: "/participante/consentimiento", label: "Consentimiento", kicker: "Participante · 01" },
-  { path: "/participante/chat", label: "Chat", kicker: "Participante · 02" },
-  { path: "/participante/resumen", label: "Resumen", kicker: "Participante · 03" },
-  { path: "/participante/feedback", label: "Feedback", kicker: "Participante · 04" },
+  { path: "/participante/ficha", label: "Tus datos", kicker: "Participante · 02" },
+  { path: "/participante/chat", label: "Chat", kicker: "Participante · 03" },
+  { path: "/participante/resumen", label: "Resumen", kicker: "Participante · 04" },
+  { path: "/participante/feedback", label: "Cierre", kicker: "Participante · 05" },
 ];
 
 export const ADMIN_NAV: LabNavItem[] = [

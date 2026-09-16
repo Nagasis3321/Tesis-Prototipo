@@ -10,6 +10,7 @@ from prototipo.core.message_filter import (
     MODE_SIMPLE,
     filter_message,
     has_tramite_signal,
+    should_search_history_questions,
 )
 
 
@@ -22,6 +23,15 @@ def test_filter_routes_trivial_to_simple_and_tramite_to_context():
 
     dni = filter_message("¿Cómo tramito el DNI en RENAPER?")
     assert dni.mode == MODE_CONTEXT
+    antigripal = filter_message(
+        "¿Quiénes deben aplicarse la vacuna antigripal en Misiones?"
+    )
+    assert antigripal.mode == MODE_CONTEXT
+    assert antigripal.intent == "tramite"
+    calendario = filter_message(
+        "¿Cuáles son las vacunas del calendario de vacunación en Misiones?"
+    )
+    assert calendario.mode == MODE_CONTEXT
     assert dni.intent == "tramite"
     assert dni.needs_rating is True
     assert dni.reply == ""
@@ -30,6 +40,17 @@ def test_filter_routes_trivial_to_simple_and_tramite_to_context():
     assert mixed.mode == MODE_CONTEXT
     assert has_tramite_signal("horario EMSA")
     assert filter_message("¿dónde?").mode == MODE_CONTEXT
+
+
+def test_new_tramite_does_not_search_history_questions():
+    emsa = "¿Cómo denuncio un corte de luz ante EMSA?"
+    atm = "¿Dónde pago el impuesto inmobiliario de ATM?"
+    follow = "¿y el horario?"
+    follow_emsa = "¿y el horario de EMSA?"
+    assert should_search_history_questions(emsa) is False
+    assert should_search_history_questions(atm) is False
+    assert should_search_history_questions(follow) is True
+    assert should_search_history_questions(follow_emsa) is False
 
 
 def test_filter_followup_uses_history_but_not_without_it():

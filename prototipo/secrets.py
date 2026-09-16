@@ -59,7 +59,23 @@ def anthropic_api_key() -> str | None:
 def anthropic_model() -> str:
     load_secrets()
     model = (os.environ.get("ANTHROPIC_MODEL") or "").strip()
-    return model or "claude-sonnet-4-20250514"
+    return model or "claude-haiku-4-5-20251001"
+
+
+def anthropic_max_tokens() -> int:
+    """Tope de tokens de SALIDA. El prompt ElMisio pide ≤180 palabras (~240 tok)."""
+    load_secrets()
+    raw = (os.environ.get("ANTHROPIC_MAX_TOKENS") or "").strip()
+    if raw.isdigit():
+        return max(64, min(int(raw), 4096))
+    return 512
+
+
+def anthropic_prompt_cache() -> bool:
+    """Cachea la plantilla de sistema entre las 3 llamadas paralelas de compare."""
+    load_secrets()
+    raw = (os.environ.get("ANTHROPIC_PROMPT_CACHE") or "1").strip().lower()
+    return raw not in {"0", "false", "no", "off"}
 
 
 def live_llm_enabled() -> bool:

@@ -263,6 +263,22 @@
   background: #171717;
 }
 
+.same-q {
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--accent);
+  border-radius: 14px;
+  padding: 0.7rem 0.75rem 0.8rem;
+  background: #141414;
+}
+
+.same-q-comment {
+  margin: 0 0 0.65rem;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.72rem;
+  color: #8e8ea0;
+  line-height: 1.35;
+}
+
 .option-list {
   display: grid;
   gap: 0.65rem;
@@ -314,6 +330,7 @@
   background: #121212;
   border-radius: 8px;
   padding: 0.3rem 0.4rem;
+  border: 1px solid transparent;
 }
 
 .ficha dt {
@@ -329,6 +346,22 @@
   font-size: 0.78rem;
   line-height: 1.3;
   font-weight: 600;
+}
+
+.ficha div.best {
+  border: 1px solid color-mix(in srgb, #10a37f 55%, #3a3a3a);
+  background: #10a37f14;
+}
+
+.best-tag {
+  display: inline-block;
+  margin-left: 0.28rem;
+  font-size: 0.58rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #10a37f;
+  font-weight: 700;
+  vertical-align: middle;
 }
 
 .answer-body {

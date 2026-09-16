@@ -92,7 +92,7 @@ export class QuestionModelsModalComponent {
   }
 
   pick(row: PromptModel): void {
-    if (!this.canAsk || this.answered(row)) {
+    if (this.answered(row) || !this.canAsk) {
       return;
     }
     this.ask.emit(row.prompt);

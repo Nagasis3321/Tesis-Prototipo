@@ -1,9 +1,9 @@
-import { HttpErrorResponse } from "@angular/common/http";
 import { Component, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { Router, RouterLink } from "@angular/router";
 import { AdminAuthService } from "../../admin-auth.service";
 import { BrandMarkComponent } from "../../components/brand-mark/brand-mark.component";
+import { formatApiError } from "../../error-report";
 import { LabStore } from "../../lab.store";
 
 @Component({
@@ -34,22 +34,9 @@ export class LoginViewComponent {
       this.lab.refresh();
       await this.router.navigate(["/administracion/panel"]);
     } catch (err) {
-      this.error = loginMessage(err);
+      this.error = formatApiError(err);
     } finally {
       this.busy = false;
     }
   }
-}
-
-function loginMessage(err: unknown): string {
-  if (err instanceof HttpErrorResponse) {
-    const detail = err.error?.detail;
-    if (typeof detail === "string" && detail.trim()) {
-      return detail;
-    }
-    if (err.status === 503) {
-      return "Administración no configurada. Completá TESIS_ADMIN_PASSWORD y TESIS_JWT_SECRET en prototipo/.env.";
-    }
-  }
-  return "No se pudo iniciar sesión.";
 }

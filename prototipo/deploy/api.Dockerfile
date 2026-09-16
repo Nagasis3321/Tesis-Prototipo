@@ -24,6 +24,7 @@ COPY ChatBot_ElMisio-GitLab/backend /app/ChatBot_ElMisio-GitLab/backend
 
 ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1
+ENV GIT_PYTHON_REFRESH=quiet
 ENV ELMISIO_BACKEND_ROOT=/app/ChatBot_ElMisio-GitLab/backend
 ENV HF_HOME=/app/.hf-cache
 

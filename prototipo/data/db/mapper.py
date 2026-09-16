@@ -292,7 +292,9 @@ def _trace_out(row: LabTrace) -> dict[str, Any]:
             "confianza": row.likert_confianza,
             "overall": row.likert_overall,
         }
-    return {
+    metrics = dump_from_orm(row)
+    compare_label = metrics.get("compare_label")
+    out = {
         "id": row.trace_id,
         "session_id": row.session_id,
         "participant_id": row.participant_id,
@@ -303,7 +305,7 @@ def _trace_out(row: LabTrace) -> dict[str, Any]:
         "tokens_in": row.tokens_in,
         "tokens_out": row.tokens_out,
         "latency_ms": row.latency_ms,
-        **dump_from_orm(row),
+        **metrics,
         "retrieved": row.retrieved,
         "kb_fingerprint": row.kb_fingerprint,
         "api_version": row.api_version,
@@ -315,6 +317,10 @@ def _trace_out(row: LabTrace) -> dict[str, Any]:
         "s4_fallback": row.s4_fallback,
         "at": row.at,
     }
+    # Top-level explícito para reconstruir A/B/C en chat/resumen del participante.
+    if isinstance(compare_label, str) and compare_label.strip():
+        out["compare_label"] = compare_label.strip()
+    return out
 
 
 def _run_out(row: LabCompareRun) -> dict[str, Any]:

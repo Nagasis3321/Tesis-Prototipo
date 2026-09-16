@@ -27,6 +27,19 @@ header {
   background: #121212;
 }
 
+.dismiss {
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: #d6d6de;
+  background: #1f1f1f;
+  border: 1px solid #3a3a3a;
+  border-radius: 10px;
+  padding: 0.45rem 0.7rem;
+  cursor: pointer;
+}
+
 .kicker {
   margin: 0 0 0.2rem;
   font-size: 0.72rem;
@@ -174,6 +187,8 @@ h2 {
 
 .option.on {
   border-color: var(--accent-local);
+  box-shadow: 0 0 0 2px var(--accent-local);
+  background: color-mix(in srgb, var(--accent-local) 22%, #121212);
 }
 
 .option.dim {

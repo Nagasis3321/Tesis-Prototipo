@@ -31,6 +31,9 @@ export class AnswerOptionsModalComponent implements OnChanges {
   @Input() error = "";
   @Input() picked: AnswerLabel | "" = "";
   @Input() closable = false;
+  @Input() reviewing = false;
+  @Input() seedUtilidad = 0;
+  @Input() seedCompletitud = 0;
 
   @Output() closed = new EventEmitter<void>();
   @Output() generate = new EventEmitter<void>();
@@ -39,6 +42,7 @@ export class AnswerOptionsModalComponent implements OnChanges {
 
   utilidad = 0;
   completitud = 0;
+  submitting = false;
   /** Opción visible en el carrusel móvil (un solo recuadro). */
   viewingLabel: AnswerLabel | "" = "";
 
@@ -48,6 +52,13 @@ export class AnswerOptionsModalComponent implements OnChanges {
     }
     if (changes["picked"] && this.picked) {
       this.viewingLabel = this.picked;
+    }
+    if (changes["open"]) {
+      this.submitting = false;
+      if (this.open) {
+        this.utilidad = this.seedUtilidad || 0;
+        this.completitud = this.seedCompletitud || 0;
+      }
     }
   }
 
@@ -74,7 +85,7 @@ export class AnswerOptionsModalComponent implements OnChanges {
   }
 
   pick(label: AnswerLabel): void {
-    if (this.loading) {
+    if (this.loading || this.submitting) {
       return;
     }
     this.viewingLabel = label;
@@ -86,20 +97,25 @@ export class AnswerOptionsModalComponent implements OnChanges {
   }
 
   canConfirm(): boolean {
-    return !!this.picked && this.utilidad >= 1 && this.completitud >= 1 && !this.loading;
+    return (
+      !!this.picked &&
+      this.utilidad >= 1 &&
+      this.completitud >= 1 &&
+      !this.loading &&
+      !this.submitting
+    );
   }
 
   submit(): void {
     if (!this.canConfirm() || !this.picked) {
       return;
     }
+    this.submitting = true;
     this.confirm.emit({
       choice: this.picked,
       utilidad: this.utilidad,
       completitud: this.completitud,
     });
-    this.utilidad = 0;
-    this.completitud = 0;
   }
 
   tone(label: string): string {

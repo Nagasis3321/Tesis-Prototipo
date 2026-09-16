@@ -105,7 +105,9 @@
       @if (error) {
         <p class="err">{{ error }}</p>
       }
-      <button type="submit" class="cta" [disabled]="!canSave()">Guardar y ir al chat</button>
+      <button type="submit" class="cta" [disabled]="!canSave() || busy">
+        {{ busy ? "Guardando…" : "Guardar y ir al chat" }}
+      </button>
     </form>
   </div>
 </section>

@@ -6,6 +6,7 @@ import { DataTableAction, DataTableColumn } from "../../components/data-table/da
 import { LabStore } from "../../lab.store";
 import { deepCamel } from "../../lab-map";
 import { methodLabel } from "../../method-label";
+import { clientError, formatErrorForUi } from "../../error-report";
 
 type TabId = "v1" | "v2" | "v3" | "v4" | "v5";
 type LikertPreset = "all" | "lt3" | "ge4" | "mid";
@@ -649,7 +650,7 @@ export class HipotesisViewComponent implements OnInit {
         }
       },
       error: () => {
-        this.error.set("No se pudo cargar el tablero. ¿Estás autenticada como admin?");
+        this.error.set(formatErrorForUi(clientError("LAB_HIPOTESIS_BOARD_FAILED")));
         this.loading.set(false);
       },
     });
@@ -675,12 +676,12 @@ export class HipotesisViewComponent implements OnInit {
     this.inspect.set(null);
     this.inspectError.set("");
     if (!id) {
-      this.inspectError.set("Esa fila no tiene score_id para inspeccionar.");
+      this.inspectError.set(formatErrorForUi(clientError("LAB_HIPOTESIS_INSPECT_NO_SCORE")));
       return;
     }
     this.lab.researchInspect(id).subscribe({
       next: (payload) => this.inspect.set(deepCamel(payload) as InspectCard),
-      error: () => this.inspectError.set("No se pudo abrir la instancia."),
+      error: () => this.inspectError.set(formatErrorForUi(clientError("LAB_HIPOTESIS_INSPECT_FAILED"))),
     });
   }
 

@@ -17,8 +17,8 @@ def test_health_and_phases(client):
     health = client.get("/v1/health").json()
     assert health["ok"] is True
     assert health["prompt_default"] == "off"
-    assert health["release"] == "1.1"
-    assert health["llm"] in {"echo", "claude", "extractive"}
+    assert health["release"] == "1.2"
+    assert health["llm"] in {"echo", "claude", "haiku", "extractive"}
     phases = client.get("/v1/phases").json()
     assert phases["S1"]["in_container"] is True
     assert phases["S4"]["in_container"] is True

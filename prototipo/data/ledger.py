@@ -312,11 +312,13 @@ def record_compare_choice(
     choice: str,
     winner_id: str,
     participant_id: Optional[str] = None,
+    replace_existing: bool = False,
 ) -> dict[str, Any]:
     ledger = ensure_ledger(state)
     cid = str(conversation_id or "anon")
     stamp = int(datetime.now(timezone.utc).timestamp() * 1000)
     run_id = None
+    old_winner = None
     runs = ledger.get("compare_runs") or []
     for index in range(len(runs) - 1, -1, -1):
         row = runs[index]
@@ -324,6 +326,7 @@ def record_compare_choice(
             continue
         if participant_id and row.get("participant_id") and row.get("participant_id") != participant_id:
             continue
+        old_winner = row.get("winner_id")
         row["choice"] = choice
         row["winner_id"] = winner_id
         run_id = row.get("id")
@@ -338,12 +341,17 @@ def record_compare_choice(
         "at": now_iso(),
     }
     ledger.setdefault("compare_choices", []).append(payload)
+    # Keep pending_blind so the tester can reopen A/B/C and change the pick.
+    if replace_existing:
+        if old_winner and str(old_winner) != str(winner_id or ""):
+            touch_technique(state, str(old_winner), n_selected=-1)
+            if winner_id:
+                touch_technique(state, winner_id, n_selected=1)
+        return payload
     if winner_id:
         touch_technique(state, winner_id, n_selected=1)
     if participant_id:
         bump_quota(state, participant_id, choices=1)
-    pending = ledger.get("pending_blind") or {}
-    pending.pop(cid, None)
     return payload
 
 

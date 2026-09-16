@@ -15,6 +15,9 @@ export interface RichBlock {
 const TOKEN =
   /(\*\*[^*]+\*\*|\b(?:RENAPER|ANSES|DNI|CUIL|IMUSA|Municipalidad|Hospital|Registro Civil|Mi ANSES)\b|\b\d{1,2}[./-]\d{1,2}(?:[./-]\d{2,4})?\b|\b\d{1,2}(?::\d{2})\s*(?:hs|h|horas)?\b|\b\d{1,2}\s*(?:hs|horas)\b|\b\d{1,2}\s*(?:a|hasta)\s*\d{1,2}(?::\d{2})?\s*(?:hs|h|horas)?\b|\b(?:requisitos?|turno|horarios?|certificado|inscripci[oó]n|boleto|licencia|documentaci[oó]n|sedes?|plazos?)\b|\b\$\s?\d[\d.]*)/gi;
 
+const FACT_TOKEN =
+  /(\b(?:RENAPER|ANSES|DNI|CUIL|IMUSA|Municipalidad|Hospital|Registro Civil|Mi ANSES)\b|\b\d{1,2}[./-]\d{1,2}(?:[./-]\d{2,4})?\b|\b\d{1,2}(?::\d{2})\s*(?:hs|h|horas)?\b|\b\d{1,2}\s*(?:hs|horas)\b|\b\d{1,2}\s*(?:a|hasta)\s*\d{1,2}(?::\d{2})?\s*(?:hs|h|horas)?\b|\b\$\s?\d[\d.]*)/gi;
+
 export function parseAnswer(raw: string): RichBlock[] {
   const text = displayAnswer(raw);
   if (!text) {
@@ -49,15 +52,15 @@ export function parseAnswer(raw: string): RichBlock[] {
 export function extractFacts(raw: string, limit = 4): string[] {
   const text = displayAnswer(raw);
   const found: string[] = [];
-  TOKEN.lastIndex = 0;
-  let match = TOKEN.exec(text);
+  FACT_TOKEN.lastIndex = 0;
+  let match = FACT_TOKEN.exec(text);
   while (match && found.length < limit) {
     const clean = unwrapBold(match[0]).replace(/\s+/g, " ").trim();
     const skip = /^\*{0,2}\d{1,2}\*{0,2}$/.test(clean);
     if (clean && !skip && !found.some((item) => item.toLowerCase() === clean.toLowerCase())) {
       found.push(clean);
     }
-    match = TOKEN.exec(text);
+    match = FACT_TOKEN.exec(text);
   }
   return found.slice(0, limit);
 }

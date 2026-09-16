@@ -18,6 +18,7 @@ LongLLMLingua reusa este motor en el paso fine: no cambiar la firma de
 from __future__ import annotations
 
 import importlib.util
+import os
 from typing import Any
 
 from prototipo.compression.contract import (
@@ -40,17 +41,57 @@ from prototipo.core.identity import ApproxTokenCounter
 BACKEND_AUTO = "auto"
 
 
+def _allow_model_download() -> bool:
+    return os.environ.get("S5_ALLOW_MODEL_DOWNLOAD", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "si",
+        "sí",
+    }
+
+
+def _llmlingua2_weights_cached(model_name: str | None = None) -> bool:
+    """True si el snapshot HF ya está en disco (sin pegarle a la red)."""
+    try:
+        from huggingface_hub import try_to_load_from_cache  # type: ignore
+    except Exception:
+        return False
+    name = (model_name or "").strip() or (
+        "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank"
+    )
+    try:
+        # config.json basta para saber que el repo está materializado.
+        path = try_to_load_from_cache(repo_id=name, filename="config.json")
+        return bool(path) and path != "___not_found___"
+    except Exception:
+        return False
+
+
 def llmlingua_lib_available() -> bool:
     """True si el paquete `llmlingua` está importable (sin cargar pesos)."""
-    return importlib.util.find_spec("llmlingua") is not None
+    try:
+        return importlib.util.find_spec("llmlingua") is not None
+    except (ValueError, ModuleNotFoundError):
+        return False
 
 
-def resolve_backend(requested: str) -> str:
-    """Resuelve auto|library|offline. Default de catálogo: auto → library si hay lib."""
+def resolve_backend(requested: str, *, model_name: str | None = None) -> str:
+    """Resuelve auto|library|offline.
+
+    `auto` sin pesos en caché y sin `S5_ALLOW_MODEL_DOWNLOAD` → offline inmediato
+    (Docker local no cuelga compare en HuggingFace). `library` explícito sigue
+    intentando, con timeout/fallback en `apply`.
+    """
     name = (requested or BACKEND_AUTO).strip().lower()
-    if name == BACKEND_AUTO:
-        return BACKEND_LIBRARY if llmlingua_lib_available() else BACKEND_OFFLINE
+    if name == BACKEND_OFFLINE:
+        return BACKEND_OFFLINE
     if name == BACKEND_LIBRARY:
+        return BACKEND_LIBRARY if llmlingua_lib_available() else BACKEND_OFFLINE
+    # auto (default)
+    if not llmlingua_lib_available():
+        return BACKEND_OFFLINE
+    if _allow_model_download() or _llmlingua2_weights_cached(model_name):
         return BACKEND_LIBRARY
     return BACKEND_OFFLINE
 
@@ -140,9 +181,93 @@ class LLMLingua2Engine:
 
     def apply(self, inp: TechniqueInput) -> TechniqueOutput:
         requested = inp.param_str("backend", BACKEND_AUTO).lower()
-        backend = resolve_backend(requested)
+        model_name = inp.param_str("model_name", "") or None
+        backend = resolve_backend(requested, model_name=model_name)
         if backend == BACKEND_LIBRARY:
-            return self._library(inp, requested_backend=requested)
+            from concurrent.futures import ThreadPoolExecutor
+            from concurrent.futures import TimeoutError as FuturesTimeout
+
+            # Defensa extra: si igual intenta library y HF cuelga, cortar a los 12s.
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                fut = pool.submit(self._library, inp, requested_backend=requested)
+                try:
+                    return fut.result(timeout=12)
+                except FuturesTimeout as exc:
+                    err: Exception = TimeoutError(
+                        "llmlingua2 library timeout 12s (HF/PromptCompressor)"
+                    )
+                    err.__cause__ = exc
+                except Exception as exc:  # noqa: BLE001
+                    err = exc
+            # #region agent log
+            try:
+                import json
+                import pathlib
+                import time
+
+                payload = {
+                    "sessionId": "0cd35a",
+                    "runId": "post-fix",
+                    "hypothesisId": "F",
+                    "location": "llmlingua2/engine.py:apply",
+                    "message": "library_fallback_offline",
+                    "data": {
+                        "method_id": inp.method_id,
+                        "exc": type(err).__name__,
+                        "msg": str(err)[:200],
+                    },
+                    "timestamp": int(time.time() * 1000),
+                }
+                with pathlib.Path("/app/prototipo/debug-0cd35a.log").open(
+                    "a", encoding="utf-8"
+                ) as fh:
+                    fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+            except Exception:
+                pass
+            # #endregion
+            offline = self._offline(inp, requested_backend=requested)
+            offline.warnings = list(offline.warnings or [])
+            offline.warnings.append(
+                f"{inp.method_id}: library falló ({type(err).__name__}); "
+                "fallback offline (sin PromptCompressor / sin descarga HF)."
+            )
+            offline.extras = {
+                **(offline.extras or {}),
+                "library_fallback": True,
+                "library_error": f"{type(err).__name__}: {err}"[:240],
+            }
+            return offline
+        if requested in {BACKEND_AUTO, BACKEND_LIBRARY} and backend == BACKEND_OFFLINE:
+            out = self._offline(inp, requested_backend=requested)
+            out.warnings = list(out.warnings or [])
+            out.warnings.append(
+                f"{inp.method_id}: sin pesos HF en caché y S5_ALLOW_MODEL_DOWNLOAD "
+                "off → offline inmediato (evita colgar compare)."
+            )
+            out.extras = {**(out.extras or {}), "library_fallback": True}
+            # #region agent log
+            try:
+                import json
+                import pathlib
+                import time
+
+                payload = {
+                    "sessionId": "0cd35a",
+                    "runId": "post-fix",
+                    "hypothesisId": "F",
+                    "location": "llmlingua2/engine.py:apply",
+                    "message": "skip_library_no_cache",
+                    "data": {"method_id": inp.method_id, "requested": requested},
+                    "timestamp": int(time.time() * 1000),
+                }
+                with pathlib.Path("/app/prototipo/debug-0cd35a.log").open(
+                    "a", encoding="utf-8"
+                ) as fh:
+                    fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+            except Exception:
+                pass
+            # #endregion
+            return out
         return self._offline(inp, requested_backend=requested)
 
     def _offline(self, inp: TechniqueInput, *, requested_backend: str) -> TechniqueOutput:

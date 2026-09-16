@@ -171,13 +171,22 @@ def test_default_backend_is_auto():
     assert technique.default_params.get("task_agnostic") is True
 
 
-def test_resolve_backend_auto_falls_back_without_lib():
-    if HAS_LLMLINGUA:
-        assert resolve_backend("auto") == BACKEND_LIBRARY
-    else:
+def test_resolve_backend_auto_falls_back_without_lib(monkeypatch):
+    if not HAS_LLMLINGUA:
         assert resolve_backend("auto") == BACKEND_OFFLINE
+        assert resolve_backend("library") == BACKEND_OFFLINE
+    else:
+        # Sin permiso de descarga ni pesos: auto → offline (no colgar HF).
+        monkeypatch.delenv("S5_ALLOW_MODEL_DOWNLOAD", raising=False)
+        monkeypatch.setattr(
+            "prototipo.compression.modules.llmlingua2.engine._llmlingua2_weights_cached",
+            lambda model_name=None: False,
+        )
+        assert resolve_backend("auto") == BACKEND_OFFLINE
+        assert resolve_backend("library") == BACKEND_LIBRARY
+        monkeypatch.setenv("S5_ALLOW_MODEL_DOWNLOAD", "1")
+        assert resolve_backend("auto") == BACKEND_LIBRARY
     assert resolve_backend("offline") == BACKEND_OFFLINE
-    assert resolve_backend("library") == BACKEND_LIBRARY
 
 
 def test_auto_without_llmlingua_uses_offline_proxy():
@@ -189,11 +198,11 @@ def test_auto_without_llmlingua_uses_offline_proxy():
     assert any("auto→offline" in w for w in out.warnings)
 
 
-def test_library_backend_raises_without_downloading_promptcompressor():
+def test_library_backend_falls_back_offline_without_package():
     if HAS_LLMLINGUA:
-        pytest.skip("llmlingua instalado; no forzamos ImportError")
-    with pytest.raises(ImportError, match="llmlingua|LLMLingua"):
-        _apply(params={"target_tokens": 30, "backend": "library"})
+        pytest.skip("llmlingua instalado; no forzamos fallback offline")
+    out = _apply(params={"target_tokens": 30, "backend": "library"})
+    assert out.extras["backend"] == BACKEND_OFFLINE
 
 
 @pytest.mark.skipif(not HAS_LLMLINGUA, reason="llmlingua no instalado")
@@ -247,7 +256,10 @@ def test_library_path_mocked_without_install():
     fake_mod = MagicMock()
     fake_mod.PromptCompressor = MagicMock(return_value=fake_compressor)
 
-    with patch.dict("sys.modules", {"llmlingua": fake_mod}):
+    with patch.dict("sys.modules", {"llmlingua": fake_mod}), patch(
+        "prototipo.compression.modules.llmlingua2.engine.llmlingua_lib_available",
+        return_value=True,
+    ):
         out = _apply(
             params={
                 "target_tokens": 40,

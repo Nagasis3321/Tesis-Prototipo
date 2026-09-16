@@ -1,7 +1,7 @@
 """Inventario de bibliotecas del prototipo de tesis.
 
-Fuente de verdad para GET /v1/libraries. Distingue lo que ya corre en S1–S4
-de lo previsto para S5 (reducción), S6 (prompt/LLM) y S7 (evaluación).
+Fuente de verdad para GET /v1/libraries. Distingue S1–S4 en el chat,
+S5 en el catálogo de reducción, S6 opt-in de generación y S7 (lab + RAGAS).
 El frontend no importa este módulo: lo consume por HTTP.
 """
 
@@ -236,7 +236,7 @@ def libraries_inventory() -> dict[str, Any]:
                     {
                         "name": "MetricsObserver",
                         "pip": None,
-                        "why": "Tokens/latencia en extras; no RAGAS aún",
+                        "why": "Tokens/latencia en extras; RAGAS va por RagasObserver",
                     },
                     {
                         "name": "DataManagerAgent",
@@ -267,7 +267,7 @@ def libraries_inventory() -> dict[str, Any]:
                         "name": "ragas",
                         "pip": "ragas",
                         "in_image": True,
-                        "why": "Métricas reference-free del anteproyecto (lib instalada; observer aún stub)",
+                        "why": "Métricas reference-free; RagasObserver persiste en lab_ragas_scores",
                     },
                     {
                         "name": "pandas",

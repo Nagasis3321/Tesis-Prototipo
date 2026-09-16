@@ -55,4 +55,6 @@ REQUIRED_PROMPT_MARKERS = (
     "Si es otro hospital",
     "sin opciones A/B/C",
     "filtro local",
+    "SOLO el texto para el ciudadano",
+    "sin markdown",
 )

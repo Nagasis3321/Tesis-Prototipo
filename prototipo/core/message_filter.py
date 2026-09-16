@@ -54,6 +54,10 @@ _ACK = {
 }
 
 _TRAMITE_PHRASES = (
+    "agencia tributaria",
+    "clave fiscal",
+    "situacion fiscal",
+    "situación fiscal",
     "carta organica",
     "boleto estudiantil",
     "certificado de domicilio",
@@ -63,15 +67,20 @@ _TRAMITE_PHRASES = (
     "hospital madariaga",
     "mi anses",
     "cuadros tarifarios",
+    "vacuna antigripal",
+    "calendario de vacunacion",
+    "calendario de vacunación",
 )
 
 _TRAMITE_TOKENS = {
     "anses",
     "arancel",
     "atiende",
+    "atm",
     "boleto",
     "castracion",
     "certificado",
+    "clave",
     "comisaria",
     "conducir",
     "constancia",
@@ -88,6 +97,7 @@ _TRAMITE_TOKENS = {
     "emsa",
     "estudiantil",
     "factura",
+    "fiscal",
     "fotocopia",
     "horario",
     "horarios",
@@ -115,8 +125,17 @@ _TRAMITE_TOKENS = {
     "tramitar",
     "tramito",
     "transporte",
+    "tributaria",
     "turno",
     "turnos",
+    "vacuna",
+    "vacunas",
+    "vacunacion",
+    "vacunatorio",
+    "vacunatorios",
+    "antigripal",
+    "calendario",
+    "gripe",
 }
 
 _FOLLOWUP_PHRASES = (
@@ -204,6 +223,17 @@ def is_followup(text: str) -> bool:
     if compact.startswith("y ") or compact.startswith("y el") or compact.startswith("y la"):
         return True
     return any(phrase in compact for phrase in _FOLLOWUP_PHRASES)
+
+
+def should_search_history_questions(text: str) -> bool:
+    """Buscar chunks de preguntas previas solo si el turno actual es follow-up
+    y no nombra su propio trámite. Cada pregunta nueva toma la fuente de verdad.
+    """
+    if not is_followup(text):
+        return False
+    from prototipo.evaluation.answer_logic import infer_domain
+
+    return infer_domain(text) is None
 
 
 def history_has_tramite(history: Optional[Iterable[HistoryItem]]) -> bool:

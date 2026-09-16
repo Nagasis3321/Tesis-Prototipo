@@ -26,7 +26,6 @@ from prototipo.http.contracts import (
     PhaseTrace,
     SourceHit,
 )
-from prototipo.http.lexical import fill_empty_candidates
 
 _LOG = logging.getLogger(__name__)
 _EXCERPT = 280
@@ -206,29 +205,58 @@ def handle_chat(body: ChatRequest) -> ChatResponse:
     try:
         kind = method_kind(chosen)
     except UnknownMethodError as exc:
-        from fastapi import HTTPException
+        from prototipo.core.api_errors import http_exception_from_api
 
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise http_exception_from_api(exc, where="POST /v1/chat") from exc
 
     decision = filter_message(body.text, body.history)
     if decision.is_simple:
+        # #region agent log
+        try:
+            from prototipo.lab.service import _agent_dbg
+
+            _agent_dbg(
+                "C",
+                "http/chat.py:handle_chat",
+                "chat_simple_no_trace",
+                {
+                    "intent": decision.intent,
+                    "reason": decision.reason,
+                    "has_participant": bool(body.participant_id),
+                    "query": (body.text or "")[:80],
+                },
+            )
+        except Exception:
+            pass
+        # #endregion
         return _simple_chat_response(body, inbound, decision, chosen, kind)
+
+    from prototipo.http.s4_runtime import run_s4_cached
 
     registry = get_default_registry()
     config = _s4_config()
-    pipeline = registry.build_pipeline(config)
     fallback_reason: Optional[str] = None
     retrieve_ms = 0
     try:
-        result = pipeline.run_until_s4(inbound)
+        result = run_s4_cached(
+            inbound,
+            build_pipeline=lambda: registry.build_pipeline(_s4_config()),
+            build_fallback=lambda: registry.build_pipeline(_identity_config()),
+        )
         retrieve_ms = max(0, int((time.perf_counter() - started) * 1000))
+        if result.extras.get("from_cache"):
+            fallback_reason = None
+        elif result.extras.get("retriever") == "lexical_pdf":
+            fallback_reason = None
+            config["retriever"] = "lexical_pdf"
     except Exception as exc:
         fallback_reason = str(exc)
         config = _identity_config()
-        pipeline = registry.build_pipeline(config)
-        result = pipeline.run_until_s4(inbound)
+        result = run_s4_cached(
+            inbound,
+            build_pipeline=lambda: registry.build_pipeline(config),
+        )
         retrieve_ms = max(0, int((time.perf_counter() - started) * 1000))
-    result = fill_empty_candidates(result)
     if result.extras.get("retriever") == "lexical_pdf":
         fallback_reason = None
         config["retriever"] = "lexical_pdf"
@@ -236,9 +264,9 @@ def handle_chat(body: ChatRequest) -> ChatResponse:
     try:
         reduced = apply_method(chosen, result.user_message, result.candidates)
     except (UnknownMethodError, UnknownSequenceError) as exc:
-        from fastapi import HTTPException
+        from prototipo.core.api_errors import http_exception_from_api
 
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise http_exception_from_api(exc, where="POST /v1/chat") from exc
     result.candidates.chunks = list(reduced.chunks or [])
 
     prompt_built = False
@@ -246,10 +274,14 @@ def handle_chat(body: ChatRequest) -> ChatResponse:
     reply = _local_reply(result)
     if body.generate:
         from prototipo.http.llm import COMPARE_TEMPLATE, build_prompt, resolve_runtime_llm
+        from prototipo.core.api_errors import api_error
 
         packed = build_prompt(result.user_message, reduced, chosen, COMPARE_TEMPLATE)
         t_llm = time.perf_counter()
-        llm_result = resolve_runtime_llm().complete(packed)
+        try:
+            llm_result = resolve_runtime_llm().complete(packed)
+        except Exception as exc:
+            raise api_error("CHAT_GENERATION_FAILED") from exc
         llm_ms = max(0, int((time.perf_counter() - t_llm) * 1000))
         reply = llm_result.text
         prompt_built = True
@@ -315,7 +347,35 @@ def _log_lab_chat(
             s4_fallback=response.phases.S4.status == "fallback",
             metrics=metrics,
         )
+        # #region agent log
+        from prototipo.lab.service import _agent_dbg
+
+        _agent_dbg(
+            "C",
+            "http/chat.py:_log_lab_chat",
+            "chat_trace_saved",
+            {
+                "participant_id": body.participant_id,
+                "method_id": response.method_id,
+                "query": (body.text or "")[:80],
+                "mode": response.mode,
+            },
+        )
+        # #endregion
     except Exception:
+        # #region agent log
+        try:
+            from prototipo.lab.service import _agent_dbg
+
+            _agent_dbg(
+                "C",
+                "http/chat.py:_log_lab_chat",
+                "chat_trace_failed",
+                {"participant_id": body.participant_id, "query": (body.text or "")[:80]},
+            )
+        except Exception:
+            pass
+        # #endregion
         _LOG.exception("lab: no se pudo registrar el turno de chat")
         return
 

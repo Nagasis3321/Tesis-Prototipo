@@ -48,6 +48,13 @@ class ContextGenerator(Protocol):
 
 GenerateFn = Callable[..., LabeledContextBundle]
 
+CONTROL_TECHNIQUE_ID = "identity"
+
+
+def is_control_technique(technique_id: str) -> bool:
+    """C0: contexto S4 sin comprimir. No se recorta en S5 ni en el foco de trámite."""
+    return (technique_id or "").strip().lower() == CONTROL_TECHNIQUE_ID
+
 
 def _default_generate_fn(
     user_message: UserMessage,
@@ -74,7 +81,7 @@ def _call_labeled_api(
     reduced = labeled.reduced
     from prototipo.core.pipeline import DEFAULT_TEMPLATE as _DEFAULT
 
-    if template != _DEFAULT:
+    if template != _DEFAULT and not is_control_technique(labeled.technique_id):
         from prototipo.generation.tramite_focus import focus_reduced_context
 
         reduced = focus_reduced_context(labeled.reduced, user_message)
@@ -113,6 +120,11 @@ def run_labeled_api_calls(
 ) -> LabeledApiBundle:
     """Una tubería por técnica en paralelo: comprimir y llamar al LLM a la vez.
 
+    El control `identity` se encola primero (contexto S4 sin recortar) para que
+    su `llm.complete` vuele mientras las otras técnicas comprimen. Cada brazo
+    sigue midiendo su propio `reduce_ms`, `llm_ms`, `tokens_in` / `tokens_out`.
+    El `order` de presentación A/B/C no cambia.
+
     `started_at` es `time.perf_counter()` de cuando llegó el mensaje del
     usuario. `wall_ms` de cada resultado cuenta hasta que esa técnica responde.
     `retrieve_ms` es el S4 compartido (desde t=0 hasta chunks listos).
@@ -133,12 +145,16 @@ def run_labeled_api_calls(
     if not reqs:
         return LabeledApiBundle(user_message=user_message, results=[])
 
-    if generate_fn is None:
+    pairs = list(zip(reqs, specs))
+    control_pairs = [pair for pair in pairs if is_control_technique(pair[0].technique_id)]
+    other_pairs = [pair for pair in pairs if not is_control_technique(pair[0].technique_id)]
+    workers = max(1, min(int(max_workers), MAX_PARALLEL_TECHNIQUES, len(reqs)))
+    if generate_fn is None and control_pairs:
         from prototipo.generation import warm_generation_catalog
 
-        warm_generation_catalog()
-
-    workers = max(1, min(int(max_workers), MAX_PARALLEL_TECHNIQUES, len(reqs)))
+        warm_generation_catalog(
+            method_ids=[pair[0].technique_id for pair in control_pairs]
+        )
 
     def _pipeline(pair: tuple[TechniqueRequest, TechniqueSpec]) -> LabeledApiResult:
         req, spec = pair
@@ -178,7 +194,15 @@ def run_labeled_api_calls(
         return result
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        results = list(pool.map(_pipeline, zip(reqs, specs)))
+        futures = [pool.submit(_pipeline, pair) for pair in control_pairs]
+        if generate_fn is None and other_pairs:
+            from prototipo.generation import warm_generation_catalog
+
+            warm_generation_catalog(
+                method_ids=[pair[0].technique_id for pair in other_pairs]
+            )
+        futures.extend(pool.submit(_pipeline, pair) for pair in other_pairs)
+        results = [future.result() for future in futures]
 
     results.sort(key=lambda item: item.order)
     return LabeledApiBundle(user_message=user_message, results=results)

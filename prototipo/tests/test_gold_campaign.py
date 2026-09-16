@@ -119,6 +119,33 @@ def test_bootstrap_upgrades_stale_compare_triple_to_freeze_six(tmp_path):
     assert "rerank_then_truncate" not in methods
 
 
+def test_catalog_pick_keeps_gold_id_during_assigned_block(tmp_path):
+    store = reset_store(tmp_path / "catalog-pick.sqlite")
+    lab = LabService(store)
+    invited = lab.invite()
+    pid = invited["state"]["current_id"]
+    lab.accept_consent(pid)
+    lab.assign_block(pid)
+    person = next(p for p in store.snapshot()["participants"] if p["id"] == pid)
+    assigned = set(person["assigned"]["gold_query_ids"])
+    other = next(item for item in GOLD if item["id"] not in assigned)
+    lab.record_from_chat(
+        participant_id=pid,
+        question=other["prompt"],
+        answer="Respuesta de un modelo elegido en el catálogo.",
+        method_id="identity",
+        conversation_id=1,
+        retrieved=2,
+        tokens_in=10,
+        tokens_out=8,
+        latency_ms=12,
+    )
+    traces = [row for row in store.snapshot()["traces"] if row["participant_id"] == pid]
+    assert traces
+    assert traces[-1]["query_id"] == other["id"]
+    assert traces[-1]["query"] == other["prompt"]
+
+
 def test_libre_query_id_after_gold_block(tmp_path):
     store = reset_store(tmp_path / "libre.sqlite")
     lab = LabService(store)
@@ -165,3 +192,124 @@ def test_apply_canonical_keeps_custom_g16():
     ids = [item["id"] for item in out["gold"]]
     assert changed is True or "G16" in ids
     assert "G01" in ids and "G15" in ids and "G16" in ids
+
+
+def test_pick_gold_skips_duplicate_prompts():
+    cloned = dict(GOLD[0], id="G99")
+    picked = _pick_gold([*GOLD, cloned], 15, "dup-seed")
+    assert "G99" not in picked
+    assert len(picked) == 15
+    assert len(set(picked)) == 15
+
+
+def test_assign_block_does_not_reset_in_progress_index(tmp_path):
+    store = reset_store(tmp_path / "idempotent.sqlite")
+    lab = LabService(store)
+    invited = lab.invite()
+    pid = invited["state"]["current_id"]
+    lab.accept_consent(pid)
+    first = lab.assign_block(pid)
+    person = next(p for p in first["state"]["participants"] if p["id"] == pid)
+    original = list(person["assigned"]["gold_query_ids"])
+
+    def bump(state):
+        row = next(p for p in state["participants"] if p["id"] == pid)
+        row["assigned"]["current_query_index"] = 2
+        return state
+
+    store.mutate(bump)
+    again = lab.assign_block(pid)
+    person = next(p for p in again["state"]["participants"] if p["id"] == pid)
+    assert person["assigned"]["gold_query_ids"] == original
+    assert person["assigned"]["current_query_index"] == 2
+
+
+def test_identify_assigns_ten_distinct_gold(tmp_path):
+    store = reset_store(tmp_path / "identify-gold.sqlite")
+    lab = LabService(store)
+    out = lab.identify(
+        email="nuevo@ugd.edu.ar",
+        dni="30111222",
+        first_name="Ana",
+        last_name="Pérez",
+        create=True,
+    )
+    person = out["state"]["participants"][0]
+    ids = person["assigned"]["gold_query_ids"]
+    assert len(ids) == 10
+    assert len(set(ids)) == 10
+
+
+def test_repeated_gold_question_does_not_skip_the_next_slot(tmp_path):
+    store = reset_store(tmp_path / "repeat-g01.sqlite")
+    lab = LabService(store)
+    invited = lab.invite()
+    pid = invited["state"]["current_id"]
+    lab.accept_consent(pid)
+    lab.assign_block(pid)
+
+    def force_order(state):
+        person = next(p for p in state["participants"] if p["id"] == pid)
+        rest = [gid for gid in person["assigned"]["gold_query_ids"] if gid != "G01"]
+        person["assigned"]["gold_query_ids"] = ["G01", *rest]
+        person["assigned"]["current_query_index"] = 0
+        return state
+
+    store.mutate(force_order)
+    g01 = next(item for item in GOLD if item["id"] == "G01")
+    lab.record_from_chat(
+        participant_id=pid,
+        question=g01["prompt"],
+        answer="primera",
+        method_id="identity",
+        conversation_id=1,
+        retrieved=2,
+        tokens_in=10,
+        tokens_out=8,
+        latency_ms=12,
+    )
+    lab.save_likert({"utilidad": 4, "completitud": 4}, pid)
+    after_first = next(p for p in store.snapshot()["participants"] if p["id"] == pid)
+    assert after_first["assigned"]["current_query_index"] == 1
+
+    lab.record_from_chat(
+        participant_id=pid,
+        question=g01["prompt"],
+        answer="segunda, la misma",
+        method_id="identity",
+        conversation_id=2,
+        retrieved=2,
+        tokens_in=10,
+        tokens_out=8,
+        latency_ms=12,
+    )
+    lab.save_likert({"utilidad": 3, "completitud": 3}, pid)
+    after_repeat = next(p for p in store.snapshot()["participants"] if p["id"] == pid)
+    assert after_repeat["assigned"]["current_query_index"] == 1
+    traces = [row for row in store.snapshot()["traces"] if row["participant_id"] == pid]
+    assert all(row["query_id"] == "G01" or row["query"] == g01["prompt"] for row in traces if row["query"] == g01["prompt"])
+
+
+def test_unmatched_question_during_gold_block_is_libre(tmp_path):
+    store = reset_store(tmp_path / "libre-mid.sqlite")
+    lab = LabService(store)
+    invited = lab.invite()
+    pid = invited["state"]["current_id"]
+    lab.accept_consent(pid)
+    lab.assign_block(pid)
+    lab.record_from_chat(
+        participant_id=pid,
+        question="informacion sobre dni",
+        answer="no era la consulta gold",
+        method_id="identity",
+        conversation_id=1,
+        retrieved=1,
+        tokens_in=8,
+        tokens_out=6,
+        latency_ms=9,
+    )
+    traces = [row for row in store.snapshot()["traces"] if row["participant_id"] == pid]
+    assert traces[-1]["query_id"] == "L01"
+    person = next(p for p in store.snapshot()["participants"] if p["id"] == pid)
+    assert person["assigned"]["current_query_index"] == 0
+

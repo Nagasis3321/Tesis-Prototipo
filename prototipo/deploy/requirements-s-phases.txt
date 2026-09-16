@@ -9,7 +9,7 @@ pydantic>=2.0.0
 # S2 — tokenizer alineable al LLM
 tiktoken>=0.7.0
 
-# S5 — reducción de contexto (técnica aún stub; la lib queda instalada)
+# S5 — LLMLingua-2 (lib en imagen; el catálogo cae a offline si no hay pesos HF)
 llmlingua>=0.2.2
 nltk>=3.8
 

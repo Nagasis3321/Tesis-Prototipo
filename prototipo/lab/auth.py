@@ -31,15 +31,50 @@ def _rounds() -> int:
 
 
 class AuthError(Exception):
-    def __init__(self, message: str, status_code: int = 401) -> None:
+    def __init__(
+        self,
+        message: str = "",
+        status_code: int | None = None,
+        *,
+        code: str | None = None,
+        hint: str | None = None,
+        where: str | None = None,
+    ) -> None:
+        if code:
+            from prototipo.core.error_catalog import ERRORS
+
+            edef = ERRORS.get(code)
+            if edef is not None:
+                message = message or edef.message
+                if status_code is None:
+                    status_code = edef.status
+                if hint is None:
+                    hint = edef.hint
+                if where is None:
+                    where = edef.where
+        if status_code is None:
+            status_code = 401
         super().__init__(message)
+        self.message = message
         self.status_code = status_code
+        self.code = code
+        self.hint = hint or ""
+        self.where = where or ""
 
 
 def reset_auth_state() -> None:
     global _PASSWORD_HASH
     _REFRESH.clear()
     _PASSWORD_HASH = None
+    try:
+        from prototipo.data import keys
+        from prototipo.data.cache.factory import get_cache
+
+        cache = get_cache()
+        for key in cache.keys(f"{keys.AUTH_REFRESH}:*"):
+            cache.delete(key)
+    except Exception:
+        pass
 
 
 def admin_username() -> str:
@@ -51,7 +86,7 @@ def jwt_secret() -> str:
     load_secrets()
     secret = (os.environ.get("TESIS_JWT_SECRET") or "").strip()
     if len(secret) < 16:
-        raise AuthError("Falta TESIS_JWT_SECRET (mínimo 16 caracteres).", 503)
+        raise AuthError(code="AUTH_JWT_SECRET_MISSING")
     return secret
 
 
@@ -66,7 +101,7 @@ def _password_hash() -> str:
         return preset
     raw = (os.environ.get("TESIS_ADMIN_PASSWORD") or "").strip()
     if not raw:
-        raise AuthError("Administración no configurada: falta TESIS_ADMIN_PASSWORD.", 503)
+        raise AuthError(code="AUTH_LOGIN_ADMIN_NOT_CONFIGURED")
     _PASSWORD_HASH = hash_password(raw)
     return _PASSWORD_HASH
 
@@ -112,27 +147,69 @@ def encode_jwt(payload: dict[str, Any], *, ttl_sec: int) -> str:
 
 
 def decode_jwt(token: str, *, expected_typ: str) -> dict[str, Any]:
+    invalid = "AUTH_REFRESH_INVALID" if expected_typ == "refresh" else "AUTH_TOKEN_INVALID"
+    expired = "AUTH_REFRESH_EXPIRED" if expected_typ == "refresh" else "AUTH_SESSION_EXPIRED"
     parts = (token or "").split(".")
     if len(parts) != 3:
-        raise AuthError("Token inválido.")
+        raise AuthError(code=invalid)
     header_b, claims_b, sig_b = parts
     msg = f"{header_b}.{claims_b}".encode()
     expected = hmac.new(jwt_secret().encode("utf-8"), msg, hashlib.sha256).digest()
     try:
         given = _b64url_decode(sig_b)
     except Exception as exc:
-        raise AuthError("Token inválido.") from exc
+        raise AuthError(code=invalid) from exc
     if not hmac.compare_digest(expected, given):
-        raise AuthError("Token inválido.")
+        raise AuthError(code=invalid)
     try:
         payload = json.loads(_b64url_decode(claims_b))
     except Exception as exc:
-        raise AuthError("Token inválido.") from exc
+        raise AuthError(code=invalid) from exc
     if payload.get("typ") != expected_typ:
-        raise AuthError("Token inválido.")
+        raise AuthError(code=invalid)
     if int(payload.get("exp") or 0) < int(time.time()):
-        raise AuthError("La sesión expiró. Volvé a ingresar.")
+        raise AuthError(code=expired)
     return payload
+
+
+def _refresh_store(jti: str, username: str, ttl_sec: int) -> None:
+    """Memoria + Redis: el refresh sobrevive restart/multi-worker si hay cache."""
+    _REFRESH[jti] = {"sub": username, "exp": time.time() + ttl_sec}
+    try:
+        from prototipo.data import keys
+        from prototipo.data.cache.factory import get_cache
+
+        get_cache().set(keys.auth_refresh(jti), username, ttl_sec)
+    except Exception:
+        pass
+
+
+def _refresh_take(jti: str) -> Optional[dict[str, Any]]:
+    rec = _REFRESH.pop(jti, None)
+    try:
+        from prototipo.data import keys
+        from prototipo.data.cache.factory import get_cache
+
+        cache = get_cache()
+        key = keys.auth_refresh(jti)
+        username = cache.get(key)
+        cache.delete(key)
+        if username:
+            return {"sub": username, "exp": time.time() + max(1, REFRESH_TTL_SEC)}
+    except Exception:
+        pass
+    return rec
+
+
+def _refresh_drop(jti: str) -> None:
+    _REFRESH.pop(jti, None)
+    try:
+        from prototipo.data import keys
+        from prototipo.data.cache.factory import get_cache
+
+        get_cache().delete(keys.auth_refresh(jti))
+    except Exception:
+        pass
 
 
 def issue_tokens(username: str) -> dict[str, Any]:
@@ -150,7 +227,7 @@ def issue_tokens(username: str) -> dict[str, Any]:
         {"sub": username, "role": "admin", "typ": "refresh", "jti": jti},
         ttl_sec=REFRESH_TTL_SEC,
     )
-    _REFRESH[jti] = {"sub": username, "exp": time.time() + REFRESH_TTL_SEC}
+    _refresh_store(jti, username, REFRESH_TTL_SEC)
     return {
         "token_type": "Bearer",
         "access_token": access,
@@ -163,26 +240,26 @@ def issue_tokens(username: str) -> dict[str, Any]:
 def login(username: str, password: str) -> dict[str, Any]:
     user = (username or "").strip()
     if not user or not password:
-        raise AuthError("Hacen falta usuario y contraseña.")
+        raise AuthError(code="AUTH_LOGIN_MISSING_FIELDS")
     if not hmac.compare_digest(user, admin_username()):
         verify_password(password, hash_password("invalid"))
-        raise AuthError("Usuario o contraseña incorrectos.")
+        raise AuthError(code="AUTH_LOGIN_BAD_CREDENTIALS")
     if not verify_password(password, _password_hash()):
-        raise AuthError("Usuario o contraseña incorrectos.")
+        raise AuthError(code="AUTH_LOGIN_BAD_CREDENTIALS")
     return issue_tokens(user)
 
 
 def refresh_tokens(refresh_token: str) -> dict[str, Any]:
     payload = decode_jwt(refresh_token, expected_typ="refresh")
     jti = str(payload.get("jti") or "")
-    rec = _REFRESH.pop(jti, None)
+    rec = _refresh_take(jti)
     if rec is None:
-        raise AuthError("El refresco ya no es válido. Iniciá sesión de nuevo.")
+        raise AuthError(code="AUTH_REFRESH_INVALID")
     if rec["exp"] < time.time():
-        raise AuthError("El refresco expiró. Iniciá sesión de nuevo.")
+        raise AuthError(code="AUTH_REFRESH_EXPIRED")
     username = str(payload.get("sub") or rec.get("sub") or "")
     if username != admin_username():
-        raise AuthError("El refresco ya no es válido. Iniciá sesión de nuevo.")
+        raise AuthError(code="AUTH_REFRESH_INVALID")
     return issue_tokens(username)
 
 
@@ -192,14 +269,14 @@ def revoke_refresh(refresh_token: str) -> None:
     except AuthError:
         return
     jti = str(payload.get("jti") or "")
-    _REFRESH.pop(jti, None)
+    _refresh_drop(jti)
 
 
 def require_access(token: Optional[str]) -> str:
     if not token:
-        raise AuthError("Hace falta iniciar sesión de administrador.")
+        raise AuthError(code="AUTH_TOKEN_MISSING")
     payload = decode_jwt(token, expected_typ="access")
     username = str(payload.get("sub") or "")
     if username != admin_username():
-        raise AuthError("Hace falta iniciar sesión de administrador.")
+        raise AuthError(code="AUTH_TOKEN_INVALID")
     return username

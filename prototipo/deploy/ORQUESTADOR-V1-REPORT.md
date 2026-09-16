@@ -1,5 +1,7 @@
 # Informe orquestador V1 — gate pre-GitHub / VPS
 
+> Histórico del 2026-09-08. El corte vigente es **1.2** (campaña local 5 testers × 5 gold, Likert sin clonar `last_turn`). No uses este archivo como checklist de deuda actual: S5 ya no está en stubs.
+
 Fecha de corrida local: 2026-09-08.
 
 ## Veredicto
@@ -38,7 +40,7 @@ Testers creados en la campaña: `P-1013`, `P-1014`, `P-1015`.
 
 ## Deuda aceptable (no bloquea 3 testers)
 
-- Técnicas S5 de papers en stubs (salvo truncate / identity).
+- (Histórico 2026-09-08) Técnicas S5 de papers en stubs — **superado en 1.2** (catálogo extractivo offline).
 - Compare ciego y gold: existen; la campaña usó chat+likert.
 - Bind mount `prototipo/` en compose: útil en dev; **comentar en VPS**.
 - Postgres/Redis publicados en host: OK en lab local; endurecer en VPS.

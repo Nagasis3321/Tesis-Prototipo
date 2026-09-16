@@ -47,7 +47,7 @@ export function promptAnswered(prompt: string, asked: readonly string[]): boolea
   }
   return asked.some((item) => {
     const other = normalizePrompt(item);
-    return other === target || other.includes(target) || target.includes(other);
+    return !!other && other === target;
   });
 }
 

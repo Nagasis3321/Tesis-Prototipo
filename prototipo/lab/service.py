@@ -5,8 +5,11 @@ El chat es el instrumento. Acá vive el log: consentimiento, muestra, trazas, co
 
 from __future__ import annotations
 
+import json
 import os
+import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Optional
 
 from prototipo.data.agent import data_agent
@@ -42,9 +45,35 @@ from prototipo.lab.store import LabStore, get_store
 
 
 class LabError(Exception):
-    def __init__(self, message: str, status_code: int = 400) -> None:
+    def __init__(
+        self,
+        message: str = "",
+        status_code: int | None = None,
+        *,
+        code: str | None = None,
+        hint: str | None = None,
+        where: str | None = None,
+    ) -> None:
+        if code:
+            from prototipo.core.error_catalog import ERRORS
+
+            edef = ERRORS.get(code)
+            if edef is not None:
+                message = message or edef.message
+                if status_code is None:
+                    status_code = edef.status
+                if hint is None:
+                    hint = edef.hint
+                if where is None:
+                    where = edef.where
+        if status_code is None:
+            status_code = 400
         super().__init__(message)
+        self.message = message
         self.status_code = status_code
+        self.code = code
+        self.hint = hint or ""
+        self.where = where or ""
 
 
 def now_iso() -> str:
@@ -60,15 +89,28 @@ def _hash(text: str) -> int:
 
 
 def _pick_gold(gold: list[dict[str, Any]], n: int, seed: str) -> list[str]:
-    """Sortea hasta `n` ids del banco. Con pool > n, cada semilla (tester) ve otro subconjunto."""
-    copy = [item for item in gold if item.get("id")]
+    """Sortea hasta `n` ids distintos. Un mismo prompt no entra dos veces."""
+    unique: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    seen_prompts: set[str] = set()
+    for item in gold:
+        gid = str(item.get("id") or "").strip()
+        if not gid or gid in seen_ids:
+            continue
+        prompt_key = " ".join(str(item.get("prompt") or "").split()).casefold()
+        if prompt_key and prompt_key in seen_prompts:
+            continue
+        seen_ids.add(gid)
+        if prompt_key:
+            seen_prompts.add(prompt_key)
+        unique.append(item)
     h = _hash(seed)
-    for i in range(len(copy) - 1, 0, -1):
+    for i in range(len(unique) - 1, 0, -1):
         h = (h * 1664525 + 1013904223) & 0xFFFFFFFF
         j = h % (i + 1)
-        copy[i], copy[j] = copy[j], copy[i]
+        unique[i], unique[j] = unique[j], unique[i]
     take = max(0, int(n))
-    return [str(item["id"]) for item in copy[:take]]
+    return [str(item["id"]) for item in unique[:take]]
 
 
 def _shuffle(items: list[str], seed: str) -> list[str]:
@@ -91,7 +133,7 @@ def _normalize_likert(scores: dict[str, Any]) -> dict[str, int]:
     utilidad = int(scores.get("utilidad") or 0)
     completitud = int(scores.get("completitud") or 0)
     if not 1 <= utilidad <= 5 or not 1 <= completitud <= 5:
-        raise LabError("Utilidad y completitud van de 1 a 5.")
+        raise LabError(code="LAB_LIKERT_OUT_OF_RANGE")
     overall = int(scores.get("overall") or 0)
     if not 1 <= overall <= 5:
         overall = int(round((utilidad + completitud) / 2))
@@ -117,6 +159,60 @@ def normalize_email(raw: str) -> str:
 
 def normalize_dni(raw: str) -> str:
     return "".join(ch for ch in (raw or "") if ch.isdigit())
+
+
+def _agent_dbg(hypothesis_id: str, location: str, message: str, data: dict[str, Any]) -> None:
+    # #region agent log
+    payload = {
+        "sessionId": "23bb71",
+        "hypothesisId": hypothesis_id,
+        "location": location,
+        "message": message,
+        "data": data,
+        "timestamp": int(time.time() * 1000),
+    }
+    line = json.dumps(payload, ensure_ascii=False, default=str) + "\n"
+    for target in (
+        Path(r"f:\Tesis\debug-23bb71.log"),
+        Path(__file__).resolve().parents[2] / "debug-23bb71.log",
+    ):
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("a", encoding="utf-8") as handle:
+                handle.write(line)
+        except OSError:
+            continue
+    try:
+        import urllib.request
+
+        req = urllib.request.Request(
+            "http://127.0.0.1:7384/ingest/4562f0ed-9bd1-4152-b378-ccb078651fec",
+            data=line.encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "X-Debug-Session-Id": "23bb71",
+            },
+            method="POST",
+        )
+        urllib.request.urlopen(req, timeout=0.4)
+    except Exception:
+        pass
+    # #endregion
+
+
+def _next_participant_slot(people: list[dict[str, Any]]) -> tuple[str, str]:
+    """Siguiente P-NNNN sin chocar con huecos (len+1 colisionaba)."""
+    used: list[int] = []
+    for person in people:
+        raw = str(person.get("id") or "")
+        if not raw.startswith("P-"):
+            continue
+        try:
+            used.append(int(raw[2:]))
+        except ValueError:
+            continue
+    n = max(used, default=1000) + 1
+    return f"P-{n}", f"T-{n:X}"
 
 
 def _blank_person(pid: str, code: str) -> dict[str, Any]:
@@ -264,10 +360,10 @@ class LabService:
                 raw_dni = person.get("dni")
             dni_n = normalize_dni(str(raw_dni or ""))
             if not given or not dni_n:
-                raise LabError("Hacen falta nombre y DNI.", 400)
+                raise LabError(code="LAB_PROFILE_MISSING_NAME_DNI")
             other = _find_by_dni(state.get("participants") or [], dni_n)
             if other is not None and other.get("id") != person.get("id"):
-                raise LabError("Ese DNI ya está asociado a otro registro.", 409)
+                raise LabError(code="LAB_PROFILE_DNI_DUPLICATE")
             person["first_name"] = given
             if family:
                 person["last_name"] = family
@@ -300,6 +396,7 @@ class LabService:
             }
             if person.get("status") == "invited":
                 person["status"] = "in_progress"
+            self._ensure_assignment(person, state)
             return state
 
         self.store.mutate(mut)
@@ -308,32 +405,35 @@ class LabService:
     def assign_block(self, participant_id: Optional[str] = None) -> dict[str, Any]:
         def mut(state: dict[str, Any]) -> dict[str, Any]:
             person = self._require(state, participant_id)
-            protocol_cfg = state["protocol"]
-            n_gold = int(protocol_cfg.get("gold_per_session") or GOLD_PER_SESSION)
-            gold_ids = _pick_gold(
-                state["gold"] or GOLD,
-                n_gold,
-                f"{protocol_cfg.get('seed')}-{person['id']}",
-            )
-            methods = _canonical_methods(f"{protocol_cfg.get('seed')}-{person['id']}")
-            person["assigned"] = {
-                "seed": f"{protocol_cfg.get('seed')}-{person['id']}",
-                "protocol": "compare",
-                "gold_query_ids": gold_ids,
-                "method_ids": methods,
-                "current_query_index": 0,
-            }
-            assign_techniques(
-                state,
-                person["id"],
-                methods,
-                seed=str(person["assigned"]["seed"]),
-            )
-            person["status"] = "in_progress"
+            self._ensure_assignment(person, state)
             return state
 
         self.store.mutate(mut)
         return self.session_bundle(participant_id)
+
+    def _ensure_assignment(self, person: dict[str, Any], state: dict[str, Any]) -> None:
+        """Sortea el bloque gold una sola vez. No reinicia un cupo ya asignado."""
+        assigned = person.get("assigned") or {}
+        ids = [str(item).strip() for item in (assigned.get("gold_query_ids") or []) if item]
+        methods = [str(item).strip() for item in (assigned.get("method_ids") or []) if item]
+        if ids and methods:
+            return
+        protocol_cfg = state["protocol"]
+        n_gold = int(protocol_cfg.get("gold_per_session") or GOLD_PER_SESSION)
+        seed = str(assigned.get("seed") or f"{protocol_cfg.get('seed')}-{person['id']}")
+        if not ids:
+            ids = _pick_gold(state["gold"] or GOLD, n_gold, seed)
+        if not methods:
+            methods = _canonical_methods(seed)
+        person["assigned"] = {
+            "seed": seed,
+            "protocol": "compare",
+            "gold_query_ids": ids,
+            "method_ids": methods,
+            "current_query_index": int(assigned.get("current_query_index") or 0),
+        }
+        assign_techniques(state, person["id"], methods, seed=seed)
+        person["status"] = "in_progress"
 
     def campaign_techniques_for_compare(
         self, participant_id: Optional[str]
@@ -380,9 +480,7 @@ class LabService:
 
     def invite(self) -> dict[str, Any]:
         def mut(state: dict[str, Any]) -> dict[str, Any]:
-            n = len(state["participants"]) + 1
-            pid = f"P-{1000 + n}"
-            code = f"T-{(1000 + n):X}"
+            pid, code = _next_participant_slot(state.setdefault("participants", []))
             state["participants"].append(_blank_person(pid, code))
             state["current_id"] = pid
             return state
@@ -402,11 +500,11 @@ class LabService:
         email_n = normalize_email(email)
         dni_n = normalize_dni(dni)
         if not email_n or not dni_n:
-            raise LabError("Hacen falta correo y DNI.", 400)
+            raise LabError(code="LAB_IDENTIFY_MISSING_EMAIL_DNI")
         given = (first_name or "").strip()
         family = (last_name or "").strip()
         if create and (not given or not family):
-            raise LabError("Para registrarte hacen falta nombre y apellido.", 400)
+            raise LabError(code="LAB_IDENTIFY_MISSING_NAME")
 
         found = False
         created = False
@@ -420,17 +518,13 @@ class LabService:
 
             if create:
                 if by_email and by_dni and by_email.get("id") != by_dni.get("id"):
-                    raise LabError(
-                        "El correo y el DNI ya están asociados a registros distintos.",
-                        409,
-                    )
+                    raise LabError(code="LAB_IDENTIFY_EMAIL_DNI_CONFLICT")
                 person = by_email or by_dni
                 if person is not None:
                     found = True
                 else:
-                    n = len(people) + 1
-                    pid = f"P-{1000 + n}"
-                    person = _blank_person(pid, f"T-{(1000 + n):X}")
+                    pid, code = _next_participant_slot(people)
+                    person = _blank_person(pid, code)
                     person["first_name"] = given
                     person["last_name"] = family
                     person["email"] = email_n
@@ -448,7 +542,7 @@ class LabService:
                 return state
 
             if person.get("status") == "excluded":
-                raise LabError("Ese registro está excluido del corte.", 403)
+                raise LabError(code="LAB_IDENTIFY_EXCLUDED")
             if given and not (person.get("first_name") or "").strip():
                 person["first_name"] = given
             if family and not (person.get("last_name") or "").strip():
@@ -461,6 +555,7 @@ class LabService:
             person["protocol_version"] = state["protocol"]["version"]
             if person.get("status") == "invited":
                 person["status"] = "in_progress"
+            self._ensure_assignment(person, state)
             state["current_id"] = person["id"]
             return state
 
@@ -476,7 +571,7 @@ class LabService:
     def save_protocol(self, patch: dict[str, Any]) -> dict[str, Any]:
         def mut(state: dict[str, Any]) -> dict[str, Any]:
             if state["protocol"].get("frozen"):
-                raise LabError("El protocolo está congelado.", 409)
+                raise LabError(code="LAB_PROTOCOL_FROZEN")
             proto = state["protocol"]
             mapping = {
                 "version": "version",
@@ -515,7 +610,7 @@ class LabService:
         def mut(state: dict[str, Any]) -> dict[str, Any]:
             prompt = (body.get("prompt") or "").strip()
             if not prompt:
-                raise LabError("Hace falta la consulta gold.")
+                raise LabError(code="LAB_GOLD_PROMPT_MISSING")
             state["gold"].append(
                 {
                     "id": next_gold_id(state["gold"]),
@@ -641,6 +736,11 @@ class LabService:
             for index, run in enumerate(runs):
                 method_id = str(run.get("technique_id") or run.get("method_id") or "identity")
                 latency_ms = int(run.get("latency_ms") or 0)
+                compare_label = (
+                    (labels or ["A", "B", "C"])[index]
+                    if labels and index < len(labels)
+                    else chr(65 + index)
+                )
                 row = {
                     "id": durable_id("TR", person["id"], index),
                     "session_id": f"S-{person['id']}",
@@ -649,6 +749,7 @@ class LabService:
                     "query": question or gold_prompt or "",
                     "answer": str(run.get("answer") or ""),
                     "method_id": method_id,
+                    "compare_label": compare_label,
                     "tokens_in": run.get("tokens_in"),
                     "tokens_out": run.get("tokens_out"),
                     "latency_ms": latency_ms,
@@ -731,44 +832,57 @@ class LabService:
         def mut(state: dict[str, Any]) -> dict[str, Any]:
             person = self._require(state, participant_id)
             likert = _normalize_likert(scores)
+            query = str(scores.get("query") or scores.get("question") or "").strip()
+            conversation_id = scores.get("conversation_id")
+            n_before = len(state.get("traces") or [])
+            path = "noop"
+            if query or conversation_id not in (None, ""):
+                if self._revise_likert(
+                    state,
+                    person,
+                    likert,
+                    query,
+                    conversation_id,
+                ):
+                    path = "revise"
+                    _agent_dbg(
+                        "B",
+                        "lab/service.py:save_likert",
+                        "likert_revise",
+                        {
+                            "participant_id": person["id"],
+                            "path": path,
+                            "query": query[:80],
+                            "n_traces": len(state.get("traces") or []),
+                        },
+                    )
+                    return state
+            rated_question = ""
 
             def attach(row: dict[str, Any]) -> dict[str, Any]:
+                nonlocal rated_question
+                rated_question = str(row.get("query") or "")
                 kind = "compare" if row.get("compare_choice") or row.get("eval_kind") == "compare" else "likert"
                 return {**row, "eval_kind": kind, "likert": likert}
 
-            patched = self._patch_unrated_trace(state, person["id"], attach)
-            if not patched:
-                turn = state.get("last_turn") or {}
-                gold_id, gold_prompt = self._resolve_query_id(
-                    person, state, str(turn.get("question") or "")
-                )
-                proto = state["protocol"]
-                state["traces"].append(
-                    {
-                        "id": durable_id("TR", person["id"]),
-                        "session_id": f"S-{person['id']}",
-                        "participant_id": person["id"],
-                        "query_id": gold_id,
-                        "query": turn.get("question") or gold_prompt or "",
-                        "answer": turn.get("answer") or "",
-                        "method_id": turn.get("method_id") or (person.get("assigned") or {}).get("method_ids", ["identity"])[0],
-                        "tokens_in": turn.get("tokens_in"),
-                        "tokens_out": turn.get("tokens_out"),
-                        "latency_ms": turn.get("latency_ms") or 0,
-                        "retrieved": turn.get("retrieved") or 0,
-                        "kb_fingerprint": proto.get("kb_fingerprint"),
-                        "api_version": proto.get("api_version"),
-                        "eval_kind": "likert",
-                        "likert": likert,
-                        "compare_choice": None,
-                        "compare_winner_id": None,
-                        "justification": "",
-                        "s4_fallback": False,
-                        "at": now_iso(),
-                    }
-                )
-            self._bump_gold(person)
-            record_likert_hit(state, person["id"])
+            patched = self._patch_unrated_trace(state, person["id"], attach, query=query)
+            if patched:
+                path = "patch"
+                self._bump_gold(person, state, rated_question)
+                record_likert_hit(state, person["id"])
+            _agent_dbg(
+                "A",
+                "lab/service.py:save_likert",
+                "likert_save",
+                {
+                    "participant_id": person["id"],
+                    "path": path,
+                    "query": query[:80],
+                    "n_before": n_before,
+                    "n_after": len(state.get("traces") or []),
+                    "cloned": False,
+                },
+            )
             return state
 
         self.store.mutate(mut)
@@ -785,6 +899,19 @@ class LabService:
     ) -> dict[str, Any]:
         def mut(state: dict[str, Any]) -> dict[str, Any]:
             person = self._require(state, participant_id)
+            cid = conversation_id or (state.get("last_turn") or {}).get("conversation_id")
+            if self._revise_compare_traces(
+                state, person, choice, winner_id, method_id, cid, justification
+            ):
+                record_compare_choice(
+                    state,
+                    conversation_id=cid,
+                    choice=choice,
+                    winner_id=winner_id,
+                    participant_id=person["id"],
+                    replace_existing=True,
+                )
+                return state
 
             def patch(row: dict[str, Any]) -> dict[str, Any]:
                 return {
@@ -831,23 +958,29 @@ class LabService:
                 )
             record_compare_choice(
                 state,
-                conversation_id=conversation_id
-                or (state.get("last_turn") or {}).get("conversation_id"),
+                conversation_id=cid,
                 choice=choice,
                 winner_id=winner_id,
                 participant_id=person["id"],
             )
+            try:
+                from prototipo.data.agent import data_agent
+
+                data_agent().forget_blind(cid)
+            except Exception:
+                pass
             return state
 
         self.store.mutate(mut)
         return self.session_bundle(participant_id)
+
 
     def save_feedback(self, body: dict[str, Any], participant_id: Optional[str] = None) -> dict[str, Any]:
         def mut(state: dict[str, Any]) -> dict[str, Any]:
             person = self._require(state, participant_id)
             overall = int(body.get("overall") or 0)
             if not 1 <= overall <= 5:
-                raise LabError("El puntaje global va de 1 a 5.")
+                raise LabError(code="LAB_FEEDBACK_OVERALL_OUT_OF_RANGE")
             state["feedback"].append(
                 {
                     "id": f"F-{int(datetime.now(timezone.utc).timestamp() * 1000)}",
@@ -910,7 +1043,7 @@ class LabService:
             if person.get("id") == pid:
                 state["current_id"] = person["id"]
                 return person
-        raise LabError("No hay un usuario con ese id.", 404)
+        raise LabError(code="LAB_PARTICIPANT_NOT_FOUND")
 
     def _current_gold(self, person: dict[str, Any], state: dict[str, Any]) -> tuple[Optional[str], str]:
         assigned = person.get("assigned") or {}
@@ -960,13 +1093,15 @@ class LabService:
     def _resolve_query_id(
         self, person: dict[str, Any], state: dict[str, Any], question: str
     ) -> tuple[Optional[str], str]:
-        gold_id, gold_prompt = self._current_gold(person, state)
-        if gold_id:
-            return gold_id, gold_prompt
         matched_id, matched_prompt = self._match_gold_prompt(state, question)
         if matched_id:
             return matched_id, matched_prompt
         q = (question or "").strip()
+        if not q:
+            gold_id, gold_prompt = self._current_gold(person, state)
+            if gold_id:
+                return gold_id, gold_prompt
+            return None, ""
         return self._libre_query_id(person, state, q), q
 
     def _patch_open_trace(
@@ -989,8 +1124,15 @@ class LabService:
             return True
         return False
 
-    def _patch_unrated_trace(self, state: dict[str, Any], participant_id: str, fn) -> bool:
+    def _patch_unrated_trace(
+        self,
+        state: dict[str, Any],
+        participant_id: str,
+        fn,
+        query: str = "",
+    ) -> bool:
         traces = state.get("traces") or []
+        wanted = (query or "").strip()
         chosen: Optional[int] = None
         fallback: Optional[int] = None
         for index in range(len(traces) - 1, -1, -1):
@@ -998,6 +1140,8 @@ class LabService:
             if row.get("participant_id") != participant_id:
                 continue
             if row.get("likert"):
+                continue
+            if wanted and str(row.get("query") or "").strip() != wanted:
                 continue
             if chosen is None and row.get("compare_choice"):
                 chosen = index
@@ -1009,12 +1153,125 @@ class LabService:
         traces[target] = fn(traces[target])
         return True
 
-    def _bump_gold(self, person: dict[str, Any]) -> None:
+    def _compare_run_for(
+        self,
+        state: dict[str, Any],
+        conversation_id: Any,
+        participant_id: str,
+    ) -> Optional[dict[str, Any]]:
+        if conversation_id in (None, ""):
+            return None
+        cid = str(conversation_id)
+        from prototipo.data.ledger import ensure_ledger
+
+        ledger = ensure_ledger(state)
+        for row in reversed(ledger.get("compare_runs") or []):
+            if str(row.get("conversation_id")) != cid:
+                continue
+            if participant_id and row.get("participant_id") and row.get("participant_id") != participant_id:
+                continue
+            return row
+        return None
+
+    def _traces_for_compare(
+        self,
+        state: dict[str, Any],
+        participant_id: str,
+        conversation_id: Any,
+        question: str,
+    ) -> list[dict[str, Any]]:
+        run = self._compare_run_for(state, conversation_id, participant_id)
+        q = (question or str((run or {}).get("question") or "")).strip()
+        methods = {
+            str(arm.get("technique_id") or arm.get("method_id") or "")
+            for arm in ((run or {}).get("arms") or [])
+        }
+        methods.discard("")
+        matched: list[dict[str, Any]] = []
+        for row in state.get("traces") or []:
+            if row.get("participant_id") != participant_id:
+                continue
+            if q and str(row.get("query") or "").strip() != q:
+                continue
+            if methods and str(row.get("method_id") or "") not in methods:
+                continue
+            matched.append(row)
+        return matched
+
+    def _revise_compare_traces(
+        self,
+        state: dict[str, Any],
+        person: dict[str, Any],
+        choice: str,
+        winner_id: str,
+        method_id: str,
+        conversation_id: Any,
+        justification: str = "",
+    ) -> bool:
+        matched = self._traces_for_compare(state, person["id"], conversation_id, "")
+        if not matched or not any(row.get("compare_choice") or row.get("likert") for row in matched):
+            return False
+        winner = str(method_id or winner_id or "")
+        for row in matched:
+            if str(row.get("method_id") or "") == winner:
+                row["eval_kind"] = "compare"
+                row["compare_choice"] = choice
+                row["compare_winner_id"] = winner_id
+                row["justification"] = justification
+            else:
+                row["compare_choice"] = None
+                row["compare_winner_id"] = None
+        return True
+
+    def _revise_likert(
+        self,
+        state: dict[str, Any],
+        person: dict[str, Any],
+        likert: dict[str, int],
+        query: str,
+        conversation_id: Any,
+    ) -> bool:
+        matched = self._traces_for_compare(state, person["id"], conversation_id, query)
+        if not matched:
+            return False
+        if not any(row.get("compare_choice") or row.get("likert") for row in matched):
+            return False
+        already = any(isinstance(row.get("likert"), dict) for row in matched)
+        for row in matched:
+            if row.get("compare_choice"):
+                row["likert"] = likert
+                row["eval_kind"] = "compare"
+            else:
+                row["likert"] = None
+        if not already:
+            q = query or str(matched[0].get("query") or "")
+            self._bump_gold(person, state, q)
+            record_likert_hit(state, person["id"])
+        return True
+
+    def _bump_gold(
+        self,
+        person: dict[str, Any],
+        state: Optional[dict[str, Any]] = None,
+        question: str = "",
+    ) -> None:
         assigned = person.get("assigned")
         if not assigned:
             return
         ids = assigned.get("gold_query_ids") or []
         idx = int(assigned.get("current_query_index") or 0)
+        if idx >= len(ids):
+            return
+        q = (question or "").strip()
+        if q and state is not None:
+            current_id = str(ids[idx])
+            current_prompt = ""
+            for item in state.get("gold") or []:
+                if str(item.get("id") or "") == current_id:
+                    current_prompt = str(item.get("prompt") or "").strip()
+                    break
+            if current_prompt and q != current_prompt:
+                return
         assigned["current_query_index"] = min(idx + 1, len(ids))
 
     def metrics_overview(self) -> dict[str, Any]:
@@ -1141,7 +1398,10 @@ class LabService:
             # Aún puede haber solo scores RAGAS sin trazas humanas.
             db_rows = self.store.list_ragas(technique_id=method_id, limit=200)
             if not db_rows:
-                raise LabError(f"No hay métricas para la técnica {method_id}.", 404)
+                raise LabError(
+                    code="LAB_METRICS_TECHNIQUE_NOT_FOUND",
+                    message=f"No hay métricas para la técnica {method_id}.",
+                )
         else:
             db_rows = self.store.list_ragas(technique_id=method_id, limit=500)
         from prototipo.evaluation.non_human import aggregate_records
@@ -1163,7 +1423,7 @@ class LabService:
         pid = (participant_id or "").strip()
         people = [p for p in (state.get("participants") or []) if p.get("id") == pid]
         if not people:
-            raise LabError("No hay un usuario con ese id.", 404)
+            raise LabError(code="LAB_METRICS_PARTICIPANT_NOT_FOUND")
         scoped = self._scope_state(state, pid)
         users = [u for u in user_stats(state) if u.get("id") == pid]
         return {

@@ -417,3 +417,6 @@ def test_rapid_records_do_not_collide_or_drop_metrics(tmp_path: Path):
     assert len(arms) == len(TECHNIQUES)
     assert {arm["technique_id"] for arm in arms} == set(TECHNIQUES)
     assert all(arm.get("reduce_ms") == SIGNATURES[arm["technique_id"]]["reduce_ms"] for arm in arms)
+    labels = [row.get("compare_label") for row in extra]
+    assert set(labels) == {chr(65 + i) for i in range(len(extra))}
+    assert all(row.get("compare_label") for row in extra)

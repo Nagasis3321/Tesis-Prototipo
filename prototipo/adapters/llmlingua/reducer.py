@@ -10,6 +10,7 @@ NO usar PromptCompressor() sin use_llmlingua2: eso es LLMLingua-1
 
 from __future__ import annotations
 
+import os
 import time
 from typing import Any, Optional, Sequence
 
@@ -96,35 +97,57 @@ class LLMLingua2Reducer:
         tokens_in = token_counter.count(origin)
         target = budget if budget is not None else self.target_tokens
 
-        # Paso 1 — instanciar el clasificador destilado (no Llama causal).
-        compressor = PromptCompressor(
-            model_name=self.model_name,
-            use_llmlingua2=True,
-            device_map=self.device_map,
-        )
-
-        # Paso 2 — compress_prompt con use_llmlingua2 despacha a
-        # compress_prompt_llmlingua2: keep/drop token-level, sin question.
-        # instruction/question vacíos = task-agnostic (no LongLLMLingua).
-        kwargs: dict[str, Any] = {
-            "context": context,
-            "instruction": "",
-            "question": "",
-            "force_context_ids": self.force_context_ids,
-            "use_context_level_filter": self.use_context_level_filter,
-            "use_token_level_filter": True,
-            "force_tokens": self.force_tokens,
-            "force_reserve_digit": self.force_reserve_digit,
+        # Sin S5_ALLOW_MODEL_DOWNLOAD: no colgar en HuggingFace (Docker local).
+        allow_download = os.environ.get("S5_ALLOW_MODEL_DOWNLOAD", "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+            "si",
+            "sí",
         }
-        if self.rate is not None:
-            kwargs["rate"] = self.rate
-        else:
-            kwargs["target_token"] = target
+        prev_env: dict[str, str | None] = {}
+        if not allow_download:
+            for key in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE"):
+                prev_env[key] = os.environ.get(key)
+                os.environ[key] = "1"
 
-        # query se ignora a propósito (task-agnostic). Queda en firma del puerto.
-        _ = query
+        try:
+            # Paso 1 — instanciar el clasificador destilado (no Llama causal).
+            compressor = PromptCompressor(
+                model_name=self.model_name,
+                use_llmlingua2=True,
+                device_map=self.device_map,
+            )
 
-        out = compressor.compress_prompt(**kwargs)
+            # Paso 2 — compress_prompt con use_llmlingua2 despacha a
+            # compress_prompt_llmlingua2: keep/drop token-level, sin question.
+            # instruction/question vacíos = task-agnostic (no LongLLMLingua).
+            kwargs: dict[str, Any] = {
+                "context": context,
+                "instruction": "",
+                "question": "",
+                "force_context_ids": self.force_context_ids,
+                "use_context_level_filter": self.use_context_level_filter,
+                "use_token_level_filter": True,
+                "force_tokens": self.force_tokens,
+                "force_reserve_digit": self.force_reserve_digit,
+            }
+            if self.rate is not None:
+                kwargs["rate"] = self.rate
+            else:
+                kwargs["target_token"] = target
+
+            # query se ignora a propósito (task-agnostic). Queda en firma del puerto.
+            _ = query
+
+            out = compressor.compress_prompt(**kwargs)
+        finally:
+            for key, value in prev_env.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
         compressed = out.get("compressed_prompt") or out.get("compressed_prompt_list") or ""
         if isinstance(compressed, list):
             compressed = "\n".join(str(x) for x in compressed)

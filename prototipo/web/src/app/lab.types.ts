@@ -101,6 +101,7 @@ export interface TraceRow {
   evalKind: EvalKind | null;
   likert: LikertScores | null;
   compareChoice: string | null;
+  compareLabel?: string | null;
   compareWinnerId: string | null;
   at: string;
 }

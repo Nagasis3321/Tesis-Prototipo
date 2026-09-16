@@ -25,10 +25,14 @@ from prototipo.core.trials import (
 MAX_WORKERS = 3
 
 
-def warm_generation_catalog(catalog=None) -> None:
-    """Importa técnicas en este hilo antes de comprimir en paralelo."""
+def warm_generation_catalog(catalog=None, method_ids=None) -> None:
+    """Importa técnicas en este hilo antes de comprimir en paralelo.
+
+    `method_ids` limita el warm a la terna del turno (y los pasos de secuencias).
+    Sin eso se importan torch/transformers de técnicas que no se van a usar.
+    """
     catalog = catalog or MethodCatalog.from_file()
-    _warm_catalog(catalog)
+    _warm_catalog(catalog, method_ids)
 
 
 def generate_labeled_contexts(
@@ -49,7 +53,7 @@ def generate_labeled_contexts(
     reqs = normalize_technique_requests(techniques)
     cands = as_candidates(candidates)
     catalog = catalog or MethodCatalog.from_file()
-    _warm_catalog(catalog)
+    _warm_catalog(catalog, [req.technique_id for req in reqs])
     if len(reqs) == 1:
         contexts = [_apply_one(reqs[0], msg, cands, catalog)]
     else:
@@ -68,14 +72,44 @@ def generate_labeled_contexts(
     )
 
 
-def _warm_catalog(catalog: MethodCatalog) -> None:
-    """Importa las clases del catálogo en este hilo.
+_WARMED_METHODS: set[str] = set()
+
+
+def _expand_method_ids(method_ids, catalog: MethodCatalog) -> list[str]:
+    """Ids de catálogo a importar: técnicas sueltas + pasos de secuencias YAML."""
+    wanted = list(method_ids) if method_ids is not None else list(catalog.known())
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in wanted:
+        tid = str(raw or "").strip()
+        if not tid:
+            continue
+        names = [tid]
+        if tid not in catalog.known():
+            try:
+                from prototipo.compression.sequence import load_sequence
+
+                names = [step.method for step in load_sequence(tid).steps]
+            except Exception:
+                names = [tid]
+        for name in names:
+            if name in catalog.known() and name not in seen:
+                seen.add(name)
+                out.append(name)
+    return out
+
+
+def _warm_catalog(catalog: MethodCatalog, method_ids=None) -> None:
+    """Importa las clases pedidas en este hilo.
 
     Evita un deadlock de importlib si varios `catalog.build` corren
     a la vez la primera vez (el paquete `techniques` se importa en paralelo).
     """
-    for method_id in catalog.known():
+    for method_id in _expand_method_ids(method_ids, catalog):
+        if method_id in _WARMED_METHODS:
+            continue
         catalog.build(method_id)
+        _WARMED_METHODS.add(method_id)
 
 
 def _copy_candidates(candidates: CandidateSet) -> CandidateSet:

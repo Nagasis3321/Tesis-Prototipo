@@ -4,6 +4,11 @@ services:
     environment:
       # Juez Claude real (misma key ANTHROPIC_* del .env). Nunca stub.
       PROTOTIPO_RAGAS_ENGINE: llm
+      # Sin pesos HF en el VPS/Docker local: fallar al instante (no colgar compare).
+      # Para bajar modelos: S5_ALLOW_MODEL_DOWNLOAD=1 y quitar estos flags.
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      S5_ALLOW_MODEL_DOWNLOAD: "0"
     # El Dockerfile no usa --reload: sin esto, el volumen monta código nuevo
     # pero uvicorn sigue con las rutas viejas hasta un restart.
     command:

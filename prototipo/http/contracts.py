@@ -142,12 +142,17 @@ class HealthResponse(BaseModel):
     ok: bool = True
     service: str = "prototipo-tesis"
     api_version: str = "v1"
-    release: str = "1.1"
+    release: str = "1.2"
     prompt_default: Literal["off"] = "off"
     llm: str = "echo"
     db: str = "unknown"
     db_ok: bool = True
     redis_ok: bool = False
+    cache_backend: str = "memory"
+    cache_ok: bool = True
+    cache_hits: int = 0
+    cache_misses: int = 0
+    cache_hit_rate: Optional[float] = None
     ragas_engine: str = "auto"
 
 

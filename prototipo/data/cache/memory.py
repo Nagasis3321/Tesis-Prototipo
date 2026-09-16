@@ -6,7 +6,7 @@ import fnmatch
 import threading
 import time
 from collections import OrderedDict
-from typing import Optional
+from typing import Optional, Sequence
 
 _MAX_KEYS = 4096
 
@@ -45,6 +45,10 @@ class MemoryCache:
             while len(self._data) > self._max:
                 self._data.popitem(last=False)
 
+    def set_many(self, items: Sequence[tuple[str, str, Optional[int]]]) -> None:
+        for key, value, ttl in items:
+            self.set(key, value, ttl)
+
     def delete(self, key: str) -> None:
         with self._lock:
             self._data.pop(key, None)
@@ -68,6 +72,12 @@ class MemoryCache:
             for key in dead:
                 self._data.pop(key, None)
             return [k for k in self._data if fnmatch.fnmatch(k, pattern)]
+
+    def clear_prefix(self, prefix: str) -> None:
+        with self._lock:
+            dead = [k for k in self._data if k.startswith(prefix)]
+            for key in dead:
+                self._data.pop(key, None)
 
     def clear(self) -> None:
         with self._lock:

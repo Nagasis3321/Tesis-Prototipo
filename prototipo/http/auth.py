@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
@@ -23,19 +23,11 @@ class RefreshIn(BaseModel):
     refresh_token: str = ""
 
 
-def _raise(exc: AuthError) -> None:
-    raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-
-
 def require_admin(
     creds: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
 ) -> str:
     token = creds.credentials if creds and creds.scheme.lower() == "bearer" else None
-    try:
-        return require_access(token)
-    except AuthError as exc:
-        _raise(exc)
-        raise
+    return require_access(token)
 
 
 def _audit_auth(action: str, summary: str, extra: Optional[dict] = None) -> None:
@@ -63,8 +55,7 @@ def auth_login(body: LoginIn) -> dict:
             f"login fallido para {(body.username or '').strip() or 'vacío'}",
             extra={"username": (body.username or "").strip()},
         )
-        _raise(exc)
-        raise
+        raise exc
     try:
         from prototipo.http.request_context import note_actor
 
@@ -77,16 +68,21 @@ def auth_login(body: LoginIn) -> dict:
 
 @router.post("/refresh")
 def auth_refresh(body: RefreshIn) -> dict:
-    try:
-        return refresh_tokens(body.refresh_token)
-    except AuthError as exc:
-        _raise(exc)
-        raise
+    token = (body.refresh_token or "").strip()
+    if not token:
+        raise AuthError(code="AUTH_REFRESH_MISSING")
+    return refresh_tokens(token)
 
 
 @router.post("/logout")
 def auth_logout(body: RefreshIn) -> dict:
-    revoke_refresh(body.refresh_token)
+    token = (body.refresh_token or "").strip()
+    if not token:
+        return {"ok": True, "code": "AUTH_LOGOUT_TOKEN_IGNORED"}
+    try:
+        revoke_refresh(token)
+    except AuthError:
+        return {"ok": True, "code": "AUTH_LOGOUT_TOKEN_IGNORED"}
     return {"ok": True}
 
 

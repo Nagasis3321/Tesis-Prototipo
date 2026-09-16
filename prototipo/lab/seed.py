@@ -275,7 +275,11 @@ def _hash_seed(seed: str) -> int:
 
 
 def shuffle_methods(items: list[str] | tuple[str, ...], seed: str) -> list[str]:
-    """Baraja estable (misma familia que el front `shuffleMethods`)."""
+    """Baraja estable uint32 (misma fórmula que el front `shuffleMethods`).
+
+    El LCG queda en 0..2**32-1; el módulo es sin signo. En JS hay que usar
+    `>>> 0` y `h % (i + 1)`, nunca `Math.abs(h)`.
+    """
     copy = [str(item) for item in items]
     h = _hash_seed(seed)
     for i in range(len(copy) - 1, 0, -1):
@@ -362,6 +366,9 @@ def apply_canonical_campaign(state: dict[str, Any]) -> tuple[dict[str, Any], boo
         changed = True
     if proto.get("exclusion") != EXCLUSION_TEXT:
         proto["exclusion"] = EXCLUSION_TEXT
+        changed = True
+    if str(proto.get("kb_fingerprint") or "") != DEFAULT_KB_FINGERPRINT:
+        proto["kb_fingerprint"] = DEFAULT_KB_FINGERPRINT
         changed = True
     if _upgrade_stale_compare_assignments(state):
         changed = True

@@ -10,7 +10,23 @@ from prototipo.lab.seed import (
     campaign_methods_for_turn,
     compare_triple,
     covers_freeze_six,
+    shuffle_methods,
 )
+
+
+def test_shuffle_methods_uint32_golden():
+    """Contrato compartido con `shuffleMethods` del front (uint32, sin Math.abs)."""
+    triple = ["identity", "truncate_chars", "rerank_then_truncate"]
+    assert shuffle_methods(triple, "elm-0") == [
+        "rerank_then_truncate",
+        "identity",
+        "truncate_chars",
+    ]
+    assert shuffle_methods(triple, "elm-1") == [
+        "rerank_then_truncate",
+        "truncate_chars",
+        "identity",
+    ]
 
 
 def test_canonical_compare_matches_freeze_six():

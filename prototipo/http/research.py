@@ -11,7 +11,9 @@ import io
 import logging
 from typing import Any, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Query
+
+from prototipo.core.api_errors import api_error
 
 _LOG = logging.getLogger(__name__)
 
@@ -271,9 +273,9 @@ def _call_or_fallback(official, fallback, *args, **kwargs) -> dict[str, Any]:
         return fallback(*args, **kwargs)
     payload = official(*args, **kwargs)
     if not isinstance(payload, dict):
-        raise HTTPException(status_code=500, detail="La consulta de investigación no devolvió un objeto.")
+        raise api_error("RESEARCH_QUERY_NOT_OBJECT")
     if payload.get("error") == "research_module_pending":
-        raise HTTPException(status_code=503, detail="Módulo de investigación pendiente.")
+        raise api_error("RESEARCH_MODULE_PENDING")
     return payload
 
 
@@ -462,10 +464,7 @@ def _resolve_conversation_run(conversation_id: str) -> str:
         if str(row.get("conversation_id") or "") == str(conversation_id)
     ]
     if not matches:
-        raise HTTPException(
-            status_code=404,
-            detail="No hay una corrida compare para esa conversación.",
-        )
+        raise api_error("COMPARE_RUN_NOT_FOUND")
     matches.sort(key=lambda row: str(row.get("at") or ""), reverse=True)
     return str(matches[0].get("compare_run_id") or matches[0].get("run_id") or "")
 
@@ -480,12 +479,12 @@ def research_audit(compare_run_id: str) -> dict[str, Any]:
             card = None
         if isinstance(card, dict) and card.get("error") not in {None, "not_found"}:
             if card.get("error") == "research_module_pending":
-                raise HTTPException(status_code=503, detail="Módulo de investigación pendiente.")
+                raise api_error("RESEARCH_MODULE_PENDING")
         if isinstance(card, dict) and card and card.get("error") != "not_found":
             return _ensure_schema(card, SCHEMA_AUDIT)
     fallback = _audit_from_store(compare_run_id)
     if fallback is None:
-        raise HTTPException(status_code=404, detail="No hay ficha de auditoría para esa corrida.")
+        raise api_error("RESEARCH_AUDIT_FICHA_MISSING")
     return fallback
 
 
@@ -497,9 +496,9 @@ def research_audit_by_conversation(
     if compare_run_id:
         return research_audit(compare_run_id)
     if not conversation_id:
-        raise HTTPException(
-            status_code=400,
-            detail="Indicá compare_run_id o conversation_id.",
+        raise api_error(
+            "RESEARCH_COMPARE_ID_REQUIRED",
+            message="Indicá compare_run_id o conversation_id.",
         )
     return research_audit(_resolve_conversation_run(conversation_id))
 
@@ -550,10 +549,10 @@ def research_side_by_side(
 
     key = (query_hash or query_id or "").strip()
     if not key:
-        raise HTTPException(status_code=400, detail="Indicá query_hash o query_id.")
+        raise api_error("RESEARCH_QUERY_HASH_REQUIRED")
     payload = side_by_side(key, techniques=techniques)
     if payload is None:
-        raise HTTPException(status_code=404, detail="No hay corridas para esa consulta.")
+        raise api_error("RESEARCH_RUNS_NOT_FOUND")
     return payload
 
 
@@ -563,7 +562,7 @@ def research_inspect(score_id: str) -> dict[str, Any]:
 
     payload = inspect_instance(score_id)
     if payload is None:
-        raise HTTPException(status_code=404, detail="No hay esa instancia RAGAS.")
+        raise api_error("RESEARCH_RAGAS_INSTANCE_NOT_FOUND")
     return payload
 
 

@@ -13,6 +13,7 @@ from prototipo.core.context import (
     RepresentationKind,
     UserMessage,
 )
+from prototipo.core.message_filter import is_followup
 from prototipo.evaluation.answer_logic import (
     DOMAIN_KEYWORDS,
     RIVAL_MARKERS,
@@ -89,6 +90,8 @@ DEFAULT_ORGANISM: dict[str, tuple[str, str]] = {
     "boleto": ("boleto estudiantil", "Boleto Estudiantil Misionero"),
     "domicilio": ("comisaria", "comisaría de tu domicilio"),
     "cuil": ("anses", "ANSES"),
+    "emsa": ("emsa", "Energía de Misiones (EMSA)"),
+    "atm": ("atm", "ATM Misiones"),
     "licencia": ("municipalidad", "Municipalidad"),
 }
 
@@ -122,10 +125,13 @@ def history_blob(history: Optional[Iterable[ChatTurn | dict]]) -> str:
 
 
 def resolve_domain(question: str, history: Optional[Iterable] = None) -> Optional[str]:
+    """Dominio de la pregunta actual. El historial solo cubre follow-ups sin trámite propio."""
     domain = infer_domain(question)
     if domain:
         return domain
-    return infer_domain(history_blob(history))
+    if is_followup(question):
+        return infer_domain(history_blob(history))
+    return None
 
 
 def required_fields(question: str) -> list[str]:
@@ -299,6 +305,10 @@ def extractive_citizen_answer(
         lines.append("RENAPER en Misiones.")
     elif domain == "boleto" and "boleto" in normalize_talk(ctx):
         lines.append("Boleto estudiantil provincial.")
+    elif domain == "emsa" and "emsa" in normalize_talk(ctx):
+        lines.append("Energía de Misiones (EMSA).")
+    elif domain == "atm" and "atm" in normalize_talk(ctx):
+        lines.append("ATM Misiones.")
 
     facts = _pick_lines(ctx, question, fields, 8)
     for field in fields:

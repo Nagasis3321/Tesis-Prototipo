@@ -1,5 +1,8 @@
 <section class="landing">
   <app-participant-progress current="consentimiento" />
+  <div class="admin-bar">
+    <a class="admin-btn" routerLink="/administracion">Vista administrador</a>
+  </div>
   <div class="inner">
     <header class="cover">
       <div class="logos">
@@ -85,94 +88,177 @@
       </ul>
     </div>
 
-    @if (autoBusy) {
-      <p class="ok">Reconociendo tu ingreso reciente…</p>
-    } @else if (identifiedPerson(); as cur) {
-      <p class="ok">
-        Ya estás identificado como
-        <strong>{{ cur.firstName }} {{ cur.lastName }}</strong>
-        ({{ cur.email }}).
-      </p>
-      <button type="button" class="cta" (click)="continueIdentified()">Continuar</button>
+    @if (identifiedPerson(); as cur) {
+      <div class="entry-card">
+        <p class="ok">
+          Sesión activa como
+          <strong>{{ cur.firstName }} {{ cur.lastName }}</strong>
+          ({{ cur.email }}).
+        </p>
+        <div class="entry-actions">
+          <button type="button" class="cta" (click)="continueIdentified()">
+            Continuar con este usuario
+          </button>
+          <button type="button" class="cta secondary" (click)="enterOtherUser()">
+            Ingresar con otro usuario
+          </button>
+        </div>
+      </div>
+    } @else if (showMatchPanel()) {
+      <div class="match-card" role="status" aria-live="polite">
+        <div class="match-orbit" aria-hidden="true">
+          <span class="match-ring"></span>
+          <span class="match-core"></span>
+        </div>
+        <h2 class="match-title">
+          @if (matchPhase() === "found") {
+            Match encontrado
+          } @else {
+            Buscando tu registro
+          }
+        </h2>
+        <p class="match-step">{{ matchStep() }}</p>
+        <p class="match-note">
+          Emparejando el usuario ya logueado en este navegador con el laboratorio.
+        </p>
+        @if (matchPhase() === "searching") {
+          <div class="entry-actions compact">
+            <button type="button" class="ghost" (click)="showManualLogin()">
+              Preferir ingreso manual
+            </button>
+            <button type="button" class="ghost" (click)="enterOtherUser()">
+              Ingresar con otro usuario
+            </button>
+          </div>
+        }
+      </div>
     } @else {
       <label class="check">
         <input type="checkbox" [(ngModel)]="accepted" name="accepted" />
         <span>Leí el texto, soy mayor de 18 años y acepto participar.</span>
       </label>
 
-      <div class="id-card" [class.disabled]="!accepted">
-        <div class="tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            [class.on]="mode === 'register'"
-            [disabled]="!accepted"
-            (click)="useRegister()"
-          >
-            Primera vez
-          </button>
-          <button
-            type="button"
-            role="tab"
-            [class.on]="mode === 'login'"
-            [disabled]="!accepted"
-            (click)="useLogin()"
-          >
-            Ya participé
-          </button>
+      @if (showChooser()) {
+        <div class="entry-card" [class.disabled]="!accepted">
+          <h2 class="entry-title">¿Cómo querés ingresar?</h2>
+          <p class="id-lead">
+            Elegí si retomás el usuario guardado en este dispositivo o si entra
+            otra persona / un registro distinto.
+          </p>
+          <div class="entry-actions stack">
+            <button
+              type="button"
+              class="cta choice"
+              [disabled]="!accepted"
+              (click)="enterRememberedUser()"
+            >
+              <span class="choice-label">Ingresar con usuario ya logueado</span>
+              @if (rememberedLabel()) {
+                <span class="choice-meta">{{ rememberedLabel() }}</span>
+              } @else {
+                <span class="choice-meta">Buscaremos un ingreso reciente en este navegador</span>
+              }
+            </button>
+            <button
+              type="button"
+              class="cta secondary choice"
+              [disabled]="!accepted"
+              (click)="enterOtherUser()"
+            >
+              <span class="choice-label">Ingresar con otro usuario</span>
+              <span class="choice-meta">Registro nuevo o cuenta distinta (correo y DNI)</span>
+            </button>
+          </div>
         </div>
-        <p class="id-lead">
-          @if (mode === "register") {
-            Completá los cuatro datos. Si el correo o el DNI ya están, reusamos ese
-            registro y no creamos otro.
+      }
+
+      @if (showForm()) {
+        <div class="id-card">
+          <button type="button" class="back-link" (click)="backToChooser()">
+            ← Volver a elegir cómo ingresar
+          </button>
+          <div class="tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              [class.on]="mode === 'register'"
+              (click)="useRegister()"
+            >
+              Usuario nuevo
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [class.on]="mode === 'login'"
+              (click)="useLogin()"
+            >
+              Ya participé (manual)
+            </button>
+          </div>
+
+          @if (matchPhase() === "not_found" && mode === "login") {
+            <div class="match-miss">
+              <p class="match-miss-title">No hubo coincidencia automática</p>
+              <p class="id-lead">{{ matchHint || "Ingresá correo y DNI para continuar." }}</p>
+              <button type="button" class="ghost" (click)="retryMatchmaking()">
+                Reintentar usuario ya logueado
+              </button>
+            </div>
           } @else {
-            Ingresá el mismo correo y DNI de la vez anterior. Si no aparecen, pasás al
-            registro con esos campos ya cargados.
+            <p class="id-lead">
+              @if (mode === "register") {
+                Completá los cuatro datos para este usuario. Si el correo o el DNI ya
+                existen, reusamos ese registro.
+              } @else {
+                Ingresá el correo y DNI de la persona que va a participar ahora.
+              }
+            </p>
           }
-        </p>
-        <div class="id-grid">
-          @if (mode === "register") {
+
+          <div class="id-grid">
+            @if (mode === "register") {
+              <label class="field">
+                <span>Nombre</span>
+                <input name="firstName" [(ngModel)]="form.firstName" autocomplete="given-name" />
+              </label>
+              <label class="field">
+                <span>Apellido</span>
+                <input name="lastName" [(ngModel)]="form.lastName" autocomplete="family-name" />
+              </label>
+            }
             <label class="field">
-              <span>Nombre</span>
-              <input name="firstName" [(ngModel)]="form.firstName" autocomplete="given-name" />
+              <span>Correo</span>
+              <input
+                name="email"
+                type="email"
+                [(ngModel)]="form.email"
+                autocomplete="email"
+              />
             </label>
             <label class="field">
-              <span>Apellido</span>
-              <input name="lastName" [(ngModel)]="form.lastName" autocomplete="family-name" />
+              <span>DNI</span>
+              <input name="dni" [(ngModel)]="form.dni" inputmode="numeric" autocomplete="off" />
             </label>
+          </div>
+          @if (error) {
+            <p class="err">{{ error }}</p>
           }
-          <label class="field">
-            <span>Correo</span>
-            <input
-              name="email"
-              type="email"
-              [(ngModel)]="form.email"
-              autocomplete="email"
-            />
-          </label>
-          <label class="field">
-            <span>DNI</span>
-            <input name="dni" [(ngModel)]="form.dni" inputmode="numeric" autocomplete="off" />
-          </label>
+          <button
+            type="button"
+            class="cta"
+            [disabled]="!accepted || busy"
+            (click)="submit()"
+          >
+            @if (busy) {
+              Comprobando…
+            } @else if (mode === "login") {
+              Continuar con este registro
+            } @else {
+              Registrarme y continuar
+            }
+          </button>
         </div>
-        @if (error) {
-          <p class="err">{{ error }}</p>
-        }
-        <button
-          type="button"
-          class="cta"
-          [disabled]="!accepted || busy"
-          (click)="submit()"
-        >
-          @if (busy) {
-            Comprobando…
-          } @else if (mode === "login") {
-            Continuar con mi registro
-          } @else {
-            Registrarme y continuar
-          }
-        </button>
-      </div>
+      }
     }
   </div>
 </section>

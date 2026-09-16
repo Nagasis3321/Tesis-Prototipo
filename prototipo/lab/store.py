@@ -228,6 +228,7 @@ class LabStore:
                     persist_state(session, demo_state(), previous=state)
                     session.commit()
             self._ensure_canonical_campaign(session)
+            self._hydrate_cache(session)
 
     def _ensure_canonical_campaign(self, session: Session) -> None:
         state = load_state(session)
@@ -236,6 +237,14 @@ class LabStore:
             return
         persist_state(session, next_state, previous=state)
         session.commit()
+
+    def _hydrate_cache(self, session: Session) -> None:
+        try:
+            from prototipo.data.agent import bootstrap_cache_from_store
+
+            bootstrap_cache_from_store(load_state(session))
+        except Exception:
+            return
 
     def _import_legacy_json(self, session: Session) -> bool:
         raw_path = os.environ.get("TESIS_LAB_IMPORT_JSON", "").strip()

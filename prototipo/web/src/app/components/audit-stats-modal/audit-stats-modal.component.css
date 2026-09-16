@@ -83,6 +83,20 @@ h2 {
   display: grid;
   gap: 0.75rem;
   margin-top: 0.9rem;
+  border: 1px solid #3f3f3f;
+  border-left: 3px solid #10a37f;
+  border-radius: 14px;
+  padding: 0.7rem 0.75rem 0.8rem;
+  background: #1a1a1a;
+}
+
+.arms::before {
+  content: "/* misma pregunta · comparación de técnicas */";
+  display: block;
+  margin-bottom: 0.55rem;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.72rem;
+  color: #8e8ea0;
 }
 
 .arm {
@@ -170,6 +184,27 @@ h2 {
   color: #8e8ea0;
   font-style: normal;
   font-size: 0.8rem;
+}
+
+.rows li.best {
+  background: #10a37f14;
+  border-radius: 8px;
+  padding: 0.2rem 0.35rem;
+}
+
+.best-inline {
+  color: #10a37f;
+}
+
+.best-tag {
+  display: inline-block;
+  margin-left: 0.28rem;
+  font-size: 0.58rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #10a37f;
+  font-weight: 700;
+  vertical-align: middle;
 }
 
 @media (max-width: 640px) {

@@ -19,7 +19,11 @@ services:
     environment:
       # Secretos (ANTHROPIC_*, GROQ_*, TESIS_ADMIN_*, TESIS_JWT_SECRET) solo vía env_file.
       # No redefinirlos acá con ${VAR:-}: un host vacío pisa el .env y deja Echo sin clave.
-      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-20250514}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-4-5-20251001}
+      ANTHROPIC_MAX_TOKENS: ${ANTHROPIC_MAX_TOKENS:-512}
+      ANTHROPIC_PROMPT_CACHE: ${ANTHROPIC_PROMPT_CACHE:-1}
+      TESIS_ANSWER_CACHE: ${TESIS_ANSWER_CACHE:-1}
+      TESIS_S4_CACHE: ${TESIS_S4_CACHE:-1}
       ELMISIO_BACKEND_ROOT: /app/ChatBot_ElMisio-GitLab/backend
       TESIS_DATABASE_URL: postgresql://tesis:tesis@postgres:5432/tesis_lab
       TESIS_REDIS_URL: redis://redis:6379/0

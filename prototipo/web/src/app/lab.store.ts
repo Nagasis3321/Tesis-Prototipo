@@ -1,16 +1,16 @@
-import { Injectable, computed, inject, signal } from "@angular/core";
+import { Injectable, Injector, computed, inject, signal } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 import { AdminAuthService } from "./admin-auth.service";
 import { INITIAL_LAB } from "./data/lab-seed";
 import { deepCamel } from "./lab-map";
 import { ParticipantRememberService } from "./participant-remember.service";
+import { ParticipantSessionStore } from "./participant-session.store";
 import {
   AuditRow,
   BlockedIp,
   GoldQuery,
   LabState,
   LabTotals,
-  LastTurn,
   LikertScores,
   MethodStat,
   PageChip,
@@ -34,13 +34,14 @@ export class LabStore {
   private http = inject(HttpClient);
   private auth = inject(AdminAuthService);
   private remember = inject(ParticipantRememberService);
+  private injector = inject(Injector);
   private readonly base = "/api/v1/lab";
   readonly state = signal<LabState>(structuredClone(INITIAL_LAB));
   readonly online = signal(false);
 
   readonly current = computed(() => {
     const s = this.state();
-    return s.participants.find((p) => p.id === s.currentId) ?? s.participants[0];
+    return s.participants.find((p) => p.id === s.currentId);
   });
 
   readonly validTraces = computed(() => {
@@ -232,7 +233,44 @@ export class LabStore {
         if (metrics?.general?.totals) {
           this.remoteTotals.set(metrics.general.totals);
         }
+        const pid = (participantId || metrics?.participantId || "").trim();
+        const particular = metrics?.particular?.traces;
+        if (pid && particular?.length) {
+          this.mergeParticipantTraces(pid, particular);
+          this.syncParticipantSession(particular);
+        } else {
+          this.syncParticipantSession();
+        }
       },
+    });
+  }
+
+  /** Recarga trazas del participante desde DB y reconstruye chat/resumen. */
+  refreshParticipantSession(participantId?: string | null): Promise<void> {
+    const pid = (participantId || this.current()?.id || "").trim();
+    if (!pid) {
+      this.syncParticipantSession();
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      this.http
+        .get<unknown>(`${this.base}/session/metrics`, { params: { participant_id: pid } })
+        .subscribe({
+          next: (payload) => {
+            this.sessionMetrics.set(deepCamel(payload) as SessionMetrics);
+            const metrics = this.sessionMetrics();
+            const particular = metrics?.particular?.traces ?? [];
+            if (particular.length) {
+              this.mergeParticipantTraces(pid, particular);
+            }
+            this.syncParticipantSession(particular.length ? particular : undefined);
+            resolve();
+          },
+          error: () => {
+            this.syncParticipantSession();
+            resolve();
+          },
+        });
     });
   }
 
@@ -259,6 +297,24 @@ export class LabStore {
   resetLocal(): void {
     this.state.set(structuredClone(INITIAL_LAB));
     this.online.set(false);
+    // #region agent log
+    fetch("http://127.0.0.1:7384/ingest/4562f0ed-9bd1-4152-b378-ccb078651fec", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "23bb71" },
+      body: JSON.stringify({
+        sessionId: "23bb71",
+        runId: "debt-clean",
+        hypothesisId: "H1",
+        location: "lab.store.ts:resetLocal",
+        message: "local_seed_reset",
+        data: {
+          seedParticipants: INITIAL_LAB.participants.length,
+          currentId: INITIAL_LAB.currentId || "",
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
   }
 
   protocolChips(): PageChip[] {
@@ -316,7 +372,11 @@ export class LabStore {
             const found = !!raw.found;
             const created = !!raw.created;
             if (found || created) {
-              this.remember.save(input.email, input.dni);
+              const person = this.current();
+              this.remember.save(input.email, input.dni, {
+                firstName: input.firstName || person?.firstName,
+                lastName: input.lastName || person?.lastName,
+              });
             }
             resolve({ found, created });
           },
@@ -325,8 +385,8 @@ export class LabStore {
     });
   }
 
-  saveProfile(profile: ParticipantProfile, identity: { firstName: string; lastName: string; dni: string }): void {
-    this.post("/profile", {
+  saveProfile(profile: ParticipantProfile, identity: { firstName: string; lastName: string; dni: string }): Promise<void> {
+    return this.postAsync("/profile", {
       participant_id: this.current()?.id,
       first_name: identity.firstName,
       last_name: identity.lastName,
@@ -341,8 +401,8 @@ export class LabStore {
     });
   }
 
-  assignBlock(): void {
-    this.post("/assign", { participant_id: this.current()?.id });
+  assignBlock(): Promise<void> {
+    return this.postAsync("/assign", { participant_id: this.current()?.id });
   }
 
   setCurrent(id: string): void {
@@ -385,11 +445,10 @@ export class LabStore {
     });
   }
 
-  recordResponse(_turn: LastTurn): void {
-    this.refresh();
-  }
-
-  saveLikert(scores: LikertScores): void {
+  saveLikert(
+    scores: LikertScores,
+    extra?: { query?: string; conversationId?: number | null },
+  ): void {
     this.post("/likert", {
       utilidad: scores.utilidad,
       completitud: scores.completitud,
@@ -397,15 +456,60 @@ export class LabStore {
       claridad: scores.claridad || scores.overall,
       confianza: scores.confianza || scores.overall,
       participant_id: this.current()?.id,
+      query: extra?.query || "",
+      conversation_id: extra?.conversationId ?? null,
     });
+    // #region agent log
+    fetch("http://127.0.0.1:7384/ingest/4562f0ed-9bd1-4152-b378-ccb078651fec", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "23bb71" },
+      body: JSON.stringify({
+        sessionId: "23bb71",
+        hypothesisId: "B",
+        location: "lab.store.ts:saveLikert",
+        message: "front_likert",
+        data: {
+          hasQuery: !!(extra?.query || "").trim(),
+          hasConversation: extra?.conversationId != null,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
+    // #region agent log
+    fetch("http://127.0.0.1:7384/ingest/4562f0ed-9bd1-4152-b378-ccb078651fec", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "23bb71" },
+      body: JSON.stringify({
+        sessionId: "23bb71",
+        runId: "debt-clean",
+        hypothesisId: "H4",
+        location: "lab.store.ts:saveLikert",
+        message: "likert_current_binding",
+        data: {
+          currentId: this.current()?.id || "",
+          stateCurrentId: this.state().currentId || "",
+          firstId: this.state().participants[0]?.id || null,
+          boundEqualsState: (this.current()?.id || "") === (this.state().currentId || ""),
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
   }
 
-  saveCompare(choice: string, winnerId: string, methodId: string): void {
+  saveCompare(
+    choice: string,
+    winnerId: string,
+    methodId: string,
+    conversationId?: number | null,
+  ): void {
     this.post("/compare", {
       choice,
       winner_id: winnerId,
       method_id: methodId,
       participant_id: this.current()?.id,
+      conversation_id: conversationId ?? null,
     });
   }
 
@@ -525,8 +629,18 @@ export class LabStore {
   }
 
   private post(path: string, body: object): void {
-    this.http.post<unknown>(`${this.base}${path}`, body).subscribe({
-      next: (bundle) => this.apply(bundle),
+    void this.postAsync(path, body);
+  }
+
+  private postAsync(path: string, body: object): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.http.post<unknown>(`${this.base}${path}`, body).subscribe({
+        next: (bundle) => {
+          this.apply(bundle);
+          resolve();
+        },
+        error: (err: unknown) => reject(err),
+      });
     });
   }
 
@@ -543,8 +657,11 @@ export class LabStore {
       this.remoteTotals.set(deepCamel(raw.totals) as LabTotals);
     }
     const mapped = deepCamel(raw.state ?? bundle) as LabState;
-    if (!mapped.protocol || !mapped.gold) {
+    if (!mapped.protocol) {
       return;
+    }
+    if (!mapped.gold?.length) {
+      mapped.gold = this.state().gold;
     }
     mapped.participants = mapped.participants ?? [];
     mapped.traces = mapped.traces ?? [];
@@ -578,6 +695,51 @@ export class LabStore {
     }));
     this.state.set(mapped);
     this.online.set(true);
+    this.syncParticipantSession(mapped.traces);
+    // #region agent log
+    const exact = mapped.participants.find((p) => p.id === mapped.currentId);
+    fetch("http://127.0.0.1:7384/ingest/4562f0ed-9bd1-4152-b378-ccb078651fec", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "23bb71" },
+      body: JSON.stringify({
+        sessionId: "23bb71",
+        runId: "debt-clean",
+        hypothesisId: "H1",
+        location: "lab.store.ts:apply",
+        message: "lab_state_applied",
+        data: {
+          nParticipants: mapped.participants.length,
+          currentId: mapped.currentId || "",
+          exactMatch: !!exact,
+          firstId: mapped.participants[0]?.id || null,
+          ghostSeed: mapped.participants.some((p) =>
+            ["P-1001", "P-1002", "P-1003"].includes(p.id),
+          ),
+          seedParticipantCount: INITIAL_LAB.participants.length,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
+  }
+
+  private mergeParticipantTraces(participantId: string, traces: TraceRow[]): void {
+    this.state.update((prev) => ({
+      ...prev,
+      traces: [
+        ...prev.traces.filter((row) => row.participantId !== participantId),
+        ...traces,
+      ],
+    }));
+  }
+
+  private syncParticipantSession(traces?: TraceRow[]): void {
+    try {
+      const session = this.injector.get(ParticipantSessionStore);
+      session.syncFromTraces(traces);
+    } catch {
+      /* store aún no disponible */
+    }
   }
 }
 

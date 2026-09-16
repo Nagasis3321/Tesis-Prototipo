@@ -3,7 +3,7 @@
   <app-page-frame
     kicker="Paso 3"
     title="Chat"
-    lead="La misma consulta, tres respuestas. Primero las 10 sorteadas. Después, si querés seguir evaluando, hay temas y más modelos de preguntas."
+    lead="La misma consulta, tres respuestas. En Modelos podés elegir cuál enviar con un toque, en cualquier momento de las 10. Después, si querés seguir, hay más temas y consultas."
     [fill]="true"
     [collapsibleHeader]="true"
   >
@@ -27,10 +27,19 @@
         @for (msg of session.messages(); track $index) {
           @if (msg.role === "user") {
             <div class="row mine">
-              <div class="bubble">
+              <button
+                type="button"
+                class="bubble"
+                [class.reviewable]="answeredPair($index)"
+                [disabled]="!answeredPair($index) || busy || loadingOptions || modalOpen"
+                (click)="openReview($index)"
+              >
                 <p class="who">Vos</p>
                 <p class="body">{{ msg.content }}</p>
-              </div>
+                @if (answeredPair($index)) {
+                  <p class="hint">Tocá para ver las opciones y cambiar tu elección</p>
+                }
+              </button>
             </div>
           } @else if (msg.mode === "simple" || !msg.options?.length) {
             <div class="row">
@@ -43,33 +52,24 @@
             </div>
           } @else {
             <div class="row">
-              <div class="pack">
+              <div class="pack" [class.reviewable]="!!msg.choice">
                 <div class="pack-bar">
                   <p class="who">Respuesta elegida</p>
-                  <button type="button" class="link" (click)="toggleOptions($index)">
-                    {{ msg.optionsOpen ? "Ocultar las otras" : "Ver las tres opciones" }}
-                  </button>
+                  @if (msg.choice) {
+                    <button type="button" class="link" (click)="openReview($index); $event.stopPropagation()">
+                      Cambiar elección
+                    </button>
+                  }
                 </div>
-                @if (!msg.optionsOpen) {
-                  <article class="choice on">
-                    <span class="tag">Opción {{ msg.choice || "—" }}</span>
-                    <app-answer-rich-text [text]="displayAnswer(msg.content)" />
-                  </article>
-                } @else {
-                  <div class="choices">
-                    @for (opt of msg.options ?? []; track opt.label) {
-                      <article class="choice" [class.on]="opt.label === msg.choice">
-                        <span class="tag">
-                          Opción {{ opt.label }}
-                          @if (opt.label === msg.choice) {
-                            · elegida
-                          }
-                        </span>
-                        <app-answer-rich-text [text]="displayAnswer(opt.answer)" />
-                      </article>
-                    }
-                  </div>
-                }
+                <button
+                  type="button"
+                  class="choice on review-hit"
+                  [disabled]="busy || loadingOptions || modalOpen"
+                  (click)="openReview($index)"
+                >
+                  <span class="tag">Opción {{ msg.choice || "—" }} · elegida</span>
+                  <app-answer-rich-text [text]="displayAnswer(msg.content)" />
+                </button>
               </div>
             </div>
           }
@@ -85,24 +85,24 @@
           </div>
         }
 
-        @if (showGuide()) {
+        @if (assigning) {
+          <div class="guide" [class.inline]="session.messages().length">
+            <div class="callout">
+              <p><strong>Preparando tus consultas.</strong> En un momento aparece la primera de las 10 asignadas.</p>
+            </div>
+          </div>
+        }
+
+        @if (showGuide() && requiredPrompt()) {
           <div class="guide" [class.inline]="session.messages().length">
             <div class="callout">
               <p>
                 <strong>Consulta {{ goldDone() + 1 }} de {{ goldTotal() }}.</strong>
-                Enviá esta pregunta. Después leés tres respuestas y te quedás con una.
+                Enviá esta o abrí Temas / Modelos y tocá otra. Después elegís entre tres respuestas.
               </p>
               <span class="arrow" aria-hidden="true">↓</span>
             </div>
-            <button type="button" class="ask" (click)="sendGuided()">{{ requiredPrompt() }}</button>
-          </div>
-        }
-
-        @if (loadingOptions) {
-          <div class="row">
-            <div class="bubble typing">
-              <span></span><span></span><span></span>
-            </div>
+            <button type="button" class="ask" (click)="sendGuided()" [disabled]="busy || loadingOptions || assigning">{{ requiredPrompt() }}</button>
           </div>
         }
 
@@ -164,7 +164,10 @@
   [loading]="loadingOptions"
   [error]="optionsError"
   [picked]="picked"
-  [closable]="false"
+  [closable]="reviewing"
+  [reviewing]="reviewing"
+  [seedUtilidad]="seedUtilidad"
+  [seedCompletitud]="seedCompletitud"
   (closed)="closeModal()"
   (generate)="generateOptions()"
   (choose)="onPick($event)"
@@ -175,13 +178,11 @@
   [open]="topicsOpen"
   [catalog]="prompts"
   [asked]="askedPrompts()"
-  [canAsk]="canExplore()"
+  [canAsk]="canPickModel()"
   [selectedId]="selectedTopicId"
-  [goldTotal]="goldTotal()"
   (closed)="closeTopics()"
   (picked)="selectedTopicId = $event"
   (ask)="askFromCatalog($event)"
-  (guide)="guideFromTopic($event)"
 />
 
 <app-question-models-modal
@@ -189,7 +190,7 @@
   [catalog]="prompts"
   [asked]="askedPrompts()"
   [assignedPrompts]="assignedPrompts()"
-  [canAsk]="canExplore()"
+  [canAsk]="canPickModel()"
   [filter]="modelsFilter"
   [goldTotal]="goldTotal()"
   (closed)="closeModels()"

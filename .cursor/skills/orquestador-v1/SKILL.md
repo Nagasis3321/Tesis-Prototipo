@@ -1,8 +1,8 @@
 ---
 name: orquestador-v1
 description: >-
-  Orquesta verificación del prototipo V1 (deuda, stack Docker, campaña 15
-  preguntas / 3 testers, persistencia Postgres) antes de subir a GitHub o
+  Orquesta verificación del prototipo V1/1.2 (deuda, stack Docker, campaña
+  5 testers × 5 gold, persistencia Postgres) antes de subir a GitHub o
   desplegar en VPS. Use when the user asks for orquestador V1, gate de
   despliegue, campaña de 15 preguntas, listo para VPS/testers, o auditoría
   pre-release del prototipo.
@@ -16,12 +16,12 @@ Sos el **orquestador**. No hagas todo vos solo: lanzá **mínimo 3 subagentes en
 
 | Agente | Tipo | Misión |
 |--------|------|--------|
-| A — Deuda / huecos | `explore` thorough | TODOs, stubs S5, auth, UI incompleta, bloqueadores 3 testers |
+| A — Deuda / huecos | `explore` thorough | TODOs, código muerto, auth, UI incompleta, bloqueadores de testers |
 | B — Salud Docker | `shell` | compose ps, `/v1/health`, `/v1/runtime`, VHDX en D: (Windows) o disco datos, Postgres `lab_*`, Redis, front |
-| C — Campaña 15Q | `generalPurpose` o `shell` | 3 testers × 5 preguntas, Likert + restart API, conteos SQL |
+| C — Campaña gold | `generalPurpose` o `shell` | 5 testers × 5 preguntas gold, Likert + restart API, conteos SQL |
 | D (opcional) — VPS | `explore` | checklist compose/.env para producción |
 
-## Campaña canónica (15 preguntas)
+## Campaña canónica (25 preguntas por defecto)
 
 Ejecutá desde la raíz del workspace:
 
@@ -31,18 +31,18 @@ py -3 prototipo/deploy/scripts/orquestador_v1_campaign.py
 
 Requisitos: stack `prototipo/deploy/docker-compose.yml` arriba; `TESIS_ADMIN_*` y `TESIS_JWT_SECRET` en `prototipo/.env` (cargados por el API).
 
-El script:
+El script (defaults `--testers 5 --questions 5`):
 
-1. Login admin → invita 3 participantes (o reutiliza si pasás `--reuse`).
+1. Login admin → invita 5 participantes (o reutiliza si pasás `--reuse`).
 2. Consent + profile + assign por tester.
-3. 5× `POST /v1/chat` + Likert por tester (15 totales).
+3. 5× `POST /v1/compare` + Likert por tester (25 totales; prompts gold G01–G15).
 4. Cuenta filas `lab_traces` / `lab_participants` / `lab_audit_log`.
 5. `docker restart` del servicio `api` y re-cuenta (persistencia volumen `pg-lab`).
 
 ## Criterio PASS V1 (tests iniciales)
 
 - Health: `db_ok` y `redis_ok`.
-- 15 chats HTTP 200 y ≥15 traces nuevas (o totales coherentes).
+- 25 chats HTTP 200 y ≥25 traces nuevas (o totales coherentes con `--testers`/`--questions`).
 - Tras restart API (y idealmente postgres), mismos conteos en Postgres.
 - Informe de deuda sin **bloqueadores** abiertos (o documentados con workaround).
 

@@ -2,10 +2,12 @@
 
 from prototipo.orchestration.orchestrator import (
     ContextGenerator,
+    is_control_technique,
     run_labeled_api_calls,
 )
 
 __all__ = [
     "ContextGenerator",
+    "is_control_technique",
     "run_labeled_api_calls",
 ]
