@@ -24,12 +24,19 @@ from prototipo.data.ledger import (
 )
 from prototipo.lab.export import (
     codebook_csv,
+    csv_answers,
+    csv_answers_detail,
+    csv_logs,
     csv_methods,
+    csv_technique_results,
     csv_traces,
+    csv_users,
     dataset_json,
     latex_table,
     manifest,
+    rows_to_csv,
     sha256_hex,
+    text_answers_detail,
 )
 from prototipo.lab.seed import (
     CANONICAL_COMPARE,
@@ -161,43 +168,8 @@ def normalize_dni(raw: str) -> str:
     return "".join(ch for ch in (raw or "") if ch.isdigit())
 
 
-def _agent_dbg(hypothesis_id: str, location: str, message: str, data: dict[str, Any]) -> None:
-    # #region agent log
-    payload = {
-        "sessionId": "23bb71",
-        "hypothesisId": hypothesis_id,
-        "location": location,
-        "message": message,
-        "data": data,
-        "timestamp": int(time.time() * 1000),
-    }
-    line = json.dumps(payload, ensure_ascii=False, default=str) + "\n"
-    for target in (
-        Path(r"f:\Tesis\debug-23bb71.log"),
-        Path(__file__).resolve().parents[2] / "debug-23bb71.log",
-    ):
-        try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open("a", encoding="utf-8") as handle:
-                handle.write(line)
-        except OSError:
-            continue
-    try:
-        import urllib.request
-
-        req = urllib.request.Request(
-            "http://127.0.0.1:7384/ingest/4562f0ed-9bd1-4152-b378-ccb078651fec",
-            data=line.encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "X-Debug-Session-Id": "23bb71",
-            },
-            method="POST",
-        )
-        urllib.request.urlopen(req, timeout=0.4)
-    except Exception:
-        pass
-    # #endregion
+def _agent_dbg(*_args: Any, **_kwargs: Any) -> None:
+    return
 
 
 def _next_participant_slot(people: list[dict[str, Any]]) -> tuple[str, str]:
@@ -471,8 +443,49 @@ class LabService:
     def exclude(self, participant_id: str, reason: str) -> dict[str, Any]:
         def mut(state: dict[str, Any]) -> dict[str, Any]:
             person = self._require(state, participant_id)
+            if person.get("status") == "deleted":
+                return state
             person["status"] = "excluded"
-            person["exclude_reason"] = (reason or "").strip() or "Sin motivo"
+            person["exclude_reason"] = (reason or "").strip() or None
+            return state
+
+        self.store.mutate(mut)
+        return self.bundle()
+
+    def include(self, participant_id: str) -> dict[str, Any]:
+        def mut(state: dict[str, Any]) -> dict[str, Any]:
+            person = self._require(state, participant_id)
+            if person.get("status") != "excluded":
+                return state
+            gold_n = int((state.get("protocol") or {}).get("gold_per_session") or 10)
+            assigned = person.get("assigned") or {}
+            idx = int(assigned.get("current_query_index") or 0)
+            if idx >= gold_n:
+                person["status"] = "complete"
+            elif person.get("consent_at"):
+                person["status"] = "in_progress"
+            else:
+                person["status"] = "invited"
+            person["exclude_reason"] = None
+            return state
+
+        self.store.mutate(mut)
+        return self.bundle()
+
+    def delete_participant(self, participant_id: str) -> dict[str, Any]:
+        def mut(state: dict[str, Any]) -> dict[str, Any]:
+            person = self._require(state, participant_id)
+            person["status"] = "deleted"
+            if state.get("current_id") == participant_id:
+                other = next(
+                    (
+                        p.get("id")
+                        for p in state.get("participants") or []
+                        if p.get("id") != participant_id and p.get("status") not in {"deleted"}
+                    ),
+                    "",
+                )
+                state["current_id"] = other or ""
             return state
 
         self.store.mutate(mut)
@@ -499,12 +512,15 @@ class LabService:
     ) -> dict[str, Any]:
         email_n = normalize_email(email)
         dni_n = normalize_dni(dni)
-        if not email_n or not dni_n:
-            raise LabError(code="LAB_IDENTIFY_MISSING_EMAIL_DNI")
         given = (first_name or "").strip()
         family = (last_name or "").strip()
-        if create and (not given or not family):
-            raise LabError(code="LAB_IDENTIFY_MISSING_NAME")
+        if create:
+            if not email_n or not dni_n:
+                raise LabError(code="LAB_IDENTIFY_MISSING_EMAIL_DNI")
+            if not given or not family:
+                raise LabError(code="LAB_IDENTIFY_MISSING_NAME")
+        elif not dni_n and not email_n:
+            raise LabError(code="LAB_IDENTIFY_MISSING_EMAIL_DNI")
 
         found = False
         created = False
@@ -531,17 +547,30 @@ class LabService:
                     person["dni"] = dni_n
                     people.append(person)
                     created = True
-            elif (
-                by_email is not None
-                and by_dni is not None
-                and by_email.get("id") == by_dni.get("id")
-            ):
+            elif email_n and dni_n:
+                if (
+                    by_email is not None
+                    and by_dni is not None
+                    and by_email.get("id") == by_dni.get("id")
+                ):
+                    person = by_email
+                    found = True
+                else:
+                    return state
+            elif dni_n:
+                if by_dni is None:
+                    return state
+                person = by_dni
+                found = True
+            elif email_n:
+                if by_email is None:
+                    return state
                 person = by_email
                 found = True
             else:
                 return state
 
-            if person.get("status") == "excluded":
+            if person.get("status") in {"excluded", "deleted"}:
                 raise LabError(code="LAB_IDENTIFY_EXCLUDED")
             if given and not (person.get("first_name") or "").strip():
                 person["first_name"] = given
@@ -750,6 +779,7 @@ class LabService:
                     "answer": str(run.get("answer") or ""),
                     "method_id": method_id,
                     "compare_label": compare_label,
+                    "conversation_id": conversation_id,
                     "tokens_in": run.get("tokens_in"),
                     "tokens_out": run.get("tokens_out"),
                     "latency_ms": latency_ms,
@@ -1027,6 +1057,31 @@ class LabService:
 
     def export_latex(self) -> str:
         return latex_table(self.store.snapshot())
+
+    def export_technique_results_csv(self) -> str:
+        return csv_technique_results(self.store.snapshot())
+
+    def export_users_csv(self) -> str:
+        return csv_users(self.store.snapshot())
+
+    def export_logs_csv(self) -> str:
+        return csv_logs(self.store.audit_rows(limit=1000))
+
+    def export_answers_csv(self) -> str:
+        return csv_answers(self.store.snapshot())
+
+    def export_answers_detail_text(self) -> str:
+        return text_answers_detail(self.store.snapshot())
+
+    def export_answers_detail_csv(self) -> str:
+        return csv_answers_detail(self.store.snapshot())
+
+    def export_table_names(self) -> list[str]:
+        return self.store.table_names()
+
+    def export_table_csv(self, table_name: str) -> str:
+        headers, rows = self.store.dump_table(table_name)
+        return rows_to_csv(headers, rows)
 
     def _require(self, state: dict[str, Any], participant_id: Optional[str]) -> dict[str, Any]:
         pid = participant_id or state.get("current_id")
@@ -1319,41 +1374,249 @@ class LabService:
             "sample": sample,
         }
 
-    def rescore_non_human(self, run_id: Optional[str] = None) -> dict[str, Any]:
-        """Re-puntúa pending/skipped/error, stub y fallbacks no-LLM."""
+    def sweep_missing_ragas(self, *, batch_limit: int = 24) -> dict[str, Any]:
+        """Un ciclo del barrido: huecos en lab_ragas_scores y trazas sin métricas.
+
+        1) Filas pending/skipped/error (o ready sin notas), de más viejas a más nuevas.
+        2) Puntúa por run_id (terna A/B/C junta) con el motor activo + ContentJudge.
+        3) Copia a trazas y genera scores para preguntas viejas que nunca tuvieron fila.
+        """
+        from prototipo.evaluation.non_human import NonHumanAnalysisService
+
+        cap = max(1, min(int(batch_limit or 24), 120))
+        store = self.store
+        raw = store.ragas_rescore_candidates(limit=cap)
+        candidates = [
+            row
+            for row in raw
+            if str(row.get("question") or "").strip()
+            and str(row.get("answer") or "").strip()
+        ]
+        run_ids: list[str] = []
+        seen: set[str] = set()
+        for row in candidates:
+            rid = str(row.get("run_id") or "").strip()
+            if rid and rid not in seen:
+                seen.add(rid)
+                run_ids.append(rid)
+
+        service = NonHumanAnalysisService(persist_jsonl=False)
+        updated: list[dict[str, Any]] = []
+        if run_ids:
+            for rid in run_ids:
+                updated.extend(service.ensure_ready_scores(run_id=rid))
+        elif candidates:
+            updated = service.ensure_ready_scores()
+
+        traces = self.backfill_ragas_onto_traces()
+        remaining = store.count_ragas_rescore_candidates()
+        return {
+            "candidates": len(candidates),
+            "runs": len(run_ids),
+            "updated": len(updated),
+            "remaining_pending": remaining,
+            "traces": traces,
+        }
+
+    def rescore_non_human(
+        self,
+        run_id: Optional[str] = None,
+        *,
+        requeue_lexical: bool = False,
+        sync_traces: bool = True,
+    ) -> dict[str, Any]:
+        """Re-puntúa pending/skipped/error y, por defecto, backfill retroactivo en trazas.
+
+        `requeue_lexical=True` vuelve a encolar stub/content para pasarlos por el motor
+        activo (Claude). Por defecto no toca filas ya `ready`.
+        """
         from prototipo.evaluation.non_human import NonHumanAnalysisService
 
         store = self.store
-        # Reencolar stub y jueces léxicos para obtener scores del motor activo (llm/auto).
-        requeue_rows = [
-            row
-            for row in store.list_ragas(limit=5000)
-            if (row.get("source") or "").startswith("stub")
-            or row.get("judge_model") == "stub"
-            or (row.get("source") or "") in ("content_reference_free", "content_judge")
-            or str(row.get("judge_model") or "").startswith("content")
-        ]
-        for row in requeue_rows:
-            store.update_ragas_score(
-                str(row["score_id"]),
-                {
-                    "status": "pending",
-                    "source": row.get("source") or "queued_rescore",
-                    "faithfulness": None,
-                    "answer_relevancy": None,
-                    "context_precision": None,
-                    "judge_model": None,
-                    "reason": "queued_rescore_for_active_engine",
-                },
-            )
+        requeue_rows: list[dict[str, Any]] = []
+        if requeue_lexical:
+            requeue_rows = [
+                row
+                for row in store.list_ragas(limit=5000)
+                if (row.get("source") or "").startswith("stub")
+                or row.get("judge_model") == "stub"
+                or (row.get("source") or "") in ("content_reference_free", "content_judge")
+                or str(row.get("judge_model") or "").startswith("content")
+            ]
+            for row in requeue_rows:
+                store.update_ragas_score(
+                    str(row["score_id"]),
+                    {
+                        "status": "pending",
+                        "source": row.get("source") or "queued_rescore",
+                        "faithfulness": None,
+                        "answer_relevancy": None,
+                        "context_precision": None,
+                        "judge_model": None,
+                        "reason": "queued_rescore_for_active_engine",
+                    },
+                )
         service = NonHumanAnalysisService()
-        updated = service.rescore_pending_from_db(run_id=run_id)
+        updated = service.ensure_ready_scores(run_id=run_id)
+        sync_stats: dict[str, Any] = {}
+        if sync_traces and run_id is None:
+            sync_stats = self.backfill_ragas_onto_traces()
         return {
             "updated": len(updated),
             "stub_queued": len(requeue_rows),
             "requeued": len(requeue_rows),
             "engine": type(service.engine).__name__,
             "records": updated[:50],
+            "traces": sync_stats,
+        }
+
+    def backfill_ragas_onto_traces(self) -> dict[str, Any]:
+        """Retroactivo: copia scores ready a trazas y genera los que falten.
+
+        1) Usa `lab_ragas_scores` ready (match por pregunta+técnica).
+        2) Si la traza sigue sin ready, puntúa con ContentJudge (rápido y siempre ready),
+           persiste en lab_ragas_scores y actualiza la traza.
+        """
+        import logging
+
+        from prototipo.data.ragas_metrics import build_metrics_json, pick_ragas
+        from prototipo.evaluation.non_human.content_judge import ContentJudgeEngine
+        from prototipo.evaluation.non_human.engine import contexts_from_text
+        from prototipo.evaluation.non_human.persist import build_record, new_run_id
+
+        _log = logging.getLogger(__name__)
+
+        def _norm(text: str) -> str:
+            return " ".join((text or "").strip().lower().split())
+
+        def _is_ready(ragas: Optional[dict[str, Any]]) -> bool:
+            if not isinstance(ragas, dict) or ragas.get("status") != "ready":
+                return False
+            return any(
+                ragas.get(k) is not None
+                for k in ("faithfulness", "answer_relevancy", "context_precision")
+            )
+
+        store = self.store
+        db_rows = store.list_ragas(limit=5000)
+        by_key: dict[tuple[str, str], dict[str, Any]] = {}
+        by_key_participant: dict[tuple[str, str, str], dict[str, Any]] = {}
+        for row in db_rows:
+            if (row.get("status") or "") != "ready":
+                continue
+            q = _norm(str(row.get("question") or ""))
+            tech = str(row.get("technique_id") or "")
+            if not q or not tech:
+                continue
+            payload = {
+                "status": "ready",
+                "source": row.get("source"),
+                "faithfulness": row.get("faithfulness"),
+                "answer_relevancy": row.get("answer_relevancy"),
+                "context_precision": row.get("context_precision"),
+                "judge_model": row.get("judge_model"),
+                "extras": row.get("extras") if isinstance(row.get("extras"), dict) else {},
+            }
+            by_key[(q, tech)] = payload
+            pid = str(row.get("participant_id") or "")
+            if pid:
+                by_key_participant[(q, tech, pid)] = payload
+
+        snapshot = store.snapshot()
+        traces = list(snapshot.get("traces") or [])
+        judge = ContentJudgeEngine()
+        updates: dict[str, dict[str, Any]] = {}
+        new_records: list[tuple[Optional[str], dict[str, Any]]] = []
+        synced = 0
+        scored = 0
+        skipped = 0
+
+        for trace in traces:
+            trace_id = str(trace.get("id") or "")
+            if not trace_id:
+                continue
+            current = pick_ragas(trace)
+            if _is_ready(current):
+                skipped += 1
+                continue
+            q_raw = str(trace.get("query") or trace.get("question") or "")
+            q = _norm(q_raw)
+            tech = str(trace.get("method_id") or trace.get("technique_id") or "")
+            pid = str(trace.get("participant_id") or "")
+            answer = str(trace.get("answer") or "")
+            if not q or not tech or not answer.strip():
+                continue
+            ragas = by_key_participant.get((q, tech, pid)) or by_key.get((q, tech))
+            if not _is_ready(ragas):
+                ctx = str(trace.get("compressed_context") or "")
+                if not ctx and isinstance(trace.get("metrics_json"), dict):
+                    ctx = str((trace.get("metrics_json") or {}).get("compressed_context") or "")
+                try:
+                    ragas = judge.score(
+                        question=q_raw,
+                        answer=answer,
+                        contexts=contexts_from_text(ctx),
+                        compressed_context=ctx,
+                    )
+                    extras = dict(ragas.get("extras") or {})
+                    extras["retroactive_backfill"] = True
+                    ragas["extras"] = extras
+                except Exception:
+                    _log.exception("backfill: no se pudo puntuar trace=%s", trace_id)
+                    continue
+                if not _is_ready(ragas):
+                    continue
+                scored += 1
+                new_records.append(
+                    (
+                        pid or None,
+                        build_record(
+                            run_id=new_run_id("BKF"),
+                            technique_id=tech,
+                            order=0,
+                            question=q_raw,
+                            answer=answer,
+                            compressed_context=ctx,
+                            ragas=ragas,
+                        ),
+                    )
+                )
+                by_key[(q, tech)] = ragas
+                if pid:
+                    by_key_participant[(q, tech, pid)] = ragas
+            else:
+                synced += 1
+            updates[trace_id] = ragas
+
+        def mut(state: dict[str, Any]) -> dict[str, Any]:
+            for row in state.get("traces") or []:
+                rid = str(row.get("id") or "")
+                ragas = updates.get(rid)
+                if not ragas:
+                    continue
+                row["ragas"] = ragas
+                metrics = build_metrics_json(row)
+                if metrics:
+                    row["metrics_json"] = metrics
+            return state
+
+        if updates:
+            store.mutate(mut)
+
+        saved = 0
+        for pid, record in new_records:
+            result = self.save_ragas_scores(
+                [record],
+                participant_id=pid,
+                question=str(record.get("question") or ""),
+            )
+            saved += int(result.get("saved") or 0)
+        return {
+            "traces_already_ready": skipped,
+            "traces_synced_from_db": synced,
+            "traces_scored": scored,
+            "traces_updated": len(updates),
+            "ragas_rows_saved": saved,
         }
 
     def save_ragas_scores(

@@ -1,7 +1,7 @@
 <app-page-frame
-  kicker="Admin · 08"
+  kicker="Admin · 06"
   title="Exportación"
-  lead="Paquete trazable: JSON, CSV de trazas, CSV por técnica, codebook y tabla LaTeX."
+  lead="Módulos de descarga para la tesis: técnicas, usuarios, logs, respuestas, detalle de cada respuesta generada y cada tabla de auditoría en orden."
   [chips]="chips()"
   [wide]="true"
 >
@@ -12,38 +12,57 @@
   </div>
 
   <div class="stack">
-    <div class="chips">
-      <button type="button" class="btn" (click)="downloadJson()">dataset.json</button>
-      <button type="button" class="btn" (click)="downloadTraces()">trazas.csv</button>
-      <button type="button" class="btn" (click)="downloadMethods()">tecnicas.csv</button>
-      <button type="button" class="btn" (click)="downloadCodebook()">codebook.csv</button>
-      <button type="button" class="btn" (click)="downloadLatex()">tabla-tecnicas.tex</button>
-      <button type="button" class="btn" (click)="downloadResearch()">research.csv</button>
-    </div>
-    <p class="note">
-      Además, en Tablas / Trazas / Usuarios / Resultados cada grilla exporta la vista filtrada a
-      CSV, JSON o PDF (columnas visibles).
-    </p>
+    <section class="modules" aria-label="Módulos de exportación">
+      @for (mod of modules; track mod.id) {
+        <article class="module">
+          <h2>{{ mod.title }}</h2>
+          <p>{{ mod.lead }}</p>
+          <div class="btn-row">
+            @for (file of filesOf(mod); track file.name) {
+              <button type="button" class="btn btn-accent" (click)="download(file.name)">
+                {{ file.label }}
+              </button>
+            }
+          </div>
+        </article>
+      }
+    </section>
+
+    <section class="module module-wide">
+      <h2>Tablas de auditoría</h2>
+      <p>
+        Una descarga por tabla, en el orden del esquema relacional. Cada archivo es el volcado CSV
+        completo de esa tabla.
+      </p>
+      <div class="table-grid">
+        @for (name of tables(); track name) {
+          <button type="button" class="table-card" [title]="tableHint(name)" (click)="downloadTable(name)">
+            <b>{{ name }}</b>
+            <span>{{ tableHint(name) }}</span>
+          </button>
+        }
+      </div>
+    </section>
 
     <div class="table-scroll">
     <table class="data">
       <thead>
         <tr>
-          <th>Snapshot</th>
-          <th>Fecha</th>
-          <th>Completos</th>
-          <th>Trazas</th>
-          <th>SHA-256</th>
+          <th title="Identificador del snapshot firmado.">Snapshot</th>
+          <th title="Momento en que se congeló el corte.">Fecha</th>
+          <th title="Participantes completos al firmar.">Completos</th>
+          <th title="Trazas válidas incluidas en el paquete.">Trazas</th>
+          <th title="Huella SHA-256 del dataset.">SHA-256</th>
         </tr>
       </thead>
       <tbody>
         @for (s of snaps(); track s.id) {
           <tr>
-            <td>{{ s.id }}</td>
-            <td>{{ s.createdAt }}</td>
+            <td [title]="s.id">{{ s.id }}</td>
+            <td [title]="s.createdAt">{{ s.createdAt }}</td>
             <td>{{ s.nParticipants }}</td>
             <td>{{ s.nTraces }}</td>
-            <td>{{ s.sha256 }}</td>
+            <td [title]="s.sha256">{{ s.sha256 }}</td>
           </tr>
         }
       </tbody>

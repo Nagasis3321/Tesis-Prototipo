@@ -65,7 +65,7 @@ def _persist_pending_ragas(
     retrieved_context: Optional[list[str]] = None,
     gold_answer: str = "",
 ) -> Optional[str]:
-    """Persiste filas RAGAS en pending. No puntúa: eso va en segundo plano."""
+    """Persiste filas RAGAS en pending. El score inmediato va en `_score_ragas_now`."""
     if not runs:
         return None
     try:
@@ -124,20 +124,111 @@ def _persist_pending_ragas(
         return None
 
 
+def _ragas_wait_seconds() -> float:
+    import os
+
+    raw = (os.environ.get("PROTOTIPO_RAGAS_WAIT_S") or "45").strip()
+    try:
+        return max(5.0, min(120.0, float(raw)))
+    except ValueError:
+        return 45.0
+
+
+def _score_ragas_now(run_id: Optional[str]) -> list[dict[str, Any]]:
+    """Puntúa y persiste RAGAS antes de devolver el compare (con timeout + ContentJudge)."""
+    if not run_id:
+        return []
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
+
+    from prototipo.evaluation.non_human import NonHumanAnalysisService
+
+    service = NonHumanAnalysisService(persist_jsonl=False)
+    wait_s = _ragas_wait_seconds()
+
+    def _job() -> list[dict[str, Any]]:
+        return service.ensure_ready_scores(run_id=run_id)
+
+    try:
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="ragas-wait") as pool:
+            future = pool.submit(_job)
+            try:
+                return future.result(timeout=wait_s)
+            except FuturesTimeout:
+                _LOG.warning(
+                    "non_human: timeout %.0fs en score sync run_id=%s; forzando ContentJudge",
+                    wait_s,
+                    run_id,
+                )
+                from prototipo.evaluation.non_human.content_judge import ContentJudgeEngine
+
+                return NonHumanAnalysisService(
+                    persist_jsonl=False,
+                    engine=ContentJudgeEngine(),
+                ).ensure_ready_scores(run_id=run_id)
+    except Exception:
+        _LOG.exception("non_human: score sync falló run_id=%s", run_id)
+        try:
+            return NonHumanAnalysisService(persist_jsonl=False).ensure_ready_scores(
+                run_id=run_id
+            )
+        except Exception:
+            _LOG.exception("non_human: fallback ContentJudge también falló run_id=%s", run_id)
+            return []
+
+
+def _attach_ragas_to_runs(runs: list[dict[str, Any]], run_id: Optional[str]) -> None:
+    """Copia scores ready de DB a cada brazo para que traces/meta no queden en pending."""
+    if not run_id or not runs:
+        return
+    try:
+        from prototipo.lab.store import get_store
+
+        rows = get_store().list_ragas(run_id=run_id, limit=50)
+    except Exception:
+        _LOG.exception("non_human: no se pudieron leer scores para adjuntar a runs")
+        return
+    by_tech: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        tech = str(row.get("technique_id") or "")
+        if not tech:
+            continue
+        # Preferir ready; si hay varios, el más reciente ya viene ordenado por list.
+        if tech not in by_tech or (row.get("status") == "ready"):
+            by_tech[tech] = _ragas_payload(row)
+    for index, run in enumerate(runs):
+        tech = str(run.get("technique_id") or run.get("method_id") or "")
+        ragas = by_tech.get(tech)
+        if ragas:
+            payload = dict(run)
+            payload["ragas"] = ragas
+            runs[index] = payload
+
+
 def _enqueue_ragas_rescore(
     run_id: Optional[str],
     background: Optional[BackgroundTasks] = None,
 ) -> None:
+    """Red de seguridad inmediata: solo si quedó pending tras el score sync.
+
+    El barrido periódico (`evaluation.non_human.sweeper`) cubre huecos viejos
+    y runs cuyo hilo de fondo murió; este enqueue no los mira.
+    """
     if not run_id:
         return
+    try:
+        from prototipo.lab.store import get_store
+
+        leftover = get_store().ragas_rescore_candidates(run_id=run_id, limit=10)
+        if not leftover:
+            return
+    except Exception:
+        leftover = [{"score_id": "unknown"}]
 
     def _job() -> None:
         try:
             from prototipo.evaluation.non_human import NonHumanAnalysisService
 
-            NonHumanAnalysisService(persist_jsonl=False).rescore_pending_from_db(
-                run_id=run_id
-            )
+            NonHumanAnalysisService(persist_jsonl=False).ensure_ready_scores(run_id=run_id)
         except Exception:
             _LOG.exception(
                 "non_human: rescore en segundo plano falló; queda pending para "
@@ -153,6 +244,26 @@ def _enqueue_ragas_rescore(
         _LOG.exception(
             "non_human: no se pudo encolar rescore; queda pending para "
             "POST /v1/lab/metrics/non-human/rescore"
+        )
+
+
+def _fill_conversation_ragas(conversation_id: Optional[int]) -> None:
+    """Al leer métricas, completa huecos pending/skipped/error de esa conversación."""
+    if conversation_id is None:
+        return
+    try:
+        from prototipo.evaluation.non_human import NonHumanAnalysisService
+        from prototipo.lab.store import get_store
+
+        rows = get_store().list_ragas(conversation_id=conversation_id, limit=200)
+        if any((row.get("status") or "") != "ready" for row in rows):
+            NonHumanAnalysisService(persist_jsonl=False).ensure_ready_scores(
+                conversation_id=conversation_id
+            )
+    except Exception:
+        _LOG.exception(
+            "non_human: no se pudieron completar RAGAS de conversation_id=%s",
+            conversation_id,
         )
 
 
@@ -333,31 +444,15 @@ def handle_compare(
         raise api_error("COMPARE_EMPTY_QUERY")
     if not body.techniques:
         raise api_error("COMPARE_TECHNIQUES_MISSING")
-    started_at = time.perf_counter()
-    techniques = _resolve_compare_techniques(body)
-    # #region agent log
     try:
-        import json
-        import pathlib
+        from prototipo.http.warmup import wait_models_ready
 
-        payload = {
-            "sessionId": "0cd35a",
-            "runId": "post-fix",
-            "hypothesisId": "F",
-            "location": "http/compare.py:handle_compare",
-            "message": "compare_start",
-            "data": {
-                "techniques": list(techniques),
-                "q_len": len(body.text or ""),
-                "history_n": len(body.history or []),
-            },
-            "timestamp": int(time.time() * 1000),
-        }
-        with pathlib.Path("/app/prototipo/debug-0cd35a.log").open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        # Paquete B: no empezar S5 hasta que PromptCompressor/MiniLM estén listos.
+        wait_models_ready(timeout_s=180.0)
     except Exception:
         pass
-    # #endregion
+    started_at = time.perf_counter()
+    techniques = _resolve_compare_techniques(body)
     mapping = body.to_inbound_mapping()
     if mapping.get("conversation_id") is None:
         mapping["conversation_id"] = alloc_conversation_id()
@@ -397,6 +492,8 @@ def handle_compare(
             retrieved_context=retrieved_context,
             gold_answer=gold_answer,
         )
+        _score_ragas_now(run_id)
+        _attach_ragas_to_runs(cached, run_id)
         response = _publish_compare(
             cid,
             body.text,
@@ -474,6 +571,8 @@ def handle_compare(
         retrieved_context=retrieved_context,
         gold_answer=gold_answer,
     )
+    _score_ragas_now(run_id)
+    _attach_ragas_to_runs(runs, run_id)
     response = _publish_compare(
         cid,
         body.text,
@@ -486,30 +585,6 @@ def handle_compare(
         cache_answers=True,
     )
     _enqueue_ragas_rescore(run_id, background)
-    # #region agent log
-    try:
-        import json
-        import pathlib
-
-        payload = {
-            "sessionId": "0cd35a",
-            "runId": "post-fix",
-            "hypothesisId": "F",
-            "location": "http/compare.py:handle_compare",
-            "message": "compare_done",
-            "data": {
-                "techniques": list(techniques),
-                "answers_n": len(response.answers or []),
-                "elapsed_ms": int((time.perf_counter() - started_at) * 1000),
-                "mode": response.mode,
-            },
-            "timestamp": int(time.time() * 1000),
-        }
-        with pathlib.Path("/app/prototipo/debug-0cd35a.log").open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
-    except Exception:
-        pass
-    # #endregion
     return response
 
 
@@ -611,6 +686,7 @@ def _arm_stats_from_meta(
 
 def handle_compare_ragas(conversation_id: Optional[int]) -> CompareRagasResponse:
     cid = conversation_id
+    _fill_conversation_ragas(cid)
     rows = _ragas_rows_for_conversation(cid)
     blind: dict[str, str] = {}
     meta: dict[str, Any] = {}
@@ -665,8 +741,9 @@ def handle_compare_choice(
         raise api_error("COMPARE_BLIND_NOT_FOUND")
     technique_id = blind[choice]
     meta = agent.get_compare_meta(key, state)
+    _fill_conversation_ragas(conversation_id)
     arms = _arm_stats_from_meta(
-        blind, meta, conversation_id=conversation_id, include_db_ragas=False
+        blind, meta, conversation_id=conversation_id, include_db_ragas=True
     )
 
     def persist_choice() -> None:
@@ -682,59 +759,7 @@ def handle_compare_choice(
                 participant_id,
                 conversation_id=conversation_id,
             )
-            # #region agent log
-            try:
-                import json
-                import pathlib
-                import time
-
-                payload = {
-                    "sessionId": "0cd35a",
-                    "runId": "post-fix",
-                    "hypothesisId": "D",
-                    "location": "http/compare.py:persist_choice",
-                    "message": "save_compare_ok",
-                    "data": {
-                        "participant_id_len": len(str(participant_id)),
-                        "choice": choice,
-                        "conversation_id": conversation_id,
-                    },
-                    "timestamp": int(time.time() * 1000),
-                }
-                with (pathlib.Path("/app/prototipo/debug-0cd35a.log")).open(
-                    "a", encoding="utf-8"
-                ) as fh:
-                    fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
-            except Exception:
-                pass
-            # #endregion
-        except Exception as exc:
-            # #region agent log
-            try:
-                import json
-                import pathlib
-                import time
-
-                payload = {
-                    "sessionId": "0cd35a",
-                    "runId": "post-fix",
-                    "hypothesisId": "D",
-                    "location": "http/compare.py:persist_choice",
-                    "message": "save_compare_fail",
-                    "data": {
-                        "participant_id_len": len(str(participant_id or "")),
-                        "exc": type(exc).__name__,
-                        "msg": str(exc)[:200],
-                    },
-                    "timestamp": int(time.time() * 1000),
-                }
-                with (pathlib.Path("/app/prototipo/debug-0cd35a.log")).open(
-                    "a", encoding="utf-8"
-                ) as fh:
-                    fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
-            except Exception:
-                pass
-            # #endregion
+        except Exception:
             _LOG.exception("lab: no se pudo registrar la elección compare")
 
     if participant_id:

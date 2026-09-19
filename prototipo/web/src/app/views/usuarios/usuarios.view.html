@@ -1,7 +1,7 @@
 <app-page-frame
   kicker="Admin · 02"
   title="Usuarios finales"
-  lead="Testers registrados: estado, respuestas, tokens y selecciones. Filtrá, paginá y exportá."
+  lead="Testers registrados: estado, respuestas, tokens y selecciones. Cambiá de listado para incluir, excluir o ver eliminados."
   [chips]="chips()"
   [wide]="true"
 >
@@ -17,19 +17,24 @@
       <div class="kpi"><span>Respuestas</span><b>{{ totals().nResponses }}</b></div>
     </div>
 
-    <label class="field">
-      <span>Motivo de exclusión</span>
-      <input name="reason" [(ngModel)]="reason" />
-    </label>
+    <nav class="user-tabs" aria-label="Vistas de usuarios">
+      @for (item of tabs; track item.id) {
+        <button type="button" class="tab" [class.on]="tab() === item.id" (click)="setTab(item.id)">
+          <b>{{ item.label }}</b>
+          <span>{{ item.hint }}</span>
+        </button>
+      }
+    </nav>
 
     <app-data-table
-      title="Usuarios"
+      [title]="tableTitle()"
+      [description]="tableDescription()"
       exportName="usuarios"
       [columns]="columns"
       [rows]="users()"
-      [actions]="actions"
+      [actions]="actions()"
       [trackBy]="trackUser"
-      emptyNote="Todavía no hay usuarios."
+      [emptyNote]="emptyNote()"
     />
   </div>
 </app-page-frame>

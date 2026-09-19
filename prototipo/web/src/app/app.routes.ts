@@ -1,6 +1,5 @@
 import { Routes } from "@angular/router";
 import { adminGuard, adminGuestGuard } from "./admin.guard";
-import { HomeComponent } from "./home/home.component";
 import { AppShellComponent } from "./shell/app-shell.component";
 import { ADMIN_NAV, PARTICIPANT_NAV } from "./lab-nav";
 import { ChatViewComponent } from "./views/chat/chat.view";
@@ -10,28 +9,26 @@ import { ResumenViewComponent } from "./views/resumen/resumen.view";
 import { FeedbackViewComponent } from "./views/feedback/feedback.view";
 import { PanelViewComponent } from "./views/panel/panel.view";
 import { UsuariosViewComponent } from "./views/usuarios/usuarios.view";
-import { MuestreoViewComponent } from "./views/muestreo/muestreo.view";
 import { BancoViewComponent } from "./views/banco/banco.view";
 import { TrazasViewComponent } from "./views/trazas/trazas.view";
 import { ResultadosViewComponent } from "./views/resultados/resultados.view";
-import { TablasViewComponent } from "./views/tablas/tablas.view";
 import { ExportacionViewComponent } from "./views/exportacion/exportacion.view";
 import { HipotesisViewComponent } from "./views/hipotesis/hipotesis.view";
 import { LoginViewComponent } from "./views/login/login.view";
 
 export const routes: Routes = [
-  { path: "", component: HomeComponent },
+  { path: "", redirectTo: "/participante/ficha", pathMatch: "full" },
   {
     path: "participante",
     component: AppShellComponent,
     data: {
       area: "Participante",
-      hint: "Te vamos guiando: consentimiento, datos, chat y cierre.",
+      hint: "Te vamos guiando: registro, chat, resumen y cierre.",
       items: PARTICIPANT_NAV,
       bare: true,
     },
     children: [
-      { path: "", redirectTo: "consentimiento", pathMatch: "full" },
+      { path: "", redirectTo: "ficha", pathMatch: "full" },
       { path: "consentimiento", component: ConsentimientoViewComponent },
       { path: "ficha", component: FichaViewComponent },
       { path: "chat", component: ChatViewComponent },
@@ -63,11 +60,11 @@ export const routes: Routes = [
           { path: "", redirectTo: "panel", pathMatch: "full" },
           { path: "panel", component: PanelViewComponent },
           { path: "usuarios", component: UsuariosViewComponent },
-          { path: "muestreo", component: MuestreoViewComponent },
+          { path: "muestreo", redirectTo: "panel" },
           { path: "banco", component: BancoViewComponent },
           { path: "trazas", component: TrazasViewComponent },
           { path: "resultados", component: ResultadosViewComponent },
-          { path: "tablas", component: TablasViewComponent },
+          { path: "tablas", redirectTo: "exportacion" },
           { path: "exportacion", component: ExportacionViewComponent },
           { path: "hipotesis", component: HipotesisViewComponent },
         ],

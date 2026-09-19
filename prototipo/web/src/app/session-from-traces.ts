@@ -2,6 +2,7 @@ import { AnswerLabel, CompareAnswer, UiMessage } from "./api.types";
 import { TraceRow } from "./lab.types";
 import type { SessionOffered, SessionTurn } from "./participant-session.store";
 import { displayAnswer } from "./text-display";
+import { normalizeRagas } from "./ragas-normalize";
 
 const LABELS = ["A", "B", "C"] as const;
 
@@ -43,7 +44,7 @@ export function turnsFromTraces(
       answer: displayAnswer(chosen?.answer || "—"),
       choice: chosen?.compareChoice || "",
       methodId: chosen?.methodId || null,
-      conversationId: null,
+      conversationId: conversationIdFromGroup(group),
       at: chosen?.at || group[0]?.at || "",
       utilidad: chosen?.likert?.utilidad,
       completitud: chosen?.likert?.completitud,
@@ -141,6 +142,7 @@ function offeredFromTrace(row: TraceRow, label: string): SessionOffered {
     label: row.compareChoice || label,
     answer: displayAnswer(row.answer || "—"),
     methodId: row.methodId,
+    ragas: normalizeRagas(row.ragas),
     tokensIn: row.tokensIn,
     tokensOut: row.tokensOut,
     latencyMs: row.latencyMs,
@@ -224,7 +226,100 @@ function richerOptions(
   const b = secondary?.length ? secondary : undefined;
   if (!a) return b;
   if (!b) return a;
-  return a.length >= b.length ? a : b;
+  const byLabel = new Map<string, SessionOffered>();
+  const order: string[] = [];
+  const ingest = (opt: SessionOffered, preferIncoming: boolean) => {
+    const key = (opt.label || "").trim() || `anon-${order.length}`;
+    const prev = byLabel.get(key);
+    if (!prev) {
+      order.push(key);
+      byLabel.set(key, opt);
+      return;
+    }
+    byLabel.set(key, preferIncoming ? mergeOffered(opt, prev) : mergeOffered(prev, opt));
+  };
+  for (const opt of b) {
+    ingest(opt, false);
+  }
+  for (const opt of a) {
+    ingest(opt, true);
+  }
+  return order.map((key) => byLabel.get(key)!);
+}
+
+function mergeOffered(preferred: SessionOffered, other: SessionOffered): SessionOffered {
+  return {
+    label: preferred.label || other.label,
+    answer: betterAnswer(preferred.answer, other.answer),
+    methodId: preferred.methodId || other.methodId,
+    ragas: betterRagas(preferred.ragas, other.ragas),
+    tokensIn: preferred.tokensIn ?? other.tokensIn,
+    tokensOut: preferred.tokensOut ?? other.tokensOut,
+    latencyMs: preferred.latencyMs ?? other.latencyMs,
+    retrieveMs: preferred.retrieveMs ?? other.retrieveMs,
+    reduceMs: preferred.reduceMs ?? other.reduceMs,
+    reduceDoneFromT0Ms: preferred.reduceDoneFromT0Ms ?? other.reduceDoneFromT0Ms,
+    llmSendFromT0Ms: preferred.llmSendFromT0Ms ?? other.llmSendFromT0Ms,
+    llmMs: preferred.llmMs ?? other.llmMs,
+    answerFromT0Ms: preferred.answerFromT0Ms ?? other.answerFromT0Ms,
+    tokensReceived: preferred.tokensReceived ?? other.tokensReceived,
+    tokensReducedTo: preferred.tokensReducedTo ?? other.tokensReducedTo,
+    tokensCut: preferred.tokensCut ?? other.tokensCut,
+    processingSpeedTokS: preferred.processingSpeedTokS ?? other.processingSpeedTokS,
+    compressionRatio: preferred.compressionRatio ?? other.compressionRatio,
+    costClaudeUsd: preferred.costClaudeUsd ?? other.costClaudeUsd,
+    costGroqUsd: preferred.costGroqUsd ?? other.costGroqUsd,
+  };
+}
+
+function betterAnswer(preferred: string, other: string): string {
+  if (preferred && preferred !== "—") {
+    return preferred;
+  }
+  return other || preferred;
+}
+
+function betterRagas(
+  preferred: SessionOffered["ragas"],
+  other: SessionOffered["ragas"],
+): SessionOffered["ragas"] {
+  const left = normalizeRagas(preferred);
+  const right = normalizeRagas(other);
+  const rank = (ragas: SessionOffered["ragas"]): number => {
+    const status = (ragas?.status || "").toLowerCase();
+    if (status === "ready") {
+      return 4;
+    }
+    if (status === "error") {
+      return 3;
+    }
+    if (status === "skipped") {
+      return 2;
+    }
+    if (status === "pending" || ragas) {
+      return 1;
+    }
+    return 0;
+  };
+  return rank(left) >= rank(right) ? left ?? right ?? null : right ?? null;
+}
+
+function conversationIdFromGroup(group: TraceRow[]): number | null {
+  for (const row of group) {
+    const parsed = parseConversationId(row.conversationId);
+    if (parsed != null) {
+      return parsed;
+    }
+  }
+  return null;
+}
+
+function parseConversationId(value: TraceRow["conversationId"]): number | null {
+  if (value == null || value === "") {
+    return null;
+  }
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function turnScore(turn: SessionTurn): number {

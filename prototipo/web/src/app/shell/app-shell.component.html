@@ -1,4 +1,4 @@
-<div class="shell" [class.bare]="bare">
+<div class="shell" [class.bare]="bare" [class.nav-collapsed]="!bare && navCollapsed()">
   @if (bare) {
     <header class="bare-brand">
       <app-brand-mark />
@@ -10,25 +10,46 @@
   }
   @if (!bare) {
     <aside class="sidebar">
-      <div class="brand">
-        <app-brand-mark />
-        <div>
-          <strong>ElMisio</strong>
-          <span>{{ area }}</span>
+      <div class="side-top">
+        <div class="brand">
+          <app-brand-mark />
+          <div class="brand-copy">
+            <strong>ElMisio</strong>
+            <span>{{ area }}</span>
+          </div>
         </div>
+        <button
+          type="button"
+          class="nav-toggle"
+          (click)="toggleNav()"
+          [attr.aria-expanded]="!navCollapsed()"
+          [attr.aria-label]="navCollapsed() ? 'Expandir menú lateral' : 'Comprimir menú lateral'"
+          [title]="navCollapsed() ? 'Expandir menú' : 'Comprimir menú'"
+        >
+          {{ navCollapsed() ? "»" : "«" }}
+        </button>
       </div>
       <div class="nav-scroll">
         <p class="nav-label">{{ area }}</p>
         <nav>
           @for (item of items; track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="on">{{ item.label }}</a>
+            <a [routerLink]="item.path" routerLinkActive="on" [title]="item.label">
+              <span class="nav-mark">{{ item.label.charAt(0) }}</span>
+              <span class="nav-text">{{ item.label }}</span>
+            </a>
           }
         </nav>
       </div>
       <p class="hint">{{ hint }}</p>
       <div class="side-foot">
-        <button type="button" class="side-cta" (click)="goParticipant()">Ir a participante</button>
-        <button type="button" class="side-logout" (click)="logout()">Cerrar sesión</button>
+        <button type="button" class="side-cta" (click)="goParticipant()" title="Ir a participante">
+          <span class="nav-text">Ir a participante</span>
+          <span class="nav-mark">P</span>
+        </button>
+        <button type="button" class="side-logout" (click)="logout()" title="Cerrar sesión">
+          <span class="nav-text">Cerrar sesión</span>
+          <span class="nav-mark">X</span>
+        </button>
       </div>
     </aside>
   }

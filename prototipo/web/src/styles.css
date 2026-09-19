@@ -25,6 +25,7 @@ body,
 app-root {
   margin: 0;
   height: 100%;
+  overflow: hidden;
   display: block;
   background: var(--bg);
   color: var(--text);

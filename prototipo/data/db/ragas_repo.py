@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from prototipo.data.db.models import LabRagasScore
@@ -256,19 +256,36 @@ def list_scores(
     return [score_out(row) for row in session.scalars(stmt).all()]
 
 
+def _incomplete_ragas_clause():
+    """Huecos: pending/skipped/error, status vacío, o ready sin ninguna métrica."""
+    return or_(
+        LabRagasScore.status.in_(("pending", "skipped", "error")),
+        LabRagasScore.status.is_(None),
+        LabRagasScore.status == "",
+        and_(
+            LabRagasScore.faithfulness.is_(None),
+            LabRagasScore.answer_relevancy.is_(None),
+            LabRagasScore.context_precision.is_(None),
+        ),
+    )
+
+
 def list_rescore_candidates(
     session: Session,
     *,
     run_id: Optional[str] = None,
     limit: int = 500,
 ) -> list[dict[str, Any]]:
-    stmt = select(LabRagasScore).where(
-        LabRagasScore.status.in_(("pending", "skipped", "error"))
-    )
+    stmt = select(LabRagasScore).where(_incomplete_ragas_clause())
     if run_id:
         stmt = stmt.where(LabRagasScore.run_id == run_id)
     stmt = stmt.order_by(LabRagasScore.at.asc()).limit(max(1, min(int(limit or 500), 5000)))
     return [score_out(row) for row in session.scalars(stmt).all()]
+
+
+def count_rescore_candidates(session: Session) -> int:
+    stmt = select(func.count()).select_from(LabRagasScore).where(_incomplete_ragas_clause())
+    return int(session.scalar(stmt) or 0)
 
 
 def aggregate_by_technique(session: Session) -> dict[str, Any]:

@@ -1,0 +1,7 @@
+.block {
+  background: var(--bg-card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 0.95rem 1rem 1.05rem;
+  min-width: 0;
+}

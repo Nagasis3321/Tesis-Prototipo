@@ -7,16 +7,30 @@ import statistics
 from typing import Any, Optional
 
 
+from prototipo.evaluation.cost_model import DEFAULT_COMPLETION_TOKENS, cost_usd
 from prototipo.evaluation.non_human.contract import METRIC_KEYS, pick_metric
+
+INACTIVE_STATUSES = frozenset({"excluded", "deleted"})
 
 
 def valid_traces(state: dict[str, Any]) -> list[dict[str, Any]]:
     excluded = {
         p["id"]
         for p in state.get("participants", [])
-        if p.get("status") in {"excluded"}
+        if p.get("status") in INACTIVE_STATUSES
     }
     return [row for row in state.get("traces", []) if row.get("participant_id") not in excluded]
+
+
+def _estimate_full_cost_usd(row: dict[str, Any]) -> Optional[float]:
+    received = row.get("tokens_received")
+    if not isinstance(received, (int, float)):
+        received = row.get("tokens_in")
+    if not isinstance(received, (int, float)):
+        return None
+    tokens_out = row.get("tokens_out")
+    tout = int(tokens_out) if isinstance(tokens_out, (int, float)) else DEFAULT_COMPLETION_TOKENS
+    return float(cost_usd(int(received), tout)["usd_total"])
 
 
 def _nums(rows: list[dict[str, Any]], key: str) -> list[float]:
@@ -120,6 +134,7 @@ def method_stats(state: dict[str, Any]) -> list[dict[str, Any]]:
         fallback_n = sum(1 for r in rows if r.get("s4_fallback"))
         low, high = _ci(overall)
         ragas_block = _ragas_means(rows)
+        full_costs = [v for v in (_estimate_full_cost_usd(r) for r in rows) if v is not None]
         stats.append(
             {
                 "method_id": method_id,
@@ -147,12 +162,25 @@ def method_stats(state: dict[str, Any]) -> list[dict[str, Any]]:
                 "tokens_received_mean": _mean(tokens_received),
                 "tokens_reduced_to_mean": _mean(tokens_reduced),
                 "tokens_cut_mean": _mean(tokens_cut),
+                "tokens_cut_total": int(sum(tokens_cut)) if tokens_cut else 0,
                 "cost_claude_usd_mean": _mean(cost_claude),
+                "cost_claude_usd_total": round(sum(cost_claude), 6) if cost_claude else None,
+                "cost_full_usd_mean": _mean(full_costs),
+                "cost_full_usd_total": round(sum(full_costs), 6) if full_costs else None,
                 "cost_groq_usd_mean": _mean(cost_groq),
                 "fallback_rate": round(fallback_n / len(rows), 4) if rows else None,
                 **ragas_block,
             }
         )
+    identity = next((row for row in stats if row.get("method_id") == "identity"), None)
+    identity_mean = (identity or {}).get("cost_claude_usd_mean")
+    if identity_mean is not None:
+        for row in stats:
+            if row.get("method_id") == "identity":
+                row["cost_full_usd_mean"] = identity_mean
+                row["cost_full_usd_total"] = row.get("cost_claude_usd_total")
+            elif row.get("cost_full_usd_mean") is None:
+                row["cost_full_usd_mean"] = identity_mean
     return stats
 
 
@@ -207,6 +235,7 @@ def totals(state: dict[str, Any]) -> dict[str, Any]:
         "n_in_progress": sum(1 for p in people if p.get("status") == "in_progress"),
         "n_incomplete": sum(1 for p in people if p.get("status") == "incomplete"),
         "n_excluded": sum(1 for p in people if p.get("status") == "excluded"),
+        "n_deleted": sum(1 for p in people if p.get("status") == "deleted"),
         "n_responses": len(traces),
         "n_selections": sum(1 for t in traces if t.get("compare_choice")),
         "n_likert": n_likert,
@@ -229,7 +258,7 @@ def alerts(state: dict[str, Any]) -> list[str]:
     assigned = [
         p
         for p in state.get("participants", [])
-        if p.get("status") not in {"excluded"} and p.get("assigned")
+        if p.get("status") not in INACTIVE_STATUSES and p.get("assigned")
     ]
     n_gold_people = sum(
         1

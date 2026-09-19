@@ -61,8 +61,14 @@ def cosine(a: Sequence[float], b: Sequence[float]) -> float:
     return dot / (math.sqrt(na) * math.sqrt(nb))
 
 
+def _encode_via_langchain_wrapper(emb: object, texts: list[str]) -> list[list[float]]:
+    """Fallback si HuggingFaceEmbeddings no expone `.client` con `.encode`."""
+    docs = emb.embed_documents(texts)  # type: ignore[attr-defined]
+    return [list(map(float, row)) for row in docs]
+
+
 def _load_sentence_transformer(model_name: str = DEFAULT_MODEL):
-    """Carga lazy de MiniLM. No se descarga en la suite; falla si no hay pesos."""
+    """Carga lazy de MiniLM. Prefiere el cliente del stack S4 (un solo peso)."""
     global _model, _model_error
     if _encode_override is not None:
         return None
@@ -71,6 +77,17 @@ def _load_sentence_transformer(model_name: str = DEFAULT_MODEL):
             return _model
         if _model_error is not None:
             raise _model_error
+        try:
+            from prototipo.adapters.elmisio.retrieval_stack import (
+                cached_sentence_transformer,
+            )
+
+            shared = cached_sentence_transformer()
+            if shared is not None:
+                _model = shared
+                return _model
+        except Exception:
+            pass
         try:
             from sentence_transformers import SentenceTransformer
 
@@ -88,12 +105,16 @@ def encode_texts(texts: Sequence[str], *, model_name: str = DEFAULT_MODEL) -> li
     if _encode_override is not None:
         return _encode_override(list(texts))
     model = _load_sentence_transformer(model_name)
-    vectors = model.encode(
-        list(texts),
-        normalize_embeddings=True,
-        show_progress_bar=False,
-    )
-    return [list(map(float, row)) for row in vectors]
+    if hasattr(model, "encode"):
+        vectors = model.encode(
+            list(texts),
+            normalize_embeddings=True,
+            show_progress_bar=False,
+        )
+        return [list(map(float, row)) for row in vectors]
+    if hasattr(model, "embed_documents"):
+        return _encode_via_langchain_wrapper(model, list(texts))
+    raise RuntimeError("MiniLM compartido no expone encode ni embed_documents")
 
 
 def try_semantic_available(*, model_name: str = DEFAULT_MODEL) -> tuple[bool, str | None]:

@@ -36,7 +36,7 @@
               class="q-row"
               role="listitem"
               [class.done]="answered(row)"
-              [disabled]="!canAsk || answered(row)"
+              [disabled]="!canAsk && !answered(row)"
               (click)="pick(row); $event.stopPropagation()"
             >
               <span class="mark" aria-hidden="true">{{ answered(row) ? "✓" : "·" }}</span>
@@ -46,6 +46,7 @@
                   <span>{{ row.difficulty }}</span>
                   @if (answered(row)) {
                     <span class="tag done">Ya la contestaste</span>
+                    <span class="tag send">Cambiar</span>
                   }
                   @if (!answered(row) && canAsk) {
                     <span class="tag send">Enviar</span>
@@ -57,7 +58,7 @@
         </div>
 
         @if (canAsk) {
-          <p class="hint">Tocá una pregunta pendiente: se envía al toque.</p>
+          <p class="hint">Tocá una pregunta pendiente para enviarla, o una ya contestada para cambiar tu elección.</p>
         } @else {
           <p class="hint">Esperá a que terminen de cargar las respuestas para elegir otra.</p>
         }

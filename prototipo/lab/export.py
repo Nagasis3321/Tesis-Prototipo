@@ -4,10 +4,54 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any
+from typing import Any, Optional
 
 from prototipo.lab.seed import CODEBOOK
 from prototipo.lab.stats import method_stats, totals, valid_traces
+
+# Etiquetas alineadas con prototipo/web/src/app/method-label.ts
+METHOD_LABELS: dict[str, str] = {
+    "identity": "Sin reducción (control)",
+    "truncate_chars": "Truncado",
+    "rerank": "Reordenamiento",
+    "pruning": "Poda de oraciones",
+    "cpc": "Poda CPC",
+    "exit": "EXIT",
+    "recomp": "RECOMP extractivo",
+    "summarization": "Resumen extractivo",
+    "llmlingua2": "LLMLingua-2",
+    "longllmlingua": "LongLLMLingua",
+    "compact": "Compact",
+    "rerank_then_truncate": "Rerank + truncado",
+    "rerank_then_llmlingua2": "Rerank + LLMLingua-2",
+    "rerank_then_pruning": "Rerank + poda",
+    "rerank_then_summarization": "Rerank + resumen",
+    "pruning_then_truncate": "Poda + truncado",
+    "llmlingua2_then_truncate": "LLMLingua-2 + truncado",
+    "summarization_then_truncate": "Resumen + truncado",
+    "rerank3_then_truncate": "Rerank top-3 + truncado",
+    "rerank_pruning_truncate": "Rerank + poda + truncado",
+    "rerank_llmlingua2_truncate": "Rerank + LLMLingua-2 + truncado",
+    "rerank_summarization_truncate": "Rerank + resumen + truncado",
+    "pruning_then_llmlingua2": "Poda + LLMLingua-2",
+    "rerank_then_pruning_mild": "Rerank + poda suave",
+    "rerank_then_llmlingua2_tight": "Rerank + LLMLingua-2 apretado",
+    "pruning_then_summarization": "Poda + resumen",
+    "rerank3_llmlingua2_truncate": "Rerank top-3 + LLMLingua-2 + truncado",
+}
+
+_WINNER_GOALS: dict[str, str] = {
+    "compressionPct": "max",
+    "tokensReducedTo": "min",
+    "tokensCut": "max",
+    "reduceMs": "min",
+    "llmMs": "min",
+    "latencyMs": "min",
+    "tokensIn": "min",
+    "ragas": "max",
+    "costClaudeUsd": "min",
+    "costGroqUsd": "min",
+}
 
 
 def _csv_cell(value: Any) -> str:
@@ -19,6 +63,301 @@ def _csv_cell(value: Any) -> str:
 
 def _esc_tex(value: str) -> str:
     return value.replace("_", "\\_").replace("%", "\\%")
+
+
+def method_label(method_id: Any) -> str:
+    key = str(method_id or "").strip()
+    if not key:
+        return "Técnica no revelada"
+    return METHOD_LABELS.get(key, key.replace("_", " "))
+
+
+def _as_float(value: Any) -> Optional[float]:
+    if value is None or value == "":
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number:  # NaN
+        return None
+    return number
+
+
+def _fmt_ms(value: Any) -> str:
+    number = _as_float(value)
+    if number is None:
+        return "—"
+    if number >= 1000:
+        return f"{number / 1000:.2f} s"
+    return f"{int(round(number))} ms"
+
+
+def _fmt_num(value: Any, digits: int = 0) -> str:
+    number = _as_float(value)
+    if number is None:
+        return "—"
+    if digits > 0:
+        return f"{number:.{digits}f}"
+    return str(int(round(number)))
+
+
+def _fmt_usd(value: Any) -> str:
+    number = _as_float(value)
+    if number is None:
+        return "—"
+    return f"${number:.4f}"
+
+
+def _fmt_ragas(value: Any) -> str:
+    number = _as_float(value)
+    if number is None:
+        return "—"
+    return f"{number:.2f}"
+
+
+def _dash(value: Any) -> str:
+    if value is None or value == "":
+        return "—"
+    return str(value)
+
+
+def _person_display(person: dict[str, Any], fallback: Any) -> tuple[str, str]:
+    name = " ".join(
+        part
+        for part in [(person.get("first_name") or "").strip(), (person.get("last_name") or "").strip()]
+        if part
+    )
+    code = str(person.get("code") or fallback or "")
+    return name or code or str(fallback or "—"), code
+
+
+def _compare_label(row: dict[str, Any], index: int) -> str:
+    raw = str(row.get("compare_label") or "").strip().upper()
+    if raw in {"A", "B", "C"}:
+        return raw
+    choice = str(row.get("compare_choice") or "").strip().upper()
+    if choice in {"A", "B", "C"} and (
+        row.get("compare_winner_id") == row.get("method_id") or row.get("compare_choice")
+    ):
+        return choice
+    return chr(65 + min(index, 25))
+
+
+def _label_rank(row: dict[str, Any]) -> int:
+    label = str(row.get("compare_label") or row.get("compare_choice") or "").strip().upper()
+    return {"A": 0, "B": 1, "C": 2}.get(label, 9)
+
+
+def _ragas_of(row: dict[str, Any]) -> dict[str, Any]:
+    from prototipo.data.ragas_metrics import pick_ragas
+
+    return pick_ragas(row) or {}
+
+
+def _ragas_score(ragas: dict[str, Any], key: str) -> Optional[float]:
+    if (ragas.get("status") or "") != "ready":
+        return None
+    return _as_float(ragas.get(key))
+
+
+def _ragas_mean(ragas: dict[str, Any]) -> Optional[float]:
+    parts = [
+        _ragas_score(ragas, "faithfulness"),
+        _ragas_score(ragas, "answer_relevancy"),
+        _ragas_score(ragas, "context_precision"),
+    ]
+    nums = [value for value in parts if value is not None]
+    if not nums:
+        return None
+    return sum(nums) / len(nums)
+
+
+def _ragas_status_es(ragas: dict[str, Any]) -> str:
+    status = str(ragas.get("status") or "").strip()
+    return {
+        "ready": "listo",
+        "pending": "pendiente",
+        "skipped": "omitido",
+        "error": "error",
+    }.get(status, "sin evaluar" if not status else status)
+
+
+def _compression_pct(row: dict[str, Any]) -> Optional[float]:
+    pre = _as_float(row.get("tokens_received"))
+    post = _as_float(row.get("tokens_reduced_to"))
+    if pre is not None and pre > 0 and post is not None:
+        return (1.0 - post / pre) * 100.0
+    ratio = _as_float(row.get("compression_ratio"))
+    if ratio is not None:
+        return (1.0 - ratio) * 100.0
+    return None
+
+
+def _recorte_line(row: dict[str, Any]) -> str:
+    ratio = _as_float(row.get("compression_ratio"))
+    if ratio is not None:
+        kept = int(round(ratio * 100))
+        cut = max(0, 100 - kept)
+        return f"quedó {kept}% · recorte {cut}%"
+    pre = _as_float(row.get("tokens_received"))
+    cut = _as_float(row.get("tokens_cut"))
+    if pre and pre > 0 and cut is not None:
+        return f"recorte {int(round((cut / pre) * 100))}%"
+    pct = _compression_pct(row)
+    if pct is None:
+        return "—"
+    return f"recorte {int(round(pct))}%"
+
+
+def _human_line(likert: Any) -> str:
+    if not isinstance(likert, dict) or not likert:
+        return "Sin valoración Likert"
+    bits: list[str] = []
+    if likert.get("utilidad") is not None:
+        bits.append(f"Útil {likert['utilidad']}/5")
+    if likert.get("completitud") is not None:
+        bits.append(f"Completa {likert['completitud']}/5")
+    if likert.get("claridad") is not None:
+        bits.append(f"Claridad {likert['claridad']}/5")
+    if likert.get("confianza") is not None:
+        bits.append(f"Confianza {likert['confianza']}/5")
+    overall = likert.get("overall")
+    if overall is not None and overall not in {likert.get("utilidad"), likert.get("completitud")}:
+        bits.append(f"Overall {overall}/5")
+    return " · ".join(bits) if bits else "Sin valoración Likert"
+
+
+def _winner_flags(values: list[Optional[float]], goal: str, epsilon: float = 1e-9) -> list[bool]:
+    flags = [False] * len(values)
+    valid = [(i, v) for i, v in enumerate(values) if v is not None]
+    if len(valid) < 2:
+        return flags
+    best = min(v for _, v in valid) if goal == "min" else max(v for _, v in valid)
+    hits = [i for i, v in valid if abs(v - best) <= epsilon]
+    if len(hits) == len(valid):
+        return flags
+    for index in hits:
+        flags[index] = True
+    return flags
+
+
+def _arm_aspects(row: dict[str, Any]) -> dict[str, Optional[float]]:
+    ragas = _ragas_of(row)
+    llm_ms = _as_float(row.get("llm_ms"))
+    if llm_ms is None:
+        llm_ms = _as_float(row.get("latency_ms"))
+    return {
+        "compressionPct": _compression_pct(row),
+        "tokensReducedTo": _as_float(row.get("tokens_reduced_to")),
+        "tokensCut": _as_float(row.get("tokens_cut")),
+        "reduceMs": _as_float(row.get("reduce_ms")),
+        "llmMs": llm_ms,
+        "latencyMs": _as_float(row.get("latency_ms")),
+        "tokensIn": _as_float(row.get("tokens_in")),
+        "ragas": _ragas_mean(ragas),
+        "costClaudeUsd": _as_float(row.get("cost_claude_usd")),
+        "costGroqUsd": _as_float(row.get("cost_groq_usd")),
+    }
+
+
+def _winners_for_rows(rows: list[dict[str, Any]]) -> list[dict[str, bool]]:
+    empty = {key: False for key in _WINNER_GOALS}
+    if len(rows) < 2:
+        return [dict(empty) for _ in rows]
+    aspects = [_arm_aspects(row) for row in rows]
+    flags = [dict(empty) for _ in rows]
+    for key, goal in _WINNER_GOALS.items():
+        marked = _winner_flags([item.get(key) for item in aspects], goal)
+        for index, yes in enumerate(marked):
+            flags[index][key] = yes
+    return flags
+
+
+def _tag(yes: bool) -> str:
+    return " mejor" if yes else ""
+
+
+def _is_preferred(row: dict[str, Any], choice: str) -> bool:
+    if choice and str(row.get("compare_choice") or "").strip().upper() == choice:
+        return True
+    winner = str(row.get("compare_winner_id") or "").strip()
+    return bool(winner) and winner == str(row.get("method_id") or "")
+
+
+def _group_key(row: dict[str, Any]) -> str:
+    cid = row.get("conversation_id")
+    pid = row.get("participant_id")
+    if cid not in (None, ""):
+        return f"{pid}::cid::{cid}"
+    return f"{pid}::q::{row.get('query') or ''}"
+
+
+def answer_turns(state: dict[str, Any]) -> list[dict[str, Any]]:
+    """Agrupa trazas válidas en consultas A/B/C (una fila de traza = una respuesta generada)."""
+    people = {p.get("id"): p for p in state.get("participants") or []}
+    groups: dict[str, list[dict[str, Any]]] = {}
+    order: list[str] = []
+    for row in valid_traces(state):
+        key = _group_key(row)
+        if key not in groups:
+            order.append(key)
+            groups[key] = []
+        groups[key].append(row)
+
+    turns: list[dict[str, Any]] = []
+    for index, key in enumerate(order, start=1):
+        rows = sorted(groups[key], key=lambda row: (_label_rank(row), str(row.get("at") or ""), str(row.get("id") or "")))
+        first = rows[0]
+        person = people.get(first.get("participant_id")) or {}
+        usuario, codigo = _person_display(person, first.get("participant_id"))
+        preferred = next(
+            (
+                row
+                for row in rows
+                if row.get("compare_choice") or row.get("compare_winner_id") == row.get("method_id")
+            ),
+            None,
+        )
+        likert_row = next((row for row in rows if isinstance(row.get("likert"), dict)), preferred)
+        likert = (likert_row or {}).get("likert") if isinstance((likert_row or {}).get("likert"), dict) else {}
+        choice = ""
+        if preferred:
+            raw = str(preferred.get("compare_choice") or preferred.get("compare_label") or "").strip().upper()
+            choice = raw if raw in {"A", "B", "C"} else _compare_label(preferred, rows.index(preferred))
+        winners = _winners_for_rows(rows)
+        arms = []
+        for arm_i, row in enumerate(rows):
+            label = _compare_label(row, arm_i)
+            if choice and _is_preferred(row, choice):
+                label = choice
+            arms.append(
+                {
+                    "label": label,
+                    "preferred": bool(choice) and (label == choice or _is_preferred(row, choice)),
+                    "winners": winners[arm_i],
+                    "row": row,
+                }
+            )
+        turns.append(
+            {
+                "index": index,
+                "usuario": usuario,
+                "codigo": codigo,
+                "email": person.get("email") or "",
+                "dni": person.get("dni") or "",
+                "participant_id": first.get("participant_id"),
+                "query_id": first.get("query_id") or "",
+                "query": first.get("query") or "",
+                "at": first.get("at") or "",
+                "choice": choice,
+                "justification": str((preferred or {}).get("justification") or ""),
+                "likert": likert,
+                "conversation_id": first.get("conversation_id"),
+                "arms": arms,
+            }
+        )
+    return turns
 
 
 def dataset_payload(state: dict[str, Any]) -> dict[str, Any]:
@@ -304,6 +643,441 @@ def latex_table(state: dict[str, Any]) -> str:
             "\\end{table}",
         ]
     )
+
+
+def rows_to_csv(headers: list[str], rows: list[list[Any]]) -> str:
+    lines = [",".join(_csv_cell(h) for h in headers)]
+    for row in rows:
+        lines.append(",".join(_csv_cell(v) for v in row))
+    return "\n".join(lines)
+
+
+def csv_technique_results(state: dict[str, Any]) -> str:
+    headers = [
+        "tecnica",
+        "respuestas",
+        "selecciones",
+        "winrate_pct",
+        "likert_utilidad",
+        "likert_completitud",
+        "tokens_reducidos",
+        "latencia_ms",
+    ]
+    lines = [",".join(headers)]
+    for method in method_stats(state):
+        win = method.get("win_rate")
+        lines.append(
+            ",".join(
+                _csv_cell(v)
+                for v in [
+                    method["method_id"],
+                    method["n_responses"],
+                    method["n_selections"],
+                    "" if win is None else round(float(win) * 100, 2),
+                    method.get("likert_utilidad_mean") if method.get("likert_utilidad_mean") is not None else "",
+                    method.get("likert_completitud_mean")
+                    if method.get("likert_completitud_mean") is not None
+                    else "",
+                    method.get("tokens_cut_total") if method.get("tokens_cut_total") is not None else "",
+                    method.get("latency_mean"),
+                ]
+            )
+        )
+    return "\n".join(lines)
+
+
+def csv_users(state: dict[str, Any]) -> str:
+    from prototipo.lab.stats import user_stats
+
+    headers = [
+        "codigo",
+        "nombre",
+        "correo",
+        "dni",
+        "estado",
+        "rol",
+        "cantidad_respondida",
+        "selecciones",
+        "tokens_utilizados",
+    ]
+    lines = [",".join(headers)]
+    for user in user_stats(state):
+        name = " ".join(
+            part for part in [(user.get("first_name") or "").strip(), (user.get("last_name") or "").strip()] if part
+        )
+        tokens = int(user.get("tokens_in_total") or 0) + int(user.get("tokens_out_total") or 0)
+        lines.append(
+            ",".join(
+                _csv_cell(v)
+                for v in [
+                    user.get("code"),
+                    name,
+                    user.get("email"),
+                    user.get("dni"),
+                    user.get("status"),
+                    user.get("role"),
+                    user.get("n_responses"),
+                    user.get("n_selections"),
+                    tokens,
+                ]
+            )
+        )
+    return "\n".join(lines)
+
+
+def csv_logs(rows: list[dict[str, Any]]) -> str:
+    headers = [
+        "id",
+        "at",
+        "action",
+        "entity",
+        "entity_id",
+        "participant_id",
+        "actor",
+        "actor_kind",
+        "ip",
+        "user_agent",
+        "request_path",
+        "request_method",
+        "summary",
+        "before",
+        "after",
+        "extra",
+    ]
+    lines = [",".join(headers)]
+    for row in rows:
+        lines.append(
+            ",".join(
+                _csv_cell(
+                    json.dumps(row.get(key), ensure_ascii=False)
+                    if key in {"before", "after", "extra"} and isinstance(row.get(key), (dict, list))
+                    else row.get(key)
+                )
+                for key in headers
+            )
+        )
+    return "\n".join(lines)
+
+
+def csv_answers(state: dict[str, Any]) -> str:
+    from prototipo.data.ragas_metrics import pick_ragas
+
+    people = {p.get("id"): p for p in state.get("participants") or []}
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for row in valid_traces(state):
+        key = str(row.get("conversation_id") or "")
+        if not key:
+            key = f"{row.get('participant_id')}::{row.get('query')}"
+        groups.setdefault(key, []).append(row)
+    headers = [
+        "usuario",
+        "codigo",
+        "consulta",
+        "respuestas_ofrecidas",
+        "respuesta_seleccionada",
+        "tecnica_seleccionada",
+        "likert_utilidad",
+        "likert_completitud",
+        "ragas_faithfulness",
+        "ragas_answer_relevancy",
+        "ragas_context_precision",
+        "ragas_status",
+    ]
+    lines = [",".join(headers)]
+    for rows in groups.values():
+        first = rows[0]
+        person = people.get(first.get("participant_id")) or {}
+        name = " ".join(
+            part
+            for part in [(person.get("first_name") or "").strip(), (person.get("last_name") or "").strip()]
+            if part
+        ) or person.get("code") or first.get("participant_id")
+        offered = []
+        selected = None
+        for row in rows:
+            label = row.get("compare_choice") or row.get("method_id")
+            offered.append(f"{label}: {(row.get('answer') or '').strip()}")
+            if row.get("compare_winner_id") == row.get("method_id") or row.get("compare_choice"):
+                selected = row
+        if selected is None:
+            selected = next((r for r in rows if r.get("likert")), rows[0])
+        likert = selected.get("likert") if isinstance(selected.get("likert"), dict) else {}
+        ragas = pick_ragas(selected) or {}
+        lines.append(
+            ",".join(
+                _csv_cell(v)
+                for v in [
+                    name,
+                    person.get("code") or first.get("participant_id"),
+                    first.get("query"),
+                    " | ".join(offered),
+                    (selected.get("answer") or "").strip(),
+                    selected.get("compare_winner_id") or selected.get("method_id"),
+                    likert.get("utilidad") if likert.get("utilidad") is not None else "",
+                    likert.get("completitud") if likert.get("completitud") is not None else "",
+                    ragas.get("faithfulness") if ragas.get("faithfulness") is not None else "",
+                    ragas.get("answer_relevancy") if ragas.get("answer_relevancy") is not None else "",
+                    ragas.get("context_precision") if ragas.get("context_precision") is not None else "",
+                    ragas.get("status") or "",
+                ]
+            )
+        )
+    return "\n".join(lines)
+
+
+def _format_arm_block(arm: dict[str, Any], likert: Any) -> str:
+    row = arm["row"]
+    winners = arm["winners"]
+    ragas = _ragas_of(row)
+    preferred = " Preferida" if arm.get("preferred") else ""
+    context_best = winners.get("tokensCut") or winners.get("tokensReducedTo") or winners.get("compressionPct")
+    cost_best = winners.get("costClaudeUsd") or winners.get("costGroqUsd")
+    lines = [
+        f"Opción {arm['label']}  {method_label(row.get('method_id'))}{preferred}",
+        f"Pipeline: {row.get('method_id') or '—'}",
+        "",
+        (
+            f"RAGAS Faithfulness {_fmt_ragas(_ragas_score(ragas, 'faithfulness'))}"
+            f" · Relevancy {_fmt_ragas(_ragas_score(ragas, 'answer_relevancy'))}"
+            f" · Precision {_fmt_ragas(_ragas_score(ragas, 'context_precision'))}"
+            f" ({_ragas_status_es(ragas)}){_tag(winners.get('ragas'))}"
+        ),
+        (
+            f"Tokens LLM in {_fmt_num(row.get('tokens_in'))}"
+            f" · out {_fmt_num(row.get('tokens_out'))}{_tag(winners.get('tokensIn'))}"
+        ),
+        (
+            f"Contexto recibidos {_fmt_num(row.get('tokens_received'))}"
+            f" · reducidos a {_fmt_num(row.get('tokens_reduced_to'))}"
+            f" · recortados {_fmt_num(row.get('tokens_cut'))}"
+            f" · {_recorte_line(row)}{_tag(context_best)}"
+        ),
+        f"Latencia total {_fmt_ms(row.get('latency_ms'))}{_tag(winners.get('latencyMs'))}",
+        (
+            f"Tiempos T_retrieve {_fmt_ms(row.get('retrieve_ms'))}"
+            f" · T_comp {_fmt_ms(row.get('reduce_ms'))}{_tag(winners.get('reduceMs'))}"
+            f" · T_inf {_fmt_ms(row.get('llm_ms') if row.get('llm_ms') is not None else row.get('latency_ms'))}"
+            f"{_tag(winners.get('llmMs'))}"
+        ),
+        (
+            f"Hitos desde t0 reduce listo {_fmt_ms(row.get('reduce_done_from_t0_ms'))}"
+            f" · envío LLM {_fmt_ms(row.get('llm_send_from_t0_ms'))}"
+            f" · respuesta {_fmt_ms(row.get('answer_from_t0_ms') if row.get('answer_from_t0_ms') is not None else row.get('latency_ms'))}"
+        ),
+        (
+            "Velocidad "
+            + (
+                f"{_fmt_num(row.get('processing_speed_tok_s'), 1)} tok/s (compresión)"
+                if _as_float(row.get("processing_speed_tok_s")) is not None
+                else "—"
+            )
+        ),
+        (
+            f"Costo est. Claude {_fmt_usd(row.get('cost_claude_usd'))}"
+            f" · Groq {_fmt_usd(row.get('cost_groq_usd'))}{_tag(cost_best)}"
+        ),
+    ]
+    if arm.get("preferred"):
+        lines.append(f"Valoración humana {_human_line(likert)} (opción preferida)")
+    extra = [
+        f"Respuesta: {(row.get('answer') or '').strip() or '—'}",
+        f"Trace ID: {_dash(row.get('id'))}",
+        f"Query ID: {_dash(row.get('query_id'))}",
+        f"Retrieved: {_dash(row.get('retrieved'))}",
+        f"S4 fallback: {'sí' if row.get('s4_fallback') else 'no'}",
+        f"KB fingerprint: {_dash(row.get('kb_fingerprint'))}",
+        f"API version: {_dash(row.get('api_version'))}",
+        f"Eval: {_dash(row.get('eval_kind'))}",
+    ]
+    judge = (_ragas_of(row) or {}).get("judge_model")
+    if judge:
+        extra.append(f"RAGAS juez: {judge}")
+    lines.extend(["", *extra])
+    return "\n".join(lines)
+
+
+def text_answers_detail(state: dict[str, Any]) -> str:
+    """Informe de todas las respuestas generadas, en el formato de la ficha A/B/C."""
+    turns = answer_turns(state)
+    n_arms = sum(len(turn["arms"]) for turn in turns)
+    n_people = len({turn.get("participant_id") for turn in turns if turn.get("participant_id")})
+    header = [
+        "Detalle de respuestas generadas",
+        f"Consultas: {len(turns)} · Respuestas: {n_arms} · Participantes: {n_people}",
+        "",
+    ]
+    if not turns:
+        header.append("No hay respuestas generadas para exportar.")
+        return "\n".join(header).rstrip() + "\n"
+
+    blocks = ["\n".join(header).rstrip(), ""]
+    for turn in turns:
+        chosen = turn.get("choice") or "—"
+        meta = [
+            f"======== Consulta {turn['index']} ========",
+            f"Usuario: {turn['usuario']}",
+            f"Código: {_dash(turn.get('codigo'))}",
+            f"Participant ID: {_dash(turn.get('participant_id'))}",
+            f"Correo: {_dash(turn.get('email'))}",
+            f"DNI: {_dash(turn.get('dni'))}",
+            f"Query ID: {_dash(turn.get('query_id'))}",
+            f"Conversation ID: {_dash(turn.get('conversation_id'))}",
+            f"Fecha: {_dash(turn.get('at'))}",
+            f"Consulta: {turn.get('query') or '—'}",
+            f"Elegida: opción {chosen}",
+            f"Valoración humana: {_human_line(turn.get('likert'))}",
+            f"Justificación: {turn.get('justification') or '—'}",
+            "",
+        ]
+        arm_blocks = [_format_arm_block(arm, turn.get("likert")) for arm in turn["arms"]]
+        blocks.append("\n".join(meta) + "\n\n".join(arm_blocks))
+    return "\n\n".join(blocks).rstrip() + "\n"
+
+
+def csv_answers_detail(state: dict[str, Any]) -> str:
+    """Una fila por respuesta generada (brazo A/B/C) con todas las métricas de la ficha."""
+    headers = [
+        "n_consulta",
+        "usuario",
+        "codigo",
+        "participant_id",
+        "email",
+        "dni",
+        "query_id",
+        "consulta",
+        "fecha",
+        "conversation_id",
+        "opcion",
+        "pipeline",
+        "pipeline_id",
+        "preferida",
+        "elegida_consulta",
+        "ragas_faithfulness",
+        "ragas_answer_relevancy",
+        "ragas_context_precision",
+        "ragas_status",
+        "ragas_judge_model",
+        "tokens_in",
+        "tokens_out",
+        "tokens_received",
+        "tokens_reduced_to",
+        "tokens_cut",
+        "recorte_pct",
+        "latency_ms",
+        "retrieve_ms",
+        "reduce_ms",
+        "llm_ms",
+        "reduce_done_from_t0_ms",
+        "llm_send_from_t0_ms",
+        "answer_from_t0_ms",
+        "processing_speed_tok_s",
+        "cost_claude_usd",
+        "cost_groq_usd",
+        "likert_utilidad",
+        "likert_completitud",
+        "likert_claridad",
+        "likert_confianza",
+        "likert_overall",
+        "justificacion",
+        "retrieved",
+        "s4_fallback",
+        "kb_fingerprint",
+        "api_version",
+        "eval_kind",
+        "trace_id",
+        "respuesta",
+        "mejor_ragas",
+        "mejor_tokens_in",
+        "mejor_contexto",
+        "mejor_latencia",
+        "mejor_t_comp",
+        "mejor_t_inf",
+        "mejor_costo",
+    ]
+    lines = [",".join(headers)]
+    for turn in answer_turns(state):
+        likert = turn.get("likert") if isinstance(turn.get("likert"), dict) else {}
+        for arm in turn["arms"]:
+            row = arm["row"]
+            winners = arm["winners"]
+            ragas = _ragas_of(row)
+            recorte = _compression_pct(row)
+            lines.append(
+                ",".join(
+                    _csv_cell(v)
+                    for v in [
+                        turn["index"],
+                        turn.get("usuario"),
+                        turn.get("codigo"),
+                        turn.get("participant_id"),
+                        turn.get("email"),
+                        turn.get("dni"),
+                        turn.get("query_id"),
+                        turn.get("query"),
+                        turn.get("at"),
+                        turn.get("conversation_id"),
+                        arm.get("label"),
+                        method_label(row.get("method_id")),
+                        row.get("method_id"),
+                        "sí" if arm.get("preferred") else "no",
+                        turn.get("choice") or "",
+                        _ragas_score(ragas, "faithfulness")
+                        if _ragas_score(ragas, "faithfulness") is not None
+                        else "",
+                        _ragas_score(ragas, "answer_relevancy")
+                        if _ragas_score(ragas, "answer_relevancy") is not None
+                        else "",
+                        _ragas_score(ragas, "context_precision")
+                        if _ragas_score(ragas, "context_precision") is not None
+                        else "",
+                        ragas.get("status") or "",
+                        ragas.get("judge_model") or "",
+                        row.get("tokens_in") if row.get("tokens_in") is not None else "",
+                        row.get("tokens_out") if row.get("tokens_out") is not None else "",
+                        row.get("tokens_received") if row.get("tokens_received") is not None else "",
+                        row.get("tokens_reduced_to") if row.get("tokens_reduced_to") is not None else "",
+                        row.get("tokens_cut") if row.get("tokens_cut") is not None else "",
+                        "" if recorte is None else round(recorte, 2),
+                        row.get("latency_ms") if row.get("latency_ms") is not None else "",
+                        row.get("retrieve_ms") if row.get("retrieve_ms") is not None else "",
+                        row.get("reduce_ms") if row.get("reduce_ms") is not None else "",
+                        row.get("llm_ms") if row.get("llm_ms") is not None else "",
+                        row.get("reduce_done_from_t0_ms")
+                        if row.get("reduce_done_from_t0_ms") is not None
+                        else "",
+                        row.get("llm_send_from_t0_ms") if row.get("llm_send_from_t0_ms") is not None else "",
+                        row.get("answer_from_t0_ms") if row.get("answer_from_t0_ms") is not None else "",
+                        row.get("processing_speed_tok_s")
+                        if row.get("processing_speed_tok_s") is not None
+                        else "",
+                        row.get("cost_claude_usd") if row.get("cost_claude_usd") is not None else "",
+                        row.get("cost_groq_usd") if row.get("cost_groq_usd") is not None else "",
+                        likert.get("utilidad") if likert.get("utilidad") is not None else "",
+                        likert.get("completitud") if likert.get("completitud") is not None else "",
+                        likert.get("claridad") if likert.get("claridad") is not None else "",
+                        likert.get("confianza") if likert.get("confianza") is not None else "",
+                        likert.get("overall") if likert.get("overall") is not None else "",
+                        turn.get("justification") or "",
+                        row.get("retrieved") if row.get("retrieved") is not None else "",
+                        row.get("s4_fallback"),
+                        row.get("kb_fingerprint") or "",
+                        row.get("api_version") or "",
+                        row.get("eval_kind") or "",
+                        row.get("id") or "",
+                        (row.get("answer") or "").strip(),
+                        "sí" if winners.get("ragas") else "no",
+                        "sí" if winners.get("tokensIn") else "no",
+                        "sí"
+                        if winners.get("tokensCut") or winners.get("tokensReducedTo") or winners.get("compressionPct")
+                        else "no",
+                        "sí" if winners.get("latencyMs") else "no",
+                        "sí" if winners.get("reduceMs") else "no",
+                        "sí" if winners.get("llmMs") else "no",
+                        "sí" if winners.get("costClaudeUsd") or winners.get("costGroqUsd") else "no",
+                    ]
+                )
+            )
+    return "\n".join(lines)
 
 
 def manifest(state: dict[str, Any], *, snapshot_id: str, sha256: str) -> dict[str, Any]:

@@ -128,6 +128,21 @@ def test_build_metrics_json_keeps_ragas_branch():
     assert payload["compressed_context"] == "ctx"
 
 
+def test_build_metrics_json_keeps_conversation_id():
+    payload = build_metrics_json(
+        {
+            "reduce_ms": 4,
+            "tokens_received": 50,
+            "tokens_reduced_to": 50,
+            "conversation_id": 42,
+            "compare_label": "B",
+        }
+    )
+    assert payload is not None
+    assert payload["conversation_id"] == "42"
+    assert payload["compare_label"] == "B"
+
+
 def test_build_record_keeps_retrieved_context_and_gold():
     from prototipo.evaluation.non_human.persist import build_record
 
@@ -264,3 +279,48 @@ def test_resolve_engine_auto_defaults_to_content_without_live_llm(monkeypatch):
     from prototipo.evaluation.non_human.content_judge import ContentJudgeEngine
 
     assert isinstance(engine, ContentJudgeEngine)
+
+
+def test_library_engine_falls_back_to_content_on_empty_contexts():
+    from prototipo.evaluation.non_human.engine import LibraryRagasEngine
+
+    engine = LibraryRagasEngine(judge_model="test")
+    payload = engine.score(
+        question="¿Cómo tramito el DNI?",
+        answer="Con turno online en RENAPER.",
+        contexts=[],
+        compressed_context="",
+    )
+    assert payload["status"] == STATUS_READY
+    assert payload["source"] == "content_reference_free"
+    assert (payload.get("extras") or {}).get("library_fallback_reason") == "empty_contexts"
+
+
+def test_ensure_ready_scores_never_leaves_pending(tmp_path, monkeypatch):
+    monkeypatch.setenv("TESIS_DISABLE_LIVE_LLM", "1")
+    monkeypatch.setenv("PROTOTIPO_RAGAS_ENGINE", "skip")
+    from prototipo.evaluation.non_human.contract import pending_ragas
+    from prototipo.evaluation.non_human.persist import build_record, new_run_id
+    from prototipo.evaluation.non_human.service import NonHumanAnalysisService
+
+    store = reset_store(tmp_path / "ragas_ensure.sqlite")
+    lab = LabService(store)
+    run_id = new_run_id("TST")
+    record = build_record(
+        run_id=run_id,
+        technique_id="truncate",
+        order=0,
+        question="¿Cómo tramito el DNI?",
+        answer="Sacá turno en RENAPER y llevá DNI anterior.",
+        compressed_context="RENAPER exige turno online para DNI.",
+        ragas=pending_ragas(reason="test"),
+    )
+    lab.save_ragas_scores([record], conversation_id=1, question=record["question"])
+    service = NonHumanAnalysisService(persist_jsonl=False)
+    updated = service.ensure_ready_scores(run_id=run_id)
+    assert updated
+    rows = store.list_ragas(run_id=run_id)
+    assert rows
+    assert all(row.get("status") == "ready" for row in rows)
+    assert rows[0].get("faithfulness") is not None
+

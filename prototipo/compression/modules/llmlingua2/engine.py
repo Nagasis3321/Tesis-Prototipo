@@ -19,6 +19,9 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeout
 from typing import Any
 
 from prototipo.compression.contract import (
@@ -74,6 +77,31 @@ def llmlingua_lib_available() -> bool:
         return importlib.util.find_spec("llmlingua") is not None
     except (ValueError, ModuleNotFoundError):
         return False
+
+
+def _library_timeout_s() -> float:
+    """Tope de inferencia library. Default 90s (CPU VPS); no recorta la poda."""
+    raw = os.environ.get("TESIS_LLMLINGUA2_LIBRARY_TIMEOUT_S", "90").strip()
+    try:
+        value = float(raw)
+    except ValueError:
+        return 90.0
+    return max(12.0, min(value, 180.0))
+
+
+# Pool de proceso: un worker. Evita crear ThreadPoolExecutor por cada compare.
+_LIBRARY_TIMEOUT_POOL: ThreadPoolExecutor | None = None
+_LIBRARY_TIMEOUT_POOL_LOCK = threading.Lock()
+
+
+def _library_timeout_pool() -> ThreadPoolExecutor:
+    global _LIBRARY_TIMEOUT_POOL
+    with _LIBRARY_TIMEOUT_POOL_LOCK:
+        if _LIBRARY_TIMEOUT_POOL is None:
+            _LIBRARY_TIMEOUT_POOL = ThreadPoolExecutor(
+                max_workers=1, thread_name_prefix="llmlingua2-lib"
+            )
+        return _LIBRARY_TIMEOUT_POOL
 
 
 def resolve_backend(requested: str, *, model_name: str | None = None) -> str:
@@ -184,47 +212,29 @@ class LLMLingua2Engine:
         model_name = inp.param_str("model_name", "") or None
         backend = resolve_backend(requested, model_name=model_name)
         if backend == BACKEND_LIBRARY:
-            from concurrent.futures import ThreadPoolExecutor
-            from concurrent.futures import TimeoutError as FuturesTimeout
+            from prototipo.adapters.llmlingua.reducer import _COMPRESSORS
 
-            # Defensa extra: si igual intenta library y HF cuelga, cortar a los 12s.
-            with ThreadPoolExecutor(max_workers=1) as pool:
-                fut = pool.submit(self._library, inp, requested_backend=requested)
+            # Caliente: inferir en este hilo (paquete B). El pool solo cubre
+            # la primera carga HF, que puede colgarse sin timeout.
+            if _COMPRESSORS:
                 try:
-                    return fut.result(timeout=12)
+                    return self._library(inp, requested_backend=requested)
+                except Exception as exc:  # noqa: BLE001
+                    err: Exception = exc
+            else:
+                timeout_s = _library_timeout_s()
+                fut = _library_timeout_pool().submit(
+                    self._library, inp, requested_backend=requested
+                )
+                try:
+                    return fut.result(timeout=timeout_s)
                 except FuturesTimeout as exc:
-                    err: Exception = TimeoutError(
-                        "llmlingua2 library timeout 12s (HF/PromptCompressor)"
+                    err = TimeoutError(
+                        f"llmlingua2 library timeout {timeout_s}s (HF/PromptCompressor)"
                     )
                     err.__cause__ = exc
                 except Exception as exc:  # noqa: BLE001
                     err = exc
-            # #region agent log
-            try:
-                import json
-                import pathlib
-                import time
-
-                payload = {
-                    "sessionId": "0cd35a",
-                    "runId": "post-fix",
-                    "hypothesisId": "F",
-                    "location": "llmlingua2/engine.py:apply",
-                    "message": "library_fallback_offline",
-                    "data": {
-                        "method_id": inp.method_id,
-                        "exc": type(err).__name__,
-                        "msg": str(err)[:200],
-                    },
-                    "timestamp": int(time.time() * 1000),
-                }
-                with pathlib.Path("/app/prototipo/debug-0cd35a.log").open(
-                    "a", encoding="utf-8"
-                ) as fh:
-                    fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
-            except Exception:
-                pass
-            # #endregion
             offline = self._offline(inp, requested_backend=requested)
             offline.warnings = list(offline.warnings or [])
             offline.warnings.append(
@@ -245,28 +255,6 @@ class LLMLingua2Engine:
                 "off → offline inmediato (evita colgar compare)."
             )
             out.extras = {**(out.extras or {}), "library_fallback": True}
-            # #region agent log
-            try:
-                import json
-                import pathlib
-                import time
-
-                payload = {
-                    "sessionId": "0cd35a",
-                    "runId": "post-fix",
-                    "hypothesisId": "F",
-                    "location": "llmlingua2/engine.py:apply",
-                    "message": "skip_library_no_cache",
-                    "data": {"method_id": inp.method_id, "requested": requested},
-                    "timestamp": int(time.time() * 1000),
-                }
-                with pathlib.Path("/app/prototipo/debug-0cd35a.log").open(
-                    "a", encoding="utf-8"
-                ) as fh:
-                    fh.write(json.dumps(payload, ensure_ascii=False) + "\n")
-            except Exception:
-                pass
-            # #endregion
             return out
         return self._offline(inp, requested_backend=requested)
 

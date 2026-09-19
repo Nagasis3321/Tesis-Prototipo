@@ -11,6 +11,7 @@ NO usar PromptCompressor() sin use_llmlingua2: eso es LLMLingua-1
 from __future__ import annotations
 
 import os
+import threading
 import time
 from typing import Any, Optional, Sequence
 
@@ -27,6 +28,40 @@ from prototipo.core.ports import TokenCounter
 DEFAULT_LLMLINGUA2_MODEL = (
     "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank"
 )
+
+_COMPRESSORS: dict[tuple[str, str], Any] = {}
+_COMPRESSOR_LOCK = threading.Lock()
+
+
+def reset_prompt_compressor_cache() -> None:
+    """Solo tests: evita que un mock de PromptCompressor quede en el proceso."""
+    with _COMPRESSOR_LOCK:
+        _COMPRESSORS.clear()
+
+
+def get_prompt_compressor(
+    model_name: str = DEFAULT_LLMLINGUA2_MODEL,
+    device_map: str = "cpu",
+) -> Any:
+    """Una instancia de PromptCompressor por (modelo, device) en este proceso.
+
+    Construir el clasificador destilado es lo caro (HF/torch). Reusarlo no
+    cambia la poda: compress_prompt sigue siendo extractivo task-agnostic.
+    """
+    key = (str(model_name or DEFAULT_LLMLINGUA2_MODEL), str(device_map or "cpu"))
+    with _COMPRESSOR_LOCK:
+        cached = _COMPRESSORS.get(key)
+        if cached is not None:
+            return cached
+        from llmlingua import PromptCompressor  # type: ignore
+
+        compressor = PromptCompressor(
+            model_name=key[0],
+            use_llmlingua2=True,
+            device_map=key[1],
+        )
+        _COMPRESSORS[key] = compressor
+        return compressor
 
 
 def _as_int_list(value: Any) -> list[int]:
@@ -84,7 +119,7 @@ class LLMLingua2Reducer:
     ) -> ReducedContext:
         # Import perezoso: core/ y tests offline nunca cargan pesos.
         try:
-            from llmlingua import PromptCompressor  # type: ignore
+            import llmlingua  # noqa: F401
         except ImportError as exc:
             raise ImportError(
                 "LLMLingua no está instalado. "
@@ -112,12 +147,8 @@ class LLMLingua2Reducer:
                 os.environ[key] = "1"
 
         try:
-            # Paso 1 — instanciar el clasificador destilado (no Llama causal).
-            compressor = PromptCompressor(
-                model_name=self.model_name,
-                use_llmlingua2=True,
-                device_map=self.device_map,
-            )
+            # Paso 1 — clasificador destilado (cache de proceso; no Llama causal).
+            compressor = get_prompt_compressor(self.model_name, self.device_map)
 
             # Paso 2 — compress_prompt con use_llmlingua2 despacha a
             # compress_prompt_llmlingua2: keep/drop token-level, sin question.

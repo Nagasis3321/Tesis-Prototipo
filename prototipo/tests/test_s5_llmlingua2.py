@@ -33,6 +33,15 @@ from prototipo.core.context import Chunk, UserMessage
 pytest.importorskip("yaml")
 
 
+@pytest.fixture(autouse=True)
+def _reset_llmlingua2_compressor():
+    from prototipo.adapters.llmlingua.reducer import reset_prompt_compressor_cache
+
+    reset_prompt_compressor_cache()
+    yield
+    reset_prompt_compressor_cache()
+
+
 DNI = (
     "Inscripción de DNI en RENAPER. "
     "El horario de atención es de lunes a viernes de 8 a 14. "
@@ -289,3 +298,44 @@ def test_compare_example_identity_truncate_llmlingua2():
     assert len(state.candidates.chunks) == 1
     assert state.candidates.chunks[0].id == "compressed"
     assert technique.default_params["backend"] == "auto"
+
+
+def test_prompt_compressor_is_cached_across_reduces():
+    from prototipo.adapters.llmlingua.reducer import (
+        LLMLingua2Reducer,
+        get_prompt_compressor,
+        reset_prompt_compressor_cache,
+    )
+    from prototipo.core.context import CandidateSet
+    from prototipo.core.identity import ApproxTokenCounter
+
+    reset_prompt_compressor_cache()
+    fake_out = {
+        "compressed_prompt": "DNI 8 a 14",
+        "compressed_tokens": 4,
+        "origin_tokens": 20,
+    }
+    fake_compressor = MagicMock()
+    fake_compressor.compress_prompt.return_value = fake_out
+    candidates = CandidateSet(chunks=[Chunk(id="c1", text=DNI)])
+    fake_mod = MagicMock()
+    fake_mod.PromptCompressor = MagicMock(return_value=fake_compressor)
+
+    with patch.dict("sys.modules", {"llmlingua": fake_mod}):
+        reducer = LLMLingua2Reducer(target_tokens=30)
+        reducer.reduce(candidates, None, 30, ApproxTokenCounter())
+        reducer.reduce(candidates, None, 30, ApproxTokenCounter())
+        get_prompt_compressor()
+
+    assert fake_mod.PromptCompressor.call_count == 1
+
+
+def test_library_timeout_default_is_at_least_90s(monkeypatch):
+    from prototipo.compression.modules.llmlingua2.engine import _library_timeout_s
+
+    monkeypatch.delenv("TESIS_LLMLINGUA2_LIBRARY_TIMEOUT_S", raising=False)
+    assert _library_timeout_s() == 90.0
+    monkeypatch.setenv("TESIS_LLMLINGUA2_LIBRARY_TIMEOUT_S", "12")
+    assert _library_timeout_s() == 12.0
+    monkeypatch.setenv("TESIS_LLMLINGUA2_LIBRARY_TIMEOUT_S", "5")
+    assert _library_timeout_s() == 12.0

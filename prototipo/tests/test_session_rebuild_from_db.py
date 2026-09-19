@@ -74,6 +74,12 @@ def test_session_metrics_exposes_all_compare_queries(client):
     unique_queries = {(row.get("query") or "").strip() for row in traces}
     assert unique_queries == set(questions)
     assert all(row.get("participant_id") == pid for row in traces)
+    assert all(row.get("conversation_id") not in (None, "") for row in traces)
+    assert all(
+        (row.get("ragas") or {}).get("status")
+        or ((row.get("metrics_json") or {}).get("ragas") or {}).get("status")
+        for row in traces
+    )
 
     again = client.get("/v1/lab/session/metrics", params={"participant_id": pid}).json()
     again_queries = {(row.get("query") or "").strip() for row in again["particular"]["traces"]}

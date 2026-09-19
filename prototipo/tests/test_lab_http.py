@@ -334,6 +334,33 @@ def test_lab_identify_login_requires_email_and_dni(client):
     assert len(stored["state"]["participants"]) == 1
 
 
+def test_lab_identify_login_by_dni_only(client):
+    created = client.post(
+        "/v1/lab/identify",
+        json={
+            "email": "ana@ugd.edu.ar",
+            "dni": "30111222",
+            "first_name": "Ana",
+            "last_name": "Pérez",
+            "create": True,
+        },
+    ).json()
+    pid = created["state"]["current_id"]
+
+    ok = client.post("/v1/lab/identify", json={"dni": "30.111.222", "create": False})
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["found"] is True
+    assert body["created"] is False
+    assert body["state"]["current_id"] == pid
+
+    miss = client.post("/v1/lab/identify", json={"dni": "99999999", "create": False})
+    assert miss.status_code == 200
+    missed = miss.json()
+    assert missed["found"] is False
+    assert missed["created"] is False
+
+
 def test_lab_profile_requires_name_and_dni(client):
     invited = client.post("/v1/lab/participants").json()
     pid = invited["state"]["current_id"]
@@ -414,6 +441,55 @@ def test_lab_exclude_and_invite(client):
     stats = client.get("/v1/lab/stats").json()
     assert stats["totals"]["n_users"] == 1
     assert stats["users"][0]["status"] == "excluded"
+    included = client.post(f"/v1/lab/participants/{pid}/include")
+    assert included.status_code == 200
+    stats2 = client.get("/v1/lab/stats").json()
+    assert stats2["users"][0]["status"] in {"invited", "in_progress", "complete"}
+
+
+def test_lab_delete_participant_drops_from_valid_traces(client):
+    invited = client.post("/v1/lab/participants").json()
+    pid = invited["state"]["current_id"]
+    client.post("/v1/lab/consent", json={"participant_id": pid})
+    client.post(
+        "/v1/compare",
+        json={
+            "message": "¿Cómo tramito el DNI en RENAPER?",
+            "history": [],
+            "techniques": ["identity", "truncate_chars"],
+            "participant_id": pid,
+        },
+    )
+    before = client.get("/v1/lab/metrics").json()
+    assert before["totals"]["n_responses"] >= 2
+    deleted = client.post(f"/v1/lab/participants/{pid}/delete")
+    assert deleted.status_code == 200
+    after = client.get("/v1/lab/metrics").json()
+    assert after["totals"]["n_responses"] == 0
+    users = client.get("/v1/lab/stats").json()["users"]
+    assert users[0]["status"] == "deleted"
+    tables = client.get("/v1/lab/export/tablas").json()
+    assert "lab_audit_log" in tables["tables"]
+    assert "lab_participants" in tables["tables"]
+    csv_users = client.get("/v1/lab/export/usuarios.csv")
+    assert csv_users.status_code == 200
+    assert "codigo" in csv_users.text
+    csv_tech = client.get("/v1/lab/export/tecnicas-resultados.csv")
+    assert "winrate_pct" in csv_tech.text
+    csv_table = client.get("/v1/lab/export/tablas/lab_participants.csv")
+    assert csv_table.status_code == 200
+    assert "participant_id" in csv_table.text
+    csv_logs = client.get("/v1/lab/export/logs.csv")
+    assert "user_agent" in csv_logs.text
+    csv_ans = client.get("/v1/lab/export/respuestas.csv")
+    assert "respuestas_ofrecidas" in csv_ans.text
+    detail_txt = client.get("/v1/lab/export/respuestas-detalle.txt")
+    assert detail_txt.status_code == 200
+    assert "Detalle de respuestas generadas" in detail_txt.text
+    detail_csv = client.get("/v1/lab/export/respuestas-detalle.csv")
+    assert detail_csv.status_code == 200
+    assert "pipeline_id" in detail_csv.text
+    assert "tokens_cut" in detail_csv.text
 
 
 def test_compare_persists_s5_metrics_and_metrics_endpoints(client):

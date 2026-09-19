@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from datetime import datetime
 from typing import Any, Optional
 
 from sqlalchemy import func, select
@@ -205,31 +207,61 @@ def persist_state(session: Session, state: dict[str, Any], previous: Optional[di
         _write_mutation_audit(session, previous, state)
 
 
+LAB_TABLE_MODELS = {
+    "lab_protocol": LabProtocol,
+    "lab_gold_queries": LabGoldQuery,
+    "lab_participants": LabParticipant,
+    "lab_assignments": LabAssignment,
+    "lab_assignment_methods": LabAssignmentMethod,
+    "lab_assignment_gold": LabAssignmentGold,
+    "lab_traces": LabTrace,
+    "lab_compare_runs": LabCompareRun,
+    "lab_compare_arms": LabCompareArm,
+    "lab_compare_choices": LabCompareChoice,
+    "lab_pending_blind": LabPendingBlind,
+    "lab_feedback": LabFeedback,
+    "lab_client_quotas": LabClientQuota,
+    "lab_technique_stats": LabTechniqueStat,
+    "lab_query_index": LabQueryIndex,
+    "lab_snapshots": LabSnapshot,
+    "lab_snapshot_payloads": LabSnapshotPayload,
+    "lab_audit_log": LabAuditLog,
+    "lab_blocked_ips": LabBlockedIp,
+    "lab_ragas_scores": LabRagasScore,
+}
+
+
+def lab_table_names() -> list[str]:
+    return list(LAB_TABLE_MODELS.keys())
+
+
+def _dump_cell(value: Any) -> Any:
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return value.isoformat().replace("+00:00", "Z")
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False, default=str)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return value
+
+
+def dump_lab_table(session: Session, table_name: str) -> tuple[list[str], list[list[Any]]]:
+    model = LAB_TABLE_MODELS.get(table_name)
+    if model is None:
+        raise KeyError(table_name)
+    columns = [column.name for column in model.__table__.columns]
+    rows = session.query(model).all()
+    out: list[list[Any]] = []
+    for row in rows:
+        out.append([_dump_cell(getattr(row, column, None)) for column in columns])
+    return columns, out
+
+
 def table_counts(session: Session) -> dict[str, int]:
-    models = {
-        "lab_protocol": LabProtocol,
-        "lab_gold_queries": LabGoldQuery,
-        "lab_participants": LabParticipant,
-        "lab_assignments": LabAssignment,
-        "lab_assignment_methods": LabAssignmentMethod,
-        "lab_assignment_gold": LabAssignmentGold,
-        "lab_traces": LabTrace,
-        "lab_compare_runs": LabCompareRun,
-        "lab_compare_arms": LabCompareArm,
-        "lab_compare_choices": LabCompareChoice,
-        "lab_pending_blind": LabPendingBlind,
-        "lab_feedback": LabFeedback,
-        "lab_client_quotas": LabClientQuota,
-        "lab_technique_stats": LabTechniqueStat,
-        "lab_query_index": LabQueryIndex,
-        "lab_snapshots": LabSnapshot,
-        "lab_snapshot_payloads": LabSnapshotPayload,
-        "lab_audit_log": LabAuditLog,
-        "lab_blocked_ips": LabBlockedIp,
-        "lab_ragas_scores": LabRagasScore,
-    }
     out: dict[str, int] = {}
-    for name, model in models.items():
+    for name, model in LAB_TABLE_MODELS.items():
         out[name] = int(session.scalar(select(func.count()).select_from(model)) or 0)
     return out
 
@@ -320,6 +352,9 @@ def _trace_out(row: LabTrace) -> dict[str, Any]:
     # Top-level explícito para reconstruir A/B/C en chat/resumen del participante.
     if isinstance(compare_label, str) and compare_label.strip():
         out["compare_label"] = compare_label.strip()
+    conv = metrics.get("conversation_id")
+    if conv not in (None, ""):
+        out["conversation_id"] = conv
     return out
 
 

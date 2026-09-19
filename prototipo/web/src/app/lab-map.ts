@@ -1,13 +1,20 @@
-/** Convierte el JSON snake_case del backend al modelo camelCase del front. */
-
+/** Convierte el JSON snake_case del backend al modelo camelCase del front.
+ *  Excepción: la rama `ragas` conserva claves canónicas (answer_relevancy, etc.).
+ */
 export function deepCamel(value: unknown): unknown {
+  return deepCamelInner(value, false);
+}
+
+function deepCamelInner(value: unknown, preserveKeys: boolean): unknown {
   if (Array.isArray(value)) {
-    return value.map(deepCamel);
+    return value.map((item) => deepCamelInner(item, preserveKeys));
   }
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-      out[toCamel(key)] = deepCamel(item);
+      const nextKey = preserveKeys ? key : toCamel(key);
+      const nestedPreserve = preserveKeys || key === "ragas" || nextKey === "ragas";
+      out[nextKey] = deepCamelInner(item, nestedPreserve);
     }
     return out;
   }

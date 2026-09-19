@@ -239,6 +239,19 @@ def _load_seq2seq(model_name: str, local_files_only: bool):
     return tokenizer, model
 
 
+def warm_seq2seq(model_name: str = _DEFAULT_MODEL) -> str:
+    """Precarga tokenizer+modelo en el lru_cache del proceso. No resume."""
+    allow_download = os.environ.get("S5_ALLOW_MODEL_DOWNLOAD", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "si",
+        "sí",
+    }
+    _load_seq2seq(model_name, local_files_only=not allow_download)
+    return model_name
+
+
 def _abstractive_summarize(
     *,
     origin: str,

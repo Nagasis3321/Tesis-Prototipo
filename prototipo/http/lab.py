@@ -138,13 +138,21 @@ def lab_metrics_non_human() -> dict[str, Any]:
 
 class NonHumanRescoreIn(BaseModel):
     run_id: Optional[str] = None
+    requeue_lexical: bool = False
+    sync_traces: bool = True
 
 
 @admin.post("/metrics/non-human/rescore")
 def lab_metrics_non_human_rescore(body: NonHumanRescoreIn | None = None) -> dict[str, Any]:
-    """Re-puntúa registros pending/skipped/error con el engine actual."""
+    """Re-puntúa pending/skipped/error y sincroniza RAGAS históricos en trazas."""
     payload = body or NonHumanRescoreIn()
-    return _call(lambda: lab_service().rescore_non_human(payload.run_id))
+    return _call(
+        lambda: lab_service().rescore_non_human(
+            payload.run_id,
+            requeue_lexical=payload.requeue_lexical,
+            sync_traces=payload.sync_traces,
+        )
+    )
 
 
 @admin.get("/metrics/techniques/{method_id}")
@@ -311,6 +319,16 @@ def lab_exclude(participant_id: str, body: ExcludeIn) -> dict[str, Any]:
     return _call(lambda: lab_service().exclude(participant_id, body.reason))
 
 
+@admin.post("/participants/{participant_id}/include")
+def lab_include(participant_id: str) -> dict[str, Any]:
+    return _call(lambda: lab_service().include(participant_id))
+
+
+@admin.post("/participants/{participant_id}/delete")
+def lab_delete_participant(participant_id: str) -> dict[str, Any]:
+    return _call(lambda: lab_service().delete_participant(participant_id))
+
+
 @admin.put("/protocol")
 def lab_protocol(body: ProtocolIn) -> dict[str, Any]:
     return _call(lambda: lab_service().save_protocol(body.model_dump(exclude_none=True)))
@@ -387,6 +405,54 @@ def export_latex() -> PlainTextResponse:
 @admin.get("/export/research.csv")
 def export_research() -> PlainTextResponse:
     return PlainTextResponse(research_instances_csv(), media_type="text/csv")
+
+
+@admin.get("/export/tecnicas-resultados.csv")
+def export_technique_results() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_technique_results_csv(), media_type="text/csv")
+
+
+@admin.get("/export/usuarios.csv")
+def export_users() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_users_csv(), media_type="text/csv")
+
+
+@admin.get("/export/logs.csv")
+def export_logs() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_logs_csv(), media_type="text/csv")
+
+
+@admin.get("/export/respuestas.csv")
+def export_answers() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_answers_csv(), media_type="text/csv")
+
+
+@admin.get("/export/respuestas-detalle.txt")
+def export_answers_detail_text() -> PlainTextResponse:
+    return PlainTextResponse(
+        lab_service().export_answers_detail_text(),
+        media_type="text/plain; charset=utf-8",
+    )
+
+
+@admin.get("/export/respuestas-detalle.csv")
+def export_answers_detail_csv() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_answers_detail_csv(), media_type="text/csv")
+
+
+@admin.get("/export/tablas")
+def export_table_index() -> dict[str, Any]:
+    return {"tables": lab_service().export_table_names()}
+
+
+@admin.get("/export/tablas/{table_name}")
+def export_named_table(table_name: str) -> PlainTextResponse:
+    name = table_name[:-4] if table_name.endswith(".csv") else table_name
+    try:
+        body = lab_service().export_table_csv(name)
+    except KeyError:
+        raise api_error("LAB_METRICS_TECHNIQUE_NOT_FOUND")
+    return PlainTextResponse(body, media_type="text/csv")
 
 
 admin.include_router(research_router)

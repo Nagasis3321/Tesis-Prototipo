@@ -1,7 +1,7 @@
 <app-page-frame
-  kicker="Admin · 05"
-  title="Trazas y métricas"
-  lead="Datos generales por técnica, filas particulares y bitácora. Cada grilla filtra, pagina, reordena columnas y exporta CSV/JSON/PDF."
+  kicker="Admin · 04"
+  title="Trazas y seguridad"
+  lead="Bitácora de alta, baja y modificación, y bloqueo de IPs. Cada grilla filtra, pagina y exporta CSV/JSON/PDF."
   [chips]="chips()"
   [wide]="true"
 >
@@ -11,68 +11,13 @@
     <section class="block">
       <header class="block-head">
         <div>
-          <h2>Generales por técnica</h2>
-          <p>Medias de S5 (reducción, recorte de tokens, costo estimado) sobre las trazas válidas.</p>
+          <h2>Logs de auditoría</h2>
+          <p>Quién, desde qué IP y con qué user-agent tocó cada entidad. Pasá el cursor por las columnas para ver el detalle.</p>
         </div>
       </header>
       <app-data-table
-        title="Generales por técnica"
-        exportName="trazas-generales"
-        [columns]="techniqueColumns"
-        [rows]="techniques()"
-        [trackBy]="trackMethod"
-        emptyNote="Todavía no hay métricas de técnicas."
-      />
-    </section>
-
-    <section class="block">
-      <header class="block-head">
-        <div>
-          <h2>Particulares</h2>
-          <p>Una fila por respuesta. Usá los selects y el buscador; expandí la tupla para ver la respuesta.</p>
-        </div>
-      </header>
-      <div class="filters">
-        <label class="field">
-          <span>Técnica</span>
-          <select [ngModel]="methodFilter()" (ngModelChange)="methodFilter.set($event)" name="method">
-            <option value="">Todas</option>
-            @for (id of methods(); track id) {
-              <option [value]="id">{{ id }}</option>
-            }
-          </select>
-        </label>
-        <label class="field">
-          <span>Usuario</span>
-          <select [ngModel]="userFilter()" (ngModelChange)="userFilter.set($event)" name="user">
-            <option value="">Todos</option>
-            @for (p of lab.state().participants; track p.id) {
-              <option [value]="p.id">{{ p.code }}</option>
-            }
-          </select>
-        </label>
-      </div>
-
-      <app-data-table
-        title="Trazas particulares"
-        exportName="trazas-particulares"
-        [columns]="traceColumns"
-        [rows]="rows()"
-        [trackBy]="trackTrace"
-        [detail]="traceDetail"
-        emptyNote="No hay trazas con estos filtros."
-      />
-    </section>
-
-    <section class="block">
-      <header class="block-head">
-        <div>
-          <h2>Auditoría</h2>
-          <p>Alta, baja y modificación: quién, desde qué IP y con qué user-agent.</p>
-        </div>
-      </header>
-      <app-data-table
-        title="Auditoría"
+        title="Logs"
+        description="Eventos persistidos en lab_audit_log. El export completo de columnas (before/after) está en Exportación."
         exportName="auditoria"
         [columns]="auditColumns"
         [rows]="lab.auditRows()"
@@ -101,6 +46,7 @@
       </div>
       <app-data-table
         title="IPs bloqueadas"
+        description="Lista activa de direcciones denegadas. Quitar rehabilita el acceso."
         exportName="ips-bloqueadas"
         [columns]="blockedColumns"
         [rows]="lab.blockedIps()"

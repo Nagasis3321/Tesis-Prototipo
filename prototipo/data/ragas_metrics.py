@@ -35,6 +35,9 @@ def build_metrics_json(source: Optional[dict[str, Any]]) -> Optional[dict[str, A
     label = source.get("compare_label")
     if isinstance(label, str) and label.strip():
         out["compare_label"] = label.strip()
+    conv = source.get("conversation_id")
+    if conv not in (None, ""):
+        out["conversation_id"] = str(conv)
     return out or None
 
 

@@ -12,6 +12,19 @@
   width: 100%;
 }
 
+.dt-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.dt-head p {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -149,7 +162,7 @@
 
 .table-wrap {
   overflow: auto;
-  max-height: min(58vh, 32rem);
+  max-height: min(62vh, 36rem);
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
@@ -161,6 +174,13 @@
 .dt table.data th,
 .dt table.data td {
   overflow-wrap: anywhere;
+}
+
+.dt table.data thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-card);
+  z-index: 1;
 }
 
 .dt table.data th.sortable {

@@ -252,7 +252,7 @@ h2 {
   font-weight: 700;
 }
 
-.row:not(:disabled):not(.done) {
+.row:not(:disabled) {
   cursor: pointer;
 }
 

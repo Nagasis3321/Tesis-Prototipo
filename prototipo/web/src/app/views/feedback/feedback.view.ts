@@ -7,7 +7,6 @@ import { LabStore } from "../../lab.store";
 import { ParticipantSessionStore, SessionTurn } from "../../participant-session.store";
 import { displayAnswer } from "../../text-display";
 import { methodLabel } from "../../method-label";
-import { ShareSessionComponent } from "../../components/share-session/share-session.component";
 import { campaignMethodsForTurn } from "../../campaign-methods";
 import { winnerFlags } from "../../metric-winners";
 
@@ -76,7 +75,7 @@ export interface ParticularMetricGroup {
 @Component({
   selector: "app-feedback-view",
   standalone: true,
-  imports: [PageFrameComponent, RouterLink, FormsModule, ParticipantProgressComponent, ShareSessionComponent],
+  imports: [PageFrameComponent, RouterLink, FormsModule, ParticipantProgressComponent],
   templateUrl: "./feedback.view.html",
   styleUrl: "./feedback.view.css",
 })

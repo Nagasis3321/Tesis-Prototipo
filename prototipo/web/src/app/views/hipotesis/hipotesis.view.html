@@ -166,6 +166,7 @@
         </ul>
         <app-data-table
           title="Tabla general de desempate"
+          description="Una fila por técnica: tokens, compresión, tiempos, RAGAS, Likert, win-rate y costo estimado. El cursor sobre cada encabezado explica la métrica."
           exportName="bi-tradeoff"
           [columns]="v1Columns"
           [rows]="tradeRows()"
@@ -235,6 +236,7 @@
         </div>
         <app-data-table
           title="Matriz de rentabilidad ΔT / ΔC"
+          description="Compara el overhead local de comprimir contra el ahorro de inferencia y de USD. Valores negativos de ΔT indican que la compresión no conviene en este hardware."
           exportName="bi-latencia"
           [columns]="profitColumns"
           [rows]="profitRows()"
@@ -295,6 +297,7 @@
         </div>
         <app-data-table
           title="Casos divergentes (puntos ciegos de RAGAS)"
+          description="Filas donde Likert humano y RAGAS no coinciden (|Δ| ≥ 0.35). Sirven para auditar falsos positivos/negativos del juez automático."
           exportName="bi-divergencias"
           [columns]="divColumns"
           [rows]="divergences()"
@@ -317,9 +320,9 @@
           <table class="heat">
             <thead>
               <tr>
-                <th>Tipología</th>
+                <th title="Tipología documental de la consulta gold.">Tipología</th>
                 @for (tid of heatTechniques(); track tid) {
-                  <th>{{ methodLabel(tid) }}</th>
+                  <th [title]="'Faithfulness medio de ' + methodLabel(tid) + ' en esa tipología.'">{{ methodLabel(tid) }}</th>
                 }
               </tr>
             </thead>

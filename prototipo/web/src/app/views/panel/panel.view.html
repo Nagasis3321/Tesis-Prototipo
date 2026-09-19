@@ -1,7 +1,7 @@
 <app-page-frame
   kicker="Admin · 01"
   title="Panel del experimento"
-  lead="Instrumento unificado: elección ciega, Likert de utilidad/completitud, tokens y selecciones por técnica."
+  lead="Instrumento unificado: elección ciega, Likert de utilidad/completitud, tokens, tiempos y costos por técnica."
   [chips]="chips()"
   [wide]="true"
 >
@@ -19,35 +19,22 @@
       <div class="kpi"><span>Selecciones</span><b>{{ totals().nSelections }}</b></div>
     </div>
 
-    <div class="table-scroll">
-    <table class="data">
-      <thead>
-        <tr>
-          <th>Técnica</th>
-          <th>Respuestas</th>
-          <th>Selecciones</th>
-          <th>Tokens in</th>
-          <th>Tokens out</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (m of methods(); track m.methodId) {
-          <tr>
-            <td>{{ m.methodId }}</td>
-            <td>{{ m.nResponses }}</td>
-            <td>{{ m.nSelections }}</td>
-            <td>{{ m.tokensInTotal }}</td>
-            <td>{{ m.tokensOutTotal }}</td>
-          </tr>
-        }
-      </tbody>
-    </table>
-    </div>
+    <section class="block">
+      <app-data-table
+        title="Generales por técnica"
+        description="Medias de S5 (reducción, recorte de tokens, costo estimado) sobre las trazas válidas. Pasá el cursor por cada encabezado para ver la unidad y el significado."
+        exportName="panel-tecnicas"
+        [columns]="columns"
+        [rows]="methods()"
+        [trackBy]="trackMethod"
+        emptyNote="Todavía no hay métricas de técnicas."
+      />
+    </section>
 
     <section class="panel">
       <p>
         El tablero de <a routerLink="/administracion/hipotesis">Auditoría BI</a>
-        cruza las 1.000 instancias con trade-off, latencia, Likert vs RAGAS, tipología documental y reglas de producción.
+        cruza las instancias con trade-off, latencia, Likert vs RAGAS, tipología documental y reglas de producción.
       </p>
     </section>
 

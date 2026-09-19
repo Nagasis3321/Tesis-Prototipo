@@ -1,7 +1,7 @@
 <div class="wrap">
   <app-participant-progress current="feedback" />
   <app-page-frame
-    kicker="Paso 5"
+    kicker="Paso 4"
     title="Cierre de la sesión"
     lead="Acá ves cómo se compara tu sesión con el resto, actualizado al momento."
     [wide]="true"
@@ -9,10 +9,53 @@
   >
     <div actions>
       <a class="btn" routerLink="/participante/resumen">Volver al resumen</a>
-      <button type="button" class="btn btn-accent" [disabled]="!overall" (click)="save()">Cerrar sesión</button>
+      <span
+        class="finish-wrap"
+        [class.blocked]="!overall"
+        [attr.title]="!overall ? 'Responde las preguntas de cierre de esta página para poder terminar el test y guardar tus respuestas' : null"
+      >
+        <button type="button" class="btn btn-accent" [disabled]="!overall" (click)="save()">
+          Finalizar test
+        </button>
+        @if (!overall) {
+          <span class="finish-tip" role="tooltip">
+            Responde las preguntas de cierre de esta página para poder terminar el test y guardar tus respuestas
+          </span>
+        }
+      </span>
     </div>
 
     <div class="stack">
+      <section class="block close">
+        <header class="block-head">
+          <h2>Cerrar el caso</h2>
+          <p>Sin este envío la sesión queda incompleta y se puede excluir del corte.</p>
+        </header>
+        <div class="panel">
+          <p class="note">¿Qué tan útil te resultó el asistente en esta sesión?</p>
+          <div class="scale" style="margin-top: 0.5rem">
+            @for (n of [1, 2, 3, 4, 5]; track n) {
+              <button type="button" [class.on]="overall === n" (click)="setOverall(n)">{{ n }}</button>
+            }
+          </div>
+        </div>
+        <label class="field">
+          <span>Qué falló</span>
+          <textarea name="failed" [(ngModel)]="failed"></textarea>
+        </label>
+        <label class="field">
+          <span>Qué faltó</span>
+          <textarea name="missing" [(ngModel)]="missing"></textarea>
+        </label>
+        <label class="field">
+          <span>Comentario</span>
+          <textarea name="comment" [(ngModel)]="comment"></textarea>
+        </label>
+        @if (saved) {
+          <p class="thanks-complete">Sesión marcada como completa. Gracias.</p>
+        }
+      </section>
+
       <section class="block">
         <header class="block-head">
           <h2>Frente al resto</h2>
@@ -231,41 +274,6 @@
           </div>
         }
       </section>
-
-      <section class="block close">
-        <header class="block-head">
-          <h2>Cerrar el caso</h2>
-          <p>Sin este envío la sesión queda incompleta y se puede excluir del corte.</p>
-        </header>
-        <div class="panel">
-          <p class="note">¿Qué tan útil te resultó el asistente en esta sesión?</p>
-          <div class="scale" style="margin-top: 0.5rem">
-            @for (n of [1, 2, 3, 4, 5]; track n) {
-              <button type="button" [class.on]="overall === n" (click)="setOverall(n)">{{ n }}</button>
-            }
-          </div>
-        </div>
-        <label class="field">
-          <span>Qué falló</span>
-          <textarea name="failed" [(ngModel)]="failed"></textarea>
-        </label>
-        <label class="field">
-          <span>Qué faltó</span>
-          <textarea name="missing" [(ngModel)]="missing"></textarea>
-        </label>
-        <label class="field">
-          <span>Comentario</span>
-          <textarea name="comment" [(ngModel)]="comment"></textarea>
-        </label>
-        @if (saved) {
-          <p class="note">Sesión marcada como completa. Gracias.</p>
-        }
-      </section>
-
-      <app-share-session
-        heading="Compartir resultados"
-        lead="Mandá por WhatsApp un resumen actualizado o bajá imagen/PDF para Instagram y redes."
-      />
     </div>
   </app-page-frame>
 </div>

@@ -3,6 +3,7 @@ import { DatePipe } from "@angular/common";
 import { methodLabel } from "../../method-label";
 import { SessionOffered, SessionTurn } from "../../participant-session.store";
 import { AspectWinners, winnersForOptions } from "../../metric-winners";
+import { normalizeRagas, ragasMetric } from "../../ragas-normalize";
 
 @Component({
   selector: "app-audit-stats-modal",
@@ -97,7 +98,7 @@ export class AuditStatsModalComponent {
   }
 
   ragasStatus(opt: SessionOffered): string {
-    const status = opt.ragas?.status;
+    const status = normalizeRagas(opt.ragas)?.status || opt.ragas?.status;
     if (!status) {
       return "sin evaluar";
     }
@@ -114,6 +115,13 @@ export class AuditStatsModalComponent {
       return "error";
     }
     return status;
+  }
+
+  ragasOf(
+    opt: SessionOffered,
+    key: "faithfulness" | "answer_relevancy" | "context_precision",
+  ): number | null {
+    return ragasMetric(opt.ragas, key);
   }
 
   humanLine(): string {

@@ -154,6 +154,8 @@ class HealthResponse(BaseModel):
     cache_misses: int = 0
     cache_hit_rate: Optional[float] = None
     ragas_engine: str = "auto"
+    warmup: Optional[dict[str, Any]] = None
+    ragas_sweep: Optional[dict[str, Any]] = None
 
 
 class PhaseCatalogItem(BaseModel):

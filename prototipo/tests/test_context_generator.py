@@ -126,3 +126,25 @@ def test_frontend_dict_as_user_message():
     labeled = bundle.contexts[0]
     assert labeled.user_message.text == bundle.user_message.text
     assert labeled.reduced.method_id == labeled.technique_id == "identity"
+
+
+def test_s5_reduced_cache_reuses_same_compression(monkeypatch):
+    from prototipo.data.agent import reset_data_agent
+    from prototipo.data.cache.memory import MemoryCache
+
+    monkeypatch.setenv("TESIS_S5_CACHE", "1")
+    reset_data_agent(MemoryCache())
+    first = generate_labeled_contexts(
+        "¿Cuál es el horario de inscripción?",
+        ["identity"],
+        candidates=CHUNKS,
+    )
+    second = generate_labeled_contexts(
+        "¿Cuál es el horario de inscripción?",
+        ["identity"],
+        candidates=CHUNKS,
+    )
+    assert first.contexts[0].reduced.as_text() == second.contexts[0].reduced.as_text()
+    assert not first.contexts[0].reduced.params.get("s5_from_cache")
+    assert second.contexts[0].reduced.params.get("s5_from_cache") is True
+    assert second.contexts[0].reduced.params.get("s5_reduce_ms_orig") is not None

@@ -56,14 +56,14 @@ _e("AUTH_FRONTEND_SESSION_LOST", 401, "Tu sesión de administrador ya no es vál
 _e("AUTH_FRONTEND_GUARD_BLOCKED", 401, "No hay sesión de administrador activa.", where="adminGuard", hint="Iniciá sesión antes de entrar al panel.")
 
 # --- LAB identify / profile / protocol ---
-_e("LAB_IDENTIFY_MISSING_EMAIL_DNI", 400, "Hacen falta correo y DNI.", where="POST /v1/lab/identify", hint="Completá correo institucional y DNI.")
+_e("LAB_IDENTIFY_MISSING_EMAIL_DNI", 400, "Hacen falta correo y DNI.", where="POST /v1/lab/identify", hint="Para registrarte completá correo y DNI. Para reingresar alcanza el DNI.")
 _e("LAB_IDENTIFY_MISSING_NAME", 400, "Para registrarte hacen falta nombre y apellido.", where="POST /v1/lab/identify", hint="Completá ambos campos al crear el registro.")
 _e("LAB_IDENTIFY_EMAIL_DNI_CONFLICT", 409, "El correo y el DNI ya están asociados a registros distintos.", where="POST /v1/lab/identify", hint="Unificá los datos o contactá al equipo.")
 _e("LAB_IDENTIFY_EXCLUDED", 403, "Ese registro está excluido del corte.", where="POST /v1/lab/identify", hint="Pedí rehabilitación al equipo de investigación.")
 _e("LAB_IDENTIFY_NOT_FOUND", 404, "No encontramos un participante con ese correo y DNI.", where="POST /v1/lab/identify", hint="Registráte con create=true o revisá los datos.")
 _e("LAB_PROFILE_MISSING_NAME_DNI", 400, "Hacen falta nombre y DNI.", where="POST /v1/lab/profile", hint="Completá nombre y DNI en la ficha.")
 _e("LAB_PROFILE_DNI_DUPLICATE", 409, "Ese DNI ya está asociado a otro registro.", where="POST /v1/lab/profile", hint="Usá el DNI del registro correcto.")
-_e("LAB_PROFILE_INCOMPLETE_UI", 400, "Completá nombre, DNI y todos los datos de muestra.", where="vista /ficha", hint="Completá todos los campos demográficos.")
+_e("LAB_PROFILE_INCOMPLETE_UI", 400, "Completá nombre, correo, DNI y todos los datos de muestra.", where="vista /ficha", hint="Completá todos los campos demográficos.")
 _e("LAB_PROFILE_SAVE_FAILED", 500, "No se pudo guardar la ficha. Intentá de nuevo.", where="vista /ficha", hint="Reintentá; si persiste, revisá la API.")
 _e("LAB_CONSENT_PARTICIPANT_MISSING", 404, "No hay un usuario con ese id.", where="POST /v1/lab/consent", hint="Verificá participant_id.")
 _e("LAB_PARTICIPANT_NOT_FOUND", 404, "No hay un usuario con ese id.", where="lab/_require", hint="Verificá el participant_id.")

@@ -220,13 +220,23 @@ class NonHumanAnalysisService:
         return out
 
     def rescore_pending_from_db(self, *, run_id: Optional[str] = None) -> list[dict[str, Any]]:
-        """Relee filas pending/skipped/error desde lab_ragas_scores y actualiza."""
+        """Relee filas pending/skipped/error desde lab_ragas_scores y actualiza.
+
+        Los brazos de un mismo compare se puntúan en paralelo (hasta 3 workers)
+        para no sumar latencias Claude en serie (~5 s × 3).
+        """
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        import logging
+
         from prototipo.lab.store import get_store
 
+        _log = logging.getLogger(__name__)
         store = get_store()
         candidates = store.ragas_rescore_candidates(run_id=run_id)
-        updated: list[dict[str, Any]] = []
-        for row in candidates:
+        if not candidates:
+            return []
+
+        def _score_one(row: dict[str, Any]) -> Optional[dict[str, Any]]:
             ragas = self.score_triplet(
                 question=str(row.get("question") or ""),
                 answer=str(row.get("answer") or ""),
@@ -237,9 +247,118 @@ class NonHumanAnalysisService:
                 else None,
                 gold_answer=row.get("gold_answer"),
             )
-            refreshed = store.update_ragas_score(str(row["score_id"]), ragas)
-            if refreshed:
-                updated.append(refreshed)
+            return store.update_ragas_score(str(row["score_id"]), ragas)
+
+        updated: list[dict[str, Any]] = []
+        workers = min(3, max(1, len(candidates)))
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ragas") as pool:
+            futures = {pool.submit(_score_one, row): row for row in candidates}
+            for future in as_completed(futures):
+                row = futures[future]
+                try:
+                    refreshed = future.result()
+                except Exception:
+                    _log.exception(
+                        "non_human: fallo al puntuar score_id=%s technique=%s",
+                        row.get("score_id"),
+                        row.get("technique_id"),
+                    )
+                    continue
+                if refreshed:
+                    updated.append(refreshed)
+        return updated
+
+    def ensure_ready_scores(
+        self,
+        *,
+        run_id: Optional[str] = None,
+        conversation_id: Optional[int] = None,
+    ) -> list[dict[str, Any]]:
+        """Puntúa pendientes y fuerza ContentJudge si algo queda sin status=ready.
+
+        Garantiza filas usables para la tesis: nunca dejar pending/skipped/error
+        cuando hay pregunta+respuesta para evaluar.
+        """
+        import logging
+
+        from prototipo.evaluation.non_human.content_judge import ContentJudgeEngine
+        from prototipo.lab.store import get_store
+
+        _log = logging.getLogger(__name__)
+        store = get_store()
+        updated: list[dict[str, Any]] = []
+        if run_id:
+            updated = self.rescore_pending_from_db(run_id=run_id)
+        elif conversation_id is None:
+            updated = self.rescore_pending_from_db()
+
+        remaining: list[dict[str, Any]] = []
+        if run_id:
+            remaining = [
+                row
+                for row in store.list_ragas(run_id=run_id, limit=50)
+                if (row.get("status") or "") != "ready"
+            ]
+        elif conversation_id is not None:
+            remaining = [
+                row
+                for row in store.list_ragas(conversation_id=conversation_id, limit=200)
+                if (row.get("status") or "") in {"pending", "skipped", "error", ""}
+            ]
+        else:
+            remaining = store.ragas_rescore_candidates(limit=5000)
+
+        if not remaining:
+            return updated
+
+        # Primero el motor activo; lo que no quede ready → ContentJudge.
+        still: list[dict[str, Any]] = []
+        for row in remaining:
+            try:
+                ragas = self.score_triplet(
+                    question=str(row.get("question") or ""),
+                    answer=str(row.get("answer") or ""),
+                    compressed_context=str(row.get("compressed_context") or ""),
+                    reference=row.get("gold_answer"),
+                    retrieved_context=row.get("retrieved_context")
+                    if isinstance(row.get("retrieved_context"), list)
+                    else None,
+                    gold_answer=row.get("gold_answer"),
+                )
+                if (ragas or {}).get("status") == "ready":
+                    refreshed = store.update_ragas_score(str(row["score_id"]), ragas)
+                    if refreshed:
+                        updated.append(refreshed)
+                    continue
+            except Exception:
+                _log.exception(
+                    "non_human: reintento motor falló score_id=%s", row.get("score_id")
+                )
+            still.append(row)
+
+        fallback = ContentJudgeEngine()
+        for row in still:
+            try:
+                cret = row.get("retrieved_context")
+                ragas = fallback.score(
+                    question=str(row.get("question") or ""),
+                    answer=str(row.get("answer") or ""),
+                    contexts=contexts_from_text(str(row.get("compressed_context") or "")),
+                    reference=row.get("gold_answer"),
+                    retrieved_contexts=cret if isinstance(cret, list) else None,
+                    compressed_context=str(row.get("compressed_context") or ""),
+                )
+                extras = dict(ragas.get("extras") or {})
+                extras["fallback_after"] = row.get("status") or "pending"
+                ragas["extras"] = extras
+                refreshed = store.update_ragas_score(str(row["score_id"]), ragas)
+                if refreshed:
+                    updated.append(refreshed)
+            except Exception:
+                _log.exception(
+                    "non_human: ContentJudge fallback falló score_id=%s",
+                    row.get("score_id"),
+                )
         return updated
 
 

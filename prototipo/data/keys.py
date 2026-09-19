@@ -14,6 +14,7 @@ TECH_LEDGER = f"{PREFIX}:tech:ledger"
 FREQ = f"{PREFIX}:freq"
 ANSWER = f"{PREFIX}:answer"
 S4 = f"{PREFIX}:s4"
+S5 = f"{PREFIX}:s5"
 CONV_SEQ = f"{PREFIX}:seq:conversation"
 CACHE_HITS = f"{PREFIX}:cache:hits"
 CACHE_MISSES = f"{PREFIX}:cache:misses"
@@ -69,6 +70,10 @@ def answer(query_hash: str, technique_id: str, kb_fingerprint: str) -> str:
 
 def s4_candidates(query_hash: str, kb_fingerprint: str) -> str:
     return f"{S4}:{query_hash}:{kb_fingerprint or '-'}"
+
+
+def s5_reduced(digest: str) -> str:
+    return f"{S5}:{digest}"
 
 
 def insights(revision: int) -> str:

@@ -1,14 +1,13 @@
 <app-page-frame
-  kicker="Admin · 06"
+  kicker="Admin · 05"
   title="Resultados"
-  lead="Datos del laboratorio: filtrá, paginá, reordená columnas y exportá CSV/JSON/PDF de cada grilla."
+  lead="Técnicas del laboratorio: respuestas, selecciones, win-rate, Likert (utilidad y completitud), tokens reducidos y latencia."
   [chips]="chips()"
   [wide]="true"
 >
   <div actions>
     <a class="btn" routerLink="/administracion/hipotesis">Auditoría BI</a>
-    <a class="btn" routerLink="/administracion/tablas">Tablas LaTeX</a>
-    <a class="btn btn-accent" routerLink="/administracion/exportacion">Paquete de tesis</a>
+    <a class="btn btn-accent" routerLink="/administracion/exportacion">Exportación</a>
   </div>
 
   <div class="stack">
@@ -16,12 +15,7 @@
       <header class="block-head">
         <div>
           <h2>Muestra</h2>
-          <p>Cobertura del protocolo y volumen de respuestas válidas.</p>
-        </div>
-        <div class="chips">
-          <button type="button" class="btn" (click)="exportMuestra()">CSV</button>
-          <button type="button" class="btn" (click)="exportMuestraJson()">JSON</button>
-          <button type="button" class="btn" (click)="exportMuestraPdf()">PDF</button>
+          <p>Cobertura del protocolo y volumen de respuestas válidas (sin excluidos ni eliminados).</p>
         </div>
       </header>
       <div class="kpis">
@@ -37,55 +31,15 @@
     </section>
 
     <section class="block">
-      <header class="block-head">
-        <div>
-          <h2>Técnicas</h2>
-          <p>Calidad, win-rate, tokens y latencia. Ocultá o reordená columnas desde el panel.</p>
-        </div>
-      </header>
       <app-data-table
         title="Técnicas"
+        description="Cada fila es una política de reducción. Respuestas = usos; selecciones = veces ganadora; win-rate = % de elección; Likert = promedio de utilidad y completitud sobre las veces seleccionada."
         exportName="resultados-tecnicas"
         [columns]="methodColumns"
         [rows]="methods()"
         [trackBy]="trackMethod"
         emptyNote="Todavía no hay métricas por técnica."
       />
-    </section>
-
-    <section class="block">
-      <header class="block-head">
-        <div>
-          <h2>Participantes</h2>
-          <p>Estado, identidad y volumen por sesión.</p>
-        </div>
-      </header>
-      <app-data-table
-        title="Participantes"
-        exportName="resultados-participantes"
-        [columns]="userColumns"
-        [rows]="users()"
-        [trackBy]="trackUser"
-        emptyNote="No hay participantes."
-      />
-    </section>
-
-    <section class="block">
-      <header class="block-head">
-        <div>
-          <h2>Paquete trazable</h2>
-          <p>Export server-side para citar en la tesis (además del export de cada grilla).</p>
-        </div>
-      </header>
-      <div class="chips">
-        <button type="button" class="btn" (click)="downloadPack('dataset.json')">dataset.json</button>
-        <button type="button" class="btn" (click)="downloadPack('trazas.csv')">trazas.csv</button>
-        <button type="button" class="btn" (click)="downloadPack('tecnicas.csv')">tecnicas.csv</button>
-        <button type="button" class="btn" (click)="downloadPack('codebook.csv')">codebook.csv</button>
-        <button type="button" class="btn" (click)="downloadPack('tabla.tex')">tabla.tex</button>
-        <button type="button" class="btn" (click)="downloadPack('research.csv')">research.csv</button>
-        <a class="btn btn-accent" routerLink="/administracion/exportacion">Snapshots</a>
-      </div>
     </section>
   </div>
 </app-page-frame>

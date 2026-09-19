@@ -176,43 +176,14 @@ class AnthropicClaudeClient:
         t0 = time.perf_counter()
         response = None
         used_model = self.model
-        # #region agent log
-        _agent_debug_log(
-            "A",
-            "adapters/anthropic/llm.py:complete",
-            "model_candidates",
-            {"primary": self.model, "candidates": models},
-        )
-        # #endregion
         for model in models:
             try:
                 response = self._create_message(client, model, prompt, cache=cache)
                 used_model = model
                 self.model = model
-                # #region agent log
-                _agent_debug_log(
-                    "A",
-                    "adapters/anthropic/llm.py:complete",
-                    "model_ok",
-                    {"model": model},
-                )
-                # #endregion
                 break
             except Exception as exc:
                 last_error = exc
-                # #region agent log
-                _agent_debug_log(
-                    "A",
-                    "adapters/anthropic/llm.py:complete",
-                    "model_fail",
-                    {
-                        "model": model,
-                        "exc": type(exc).__name__,
-                        "msg": str(exc)[:200],
-                        "missing": _is_missing_model(exc),
-                    },
-                )
-                # #endregion
                 if cache and _is_cache_rejected(exc):
                     _LOG.info("Claude rechazó prompt cache; se reintenta sin cache")
                     cache = False
@@ -357,55 +328,6 @@ def _model_candidates(primary: str) -> list[str]:
         if name and name not in unique:
             unique.append(name)
     return unique
-
-
-def _agent_debug_log(
-    hypothesis_id: str, location: str, message: str, data: dict[str, Any]
-) -> None:
-    # #region agent log
-    try:
-        import json
-        import pathlib
-        import urllib.request
-
-        payload = {
-            "sessionId": "0cd35a",
-            "runId": "post-fix",
-            "hypothesisId": hypothesis_id,
-            "location": location,
-            "message": message,
-            "data": data,
-            "timestamp": int(time.time() * 1000),
-        }
-        line = json.dumps(payload, ensure_ascii=False) + "\n"
-        path = pathlib.Path("/app/prototipo/debug-0cd35a.log")
-        try:
-            with path.open("a", encoding="utf-8") as fh:
-                fh.write(line)
-        except Exception:
-            pass
-        body = line.encode("utf-8")
-        for url in (
-            "http://host.docker.internal:7384/ingest/4562f0ed-9bd1-4152-b378-ccb078651fec",
-            "http://172.17.0.1:7384/ingest/4562f0ed-9bd1-4152-b378-ccb078651fec",
-        ):
-            try:
-                req = urllib.request.Request(
-                    url,
-                    data=body,
-                    headers={
-                        "Content-Type": "application/json",
-                        "X-Debug-Session-Id": "0cd35a",
-                    },
-                    method="POST",
-                )
-                urllib.request.urlopen(req, timeout=1).read()
-                break
-            except Exception:
-                continue
-    except Exception:
-        pass
-    # #endregion
 
 
 def _is_missing_model(exc: Exception) -> bool:

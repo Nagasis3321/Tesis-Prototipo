@@ -8,6 +8,7 @@ import {
   shouldRebuildMessages,
   turnsFromTraces,
 } from "./session-from-traces";
+import { normalizeRagas } from "./ragas-normalize";
 
 /** Brazo A/B/C ofrecido en un turno, con métricas S5 para auditoría. */
 export interface SessionOffered {
@@ -128,7 +129,7 @@ export class ParticipantSessionStore {
         }
         touch = true;
         changed = true;
-        return { ...opt, ragas: match.ragas };
+        return { ...opt, ragas: normalizeRagas(match.ragas) };
       });
       return touch ? { ...turn, options } : turn;
     });
@@ -142,8 +143,15 @@ export class ParticipantSessionStore {
   ragasPending(): boolean {
     return this.turns().some((turn) =>
       (turn.options || []).some((opt) => {
-        const status = opt.ragas?.status;
-        return !status || status === "pending";
+        const ragas = normalizeRagas(opt.ragas);
+        if (!ragas || ragas.status !== "ready") {
+          return true;
+        }
+        return (
+          ragas.faithfulness == null &&
+          ragas.answer_relevancy == null &&
+          ragas.context_precision == null
+        );
       }),
     );
   }
@@ -235,8 +243,11 @@ export class ParticipantSessionStore {
   }
 
   private ragasMatches(turn: SessionTurn, opt: SessionOffered, arm: CompareRagasArm): boolean {
-    const armQ = (arm.question || "").trim();
-    if (armQ && armQ !== (turn.question || "").trim()) {
+    const armQ = this.normQuestion(arm.question);
+    const turnQ = this.normQuestion(turn.question);
+    // Si ambos traen pregunta y no coinciden (tras normalizar), no matchear.
+    // Si falta en un lado, igualar por técnica/label (polling asíncrono).
+    if (armQ && turnQ && armQ !== turnQ) {
       return false;
     }
     if (arm.technique_id && opt.methodId) {
@@ -245,18 +256,28 @@ export class ParticipantSessionStore {
     if (arm.label && opt.label) {
       return arm.label === opt.label;
     }
-    return false;
+    // Último recurso: técnica del brazo vs methodId aunque falte en un lado el label.
+    if (arm.technique_id && !opt.methodId && arm.label && opt.label) {
+      return arm.label === opt.label;
+    }
+    return Boolean(arm.technique_id && opt.methodId && arm.technique_id === opt.methodId);
+  }
+
+  private normQuestion(value: string | null | undefined): string {
+    return (value || "").trim().toLowerCase().replace(/\s+/g, " ");
   }
 
   private sameRagas(left: RagasScores | null | undefined, right: RagasScores): boolean {
-    if (!left) {
+    const a = normalizeRagas(left);
+    const b = normalizeRagas(right);
+    if (!a || !b) {
       return false;
     }
     return (
-      left.status === right.status &&
-      left.faithfulness === right.faithfulness &&
-      left.answer_relevancy === right.answer_relevancy &&
-      left.context_precision === right.context_precision
+      a.status === b.status &&
+      a.faithfulness === b.faithfulness &&
+      a.answer_relevancy === b.answer_relevancy &&
+      a.context_precision === b.context_precision
     );
   }
 

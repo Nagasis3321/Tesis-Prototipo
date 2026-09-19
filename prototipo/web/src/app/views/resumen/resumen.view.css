@@ -25,6 +25,18 @@
   overflow: hidden;
 }
 
+.ragas-wait {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, #c9a227 45%, var(--line-strong));
+  background: color-mix(in srgb, #c9a227 12%, var(--bg-card));
+  color: var(--text, #e8e8e8);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
 .empty {
   grid-column: 1 / -1;
   margin: auto;

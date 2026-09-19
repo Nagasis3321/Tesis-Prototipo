@@ -238,6 +238,28 @@ def test_s4_candidates_cache_roundtrip_and_counters():
     assert int(cache.get(keys.CACHE_MISSES) or 0) >= 1
 
 
+def test_s5_reduced_cache_roundtrip(monkeypatch):
+    monkeypatch.setenv("TESIS_S5_CACHE", "1")
+    cache = MemoryCache()
+    agent = reset_data_agent(cache)
+    payload = {
+        "kind": "TEXT",
+        "text": "horario 8 a 14",
+        "method_id": "llmlingua2",
+        "params": {"target_tokens": 400},
+        "tokens_in": 200,
+        "tokens_out": 40,
+        "ratio": 0.2,
+        "latency_ms": 1200,
+        "warnings": [],
+    }
+    agent.remember_s5("abc123deadbeef00", payload)
+    hit = agent.recall_s5("abc123deadbeef00")
+    assert hit["method_id"] == "llmlingua2"
+    assert hit["tokens_out"] == 40
+    assert agent.recall_s5("missing") is None
+
+
 def test_hot_session_and_quota_cache():
     cache = MemoryCache()
     agent = reset_data_agent(cache)

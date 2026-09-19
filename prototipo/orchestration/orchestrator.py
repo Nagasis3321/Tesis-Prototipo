@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Optional, Protocol, Union
 
@@ -33,6 +34,12 @@ from prototipo.core.trials import (
 Inbound = Union[IncomingUserPayload, str, dict]
 TechniqueSpec = Union[str, dict, TechniqueRequest]
 
+# S5 torch-heavy: no comprimir dos a la vez (paquete C / contención CPU).
+_HEAVY_S5_MARKERS = ("llmlingua", "pruning")
+_HEAVY_S5_LOCK = threading.Lock()
+
+CONTROL_TECHNIQUE_ID = "identity"
+
 
 class ContextGenerator(Protocol):
     """Generador de contextos etiquetados (inyectable; default: generation)."""
@@ -48,12 +55,16 @@ class ContextGenerator(Protocol):
 
 GenerateFn = Callable[..., LabeledContextBundle]
 
-CONTROL_TECHNIQUE_ID = "identity"
-
 
 def is_control_technique(technique_id: str) -> bool:
     """C0: contexto S4 sin comprimir. No se recorta en S5 ni en el foco de trámite."""
     return (technique_id or "").strip().lower() == CONTROL_TECHNIQUE_ID
+
+
+def is_heavy_s5_technique(technique_id: str) -> bool:
+    """True si la técnica (o secuencia) usa LLMLingua / pruning en CPU."""
+    tid = (technique_id or "").strip().lower()
+    return any(marker in tid for marker in _HEAVY_S5_MARKERS)
 
 
 def _default_generate_fn(
@@ -149,17 +160,20 @@ def run_labeled_api_calls(
     control_pairs = [pair for pair in pairs if is_control_technique(pair[0].technique_id)]
     other_pairs = [pair for pair in pairs if not is_control_technique(pair[0].technique_id)]
     workers = max(1, min(int(max_workers), MAX_PARALLEL_TECHNIQUES, len(reqs)))
-    if generate_fn is None and control_pairs:
+    if generate_fn is None:
         from prototipo.generation import warm_generation_catalog
 
-        warm_generation_catalog(
-            method_ids=[pair[0].technique_id for pair in control_pairs]
-        )
+        warm_generation_catalog(method_ids=[pair[0].technique_id for pair in pairs])
 
     def _pipeline(pair: tuple[TechniqueRequest, TechniqueSpec]) -> LabeledApiResult:
         req, spec = pair
         t_reduce = time.perf_counter()
-        bundle = generate(user_message, [spec], candidates)
+        if is_heavy_s5_technique(req.technique_id):
+            # Solo serializa S5: Haiku de identity/truncate sigue en paralelo.
+            with _HEAVY_S5_LOCK:
+                bundle = generate(user_message, [spec], candidates)
+        else:
+            bundle = generate(user_message, [spec], candidates)
         reduce_ms = max(0, int((time.perf_counter() - t_reduce) * 1000))
         labeled_list = bundle.ordered()
         if not labeled_list:
@@ -195,12 +209,6 @@ def run_labeled_api_calls(
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [pool.submit(_pipeline, pair) for pair in control_pairs]
-        if generate_fn is None and other_pairs:
-            from prototipo.generation import warm_generation_catalog
-
-            warm_generation_catalog(
-                method_ids=[pair[0].technique_id for pair in other_pairs]
-            )
         futures.extend(pool.submit(_pipeline, pair) for pair in other_pairs)
         results = [future.result() for future in futures]
 

@@ -24,6 +24,10 @@ services:
       ANTHROPIC_PROMPT_CACHE: ${ANTHROPIC_PROMPT_CACHE:-1}
       TESIS_ANSWER_CACHE: ${TESIS_ANSWER_CACHE:-1}
       TESIS_S4_CACHE: ${TESIS_S4_CACHE:-1}
+      TESIS_TORCH_NUM_THREADS: ${TESIS_TORCH_NUM_THREADS:-4}
+      OMP_NUM_THREADS: ${OMP_NUM_THREADS:-4}
+      MKL_NUM_THREADS: ${MKL_NUM_THREADS:-4}
+      OPENBLAS_NUM_THREADS: ${OPENBLAS_NUM_THREADS:-4}
       ELMISIO_BACKEND_ROOT: /app/ChatBot_ElMisio-GitLab/backend
       TESIS_DATABASE_URL: postgresql://tesis:tesis@postgres:5432/tesis_lab
       TESIS_REDIS_URL: redis://redis:6379/0
@@ -53,8 +57,8 @@ services:
         ]
       interval: 15s
       timeout: 8s
-      retries: 10
-      start_period: 60s
+      retries: 12
+      start_period: 180s
 
   postgres:
     container_name: ELMISIO-TESIS-DB

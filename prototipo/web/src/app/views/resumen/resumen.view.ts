@@ -22,6 +22,7 @@ import { displayAnswer } from "../../text-display";
 import { methodLabel, methodShortLabel } from "../../method-label";
 import { campaignMethodsForTurn, methodFitsCompression } from "../../campaign-methods";
 import { AspectWinners, winnersForOptions } from "../../metric-winners";
+import { normalizeRagas, ragasMetric } from "../../ragas-normalize";
 
 interface QueryEntry {
   index: number;
@@ -112,6 +113,27 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
     return `En ${q} consulta${q === 1 ? "" : "s"} se cubrieron las 6 políticas del experimento.`;
   });
 
+  /** Aviso solo si hay consultas y alguna opción aún no tiene RAGAS ready. */
+  protected readonly ragasUnavailable = computed((): boolean => {
+    const rows = this.items();
+    if (!rows.length) {
+      return false;
+    }
+    return rows.some((turn) =>
+      this.optionsOf(turn).some((opt) => {
+        const ragas = normalizeRagas(opt.ragas);
+        if (!ragas || ragas.status !== "ready") {
+          return true;
+        }
+        return (
+          ragas.faithfulness == null &&
+          ragas.answer_relevancy == null &&
+          ragas.context_precision == null
+        );
+      }),
+    );
+  });
+
   protected readonly filteredEntries = computed((): QueryEntry[] => {
     const needle = this.normalize(this.queryFilter());
     return this.items()
@@ -139,7 +161,7 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
       this.session.syncFromLab();
       this.refreshRagas();
     });
-    this.ragasTimer = setInterval(() => this.refreshRagas(), 3000);
+    this.ragasTimer = setInterval(() => this.refreshRagas(), 2000);
   }
 
   ngOnDestroy(): void {
@@ -150,7 +172,8 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   }
 
   private refreshRagas(): void {
-    if (this.ragasTries >= 40) {
+    // ~4 min de ventana (120 × 2 s). Un tick = un intento, no uno por conversationId.
+    if (this.ragasTries >= 120) {
       if (this.ragasTimer) {
         clearInterval(this.ragasTimer);
         this.ragasTimer = null;
@@ -159,10 +182,11 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
     }
     const ids = [
       ...new Set(
-        this.session
-          .turns()
-          .map((turn) => turn.conversationId)
-          .filter((id): id is number => id != null),
+        [
+          ...this.session.turns().map((turn) => turn.conversationId),
+          ...this.items().map((turn) => turn.conversationId),
+          this.session.conversationId(),
+        ].filter((id): id is number => id != null),
       ),
     ];
     if (!ids.length) {
@@ -174,21 +198,23 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
     if (!ids.length) {
       return;
     }
+    this.ragasTries += 1;
+    let pending = ids.length;
     for (const id of ids) {
       this.chatApi.compareRagas(id).subscribe({
         next: (payload) => {
           this.session.applyRagas(payload.arms ?? []);
-          if (!this.session.ragasPending()) {
+          pending -= 1;
+          if (pending <= 0 && !this.session.ragasPending()) {
             if (this.ragasTimer) {
               clearInterval(this.ragasTimer);
               this.ragasTimer = null;
             }
-            return;
           }
-          this.ragasTries += 1;
         },
         error: () => {
-          /* API vieja o recargando: no gastar el cupo de reintentos */
+          pending -= 1;
+          /* API vieja o recargando: no gastar el cupo de reintentos de más */
         },
       });
     }
@@ -324,20 +350,20 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   }
 
   protected ragasLine(opt: SessionOffered): string {
-    const ragas = opt.ragas;
+    const ragas = normalizeRagas(opt.ragas);
     if (!ragas || ragas.status !== "ready") {
-      if (ragas?.status === "pending") {
+      if (ragas?.status === "pending" || opt.ragas?.status === "pending") {
         return "Pendiente";
       }
-      if (ragas?.status === "skipped") {
+      if (ragas?.status === "skipped" || opt.ragas?.status === "skipped") {
         return "Omitido";
       }
-      if (ragas?.status === "error") {
+      if (ragas?.status === "error" || opt.ragas?.status === "error") {
         return "Error";
       }
       return "Sin evaluar";
     }
-    return `F ${this.fmtRagas(ragas.faithfulness)} · R ${this.fmtRagas(ragas.answer_relevancy)} · P ${this.fmtRagas(ragas.context_precision)}`;
+    return `F ${this.fmtRagas(ragasMetric(ragas, "faithfulness"))} · R ${this.fmtRagas(ragasMetric(ragas, "answer_relevancy"))} · P ${this.fmtRagas(ragasMetric(ragas, "context_precision"))}`;
   }
 
   protected fmtMs(value: number | null | undefined): string {
@@ -478,6 +504,7 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
     return {
       ...base,
       methodId: base.methodId || row.methodId,
+      ragas: this.keepRagas(base.ragas, row.ragas),
       tokensIn: base.tokensIn ?? row.tokensIn,
       tokensOut: base.tokensOut ?? row.tokensOut,
       latencyMs: base.latencyMs ?? row.latencyMs,
@@ -495,5 +522,20 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
       costClaudeUsd: base.costClaudeUsd ?? row.costClaudeUsd ?? null,
       costGroqUsd: base.costGroqUsd ?? row.costGroqUsd ?? null,
     };
+  }
+
+  private keepRagas(
+    preferred: SessionOffered["ragas"],
+    other: SessionOffered["ragas"],
+  ): SessionOffered["ragas"] {
+    const rank = (ragas: SessionOffered["ragas"]): number => {
+      const status = (ragas?.status || "").toLowerCase();
+      if (status === "ready") return 4;
+      if (status === "error") return 3;
+      if (status === "skipped") return 2;
+      if (status === "pending" || ragas) return 1;
+      return 0;
+    };
+    return rank(preferred) >= rank(other) ? preferred ?? other ?? null : other ?? null;
   }
 }

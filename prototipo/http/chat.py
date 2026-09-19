@@ -211,24 +211,6 @@ def handle_chat(body: ChatRequest) -> ChatResponse:
 
     decision = filter_message(body.text, body.history)
     if decision.is_simple:
-        # #region agent log
-        try:
-            from prototipo.lab.service import _agent_dbg
-
-            _agent_dbg(
-                "C",
-                "http/chat.py:handle_chat",
-                "chat_simple_no_trace",
-                {
-                    "intent": decision.intent,
-                    "reason": decision.reason,
-                    "has_participant": bool(body.participant_id),
-                    "query": (body.text or "")[:80],
-                },
-            )
-        except Exception:
-            pass
-        # #endregion
         return _simple_chat_response(body, inbound, decision, chosen, kind)
 
     from prototipo.http.s4_runtime import run_s4_cached
@@ -347,35 +329,7 @@ def _log_lab_chat(
             s4_fallback=response.phases.S4.status == "fallback",
             metrics=metrics,
         )
-        # #region agent log
-        from prototipo.lab.service import _agent_dbg
-
-        _agent_dbg(
-            "C",
-            "http/chat.py:_log_lab_chat",
-            "chat_trace_saved",
-            {
-                "participant_id": body.participant_id,
-                "method_id": response.method_id,
-                "query": (body.text or "")[:80],
-                "mode": response.mode,
-            },
-        )
-        # #endregion
     except Exception:
-        # #region agent log
-        try:
-            from prototipo.lab.service import _agent_dbg
-
-            _agent_dbg(
-                "C",
-                "http/chat.py:_log_lab_chat",
-                "chat_trace_failed",
-                {"participant_id": body.participant_id, "query": (body.text or "")[:80]},
-            )
-        except Exception:
-            pass
-        # #endregion
         _LOG.exception("lab: no se pudo registrar el turno de chat")
         return
 

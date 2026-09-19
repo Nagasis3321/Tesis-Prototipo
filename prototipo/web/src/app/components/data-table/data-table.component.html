@@ -1,4 +1,15 @@
 <div class="dt" [class.compact]="density() === 'compact'">
+  @if (title || description) {
+    <header class="dt-head">
+      @if (title) {
+        <h3>{{ title }}</h3>
+      }
+      @if (description) {
+        <p>{{ description }}</p>
+      }
+    </header>
+  }
+
   <div class="toolbar">
     <label class="search">
       <span class="sr">Buscar</span>
@@ -50,7 +61,7 @@
         <ul>
           @for (c of orderedColumns(); track c.id) {
             <li>
-              <label>
+              <label [title]="c.hint || c.label">
                 <input
                   type="checkbox"
                   [checked]="visible()[c.id] !== false"
@@ -76,26 +87,68 @@
   <div class="table-wrap">
     <table class="data">
       <thead>
-        <tr>
-          @if (detail) {
-            <th class="expand"></th>
-          }
-          @for (c of visibleColumns(); track c.id) {
-            <th
-              [class.right]="c.align === 'right'"
-              [class.sortable]="c.sortable !== false"
-              (click)="toggleSort(c)"
-            >
-              {{ c.label }}
-              @if (sortId() === c.id) {
-                <span class="sort">{{ sortDir() === "asc" ? "▲" : "▼" }}</span>
-              }
-            </th>
-          }
-          @if (actions.length) {
-            <th></th>
-          }
-        </tr>
+        @if (headerPlan().hasSub) {
+          <tr>
+            @if (detail) {
+              <th class="expand" rowspan="2"></th>
+            }
+            @for (cell of headerPlan().top; track cell.id) {
+              <th
+                [attr.colspan]="cell.colspan"
+                [attr.rowspan]="cell.rowspan"
+                [class.right]="cell.col?.align === 'right'"
+                [class.sortable]="cell.col && cell.col.sortable !== false"
+                [attr.title]="cell.hint || cell.label"
+                (click)="cell.col && toggleSort(cell.col)"
+              >
+                {{ cell.label }}
+                @if (cell.col && sortId() === cell.col.id) {
+                  <span class="sort">{{ sortDir() === "asc" ? "▲" : "▼" }}</span>
+                }
+              </th>
+            }
+            @if (actions.length) {
+              <th rowspan="2"></th>
+            }
+          </tr>
+          <tr>
+            @for (cell of headerPlan().sub; track cell.id) {
+              <th
+                [class.right]="cell.col?.align === 'right'"
+                [class.sortable]="cell.col && cell.col.sortable !== false"
+                [attr.title]="cell.hint || cell.label"
+                (click)="cell.col && toggleSort(cell.col)"
+              >
+                {{ cell.label }}
+                @if (cell.col && sortId() === cell.col.id) {
+                  <span class="sort">{{ sortDir() === "asc" ? "▲" : "▼" }}</span>
+                }
+              </th>
+            }
+          </tr>
+        } @else {
+          <tr>
+            @if (detail) {
+              <th class="expand"></th>
+            }
+            @for (c of visibleColumns(); track c.id) {
+              <th
+                [class.right]="c.align === 'right'"
+                [class.sortable]="c.sortable !== false"
+                [attr.title]="c.hint || c.label"
+                (click)="toggleSort(c)"
+              >
+                {{ c.label }}
+                @if (sortId() === c.id) {
+                  <span class="sort">{{ sortDir() === "asc" ? "▲" : "▼" }}</span>
+                }
+              </th>
+            }
+            @if (actions.length) {
+              <th></th>
+            }
+          </tr>
+        }
       </thead>
       <tbody>
         @for (row of pageRows(); track trackBy(row, $index); let i = $index) {
@@ -108,7 +161,9 @@
               </td>
             }
             @for (c of visibleColumns(); track c.id) {
-              <td [class.right]="c.align === 'right'">{{ cell(c, row) }}</td>
+              <td [class.right]="c.align === 'right'" [attr.title]="(c.hint ? c.hint + ' · ' : '') + cell(c, row)">
+                {{ cell(c, row) }}
+              </td>
             }
             @if (actions.length) {
               <td class="acts">

@@ -1,4 +1,5 @@
 import { SessionOffered } from "./participant-session.store";
+import { normalizeRagas } from "./ragas-normalize";
 
 export type MetricGoal = "min" | "max";
 
@@ -85,7 +86,7 @@ export function compressionPctOf(opt: SessionOffered): number | null {
 }
 
 export function ragasMeanOf(opt: SessionOffered): number | null {
-  const ragas = opt.ragas;
+  const ragas = normalizeRagas(opt.ragas);
   if (!ragas || ragas.status !== "ready") {
     return null;
   }

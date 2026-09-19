@@ -22,6 +22,14 @@ _LOG = logging.getLogger(__name__)
 
 
 def peek_kb_fingerprint(pipeline: Any) -> Optional[str]:
+    try:
+        from prototipo.adapters.elmisio.retrieval_stack import cached_kb_fingerprint
+
+        cached = cached_kb_fingerprint()
+        if cached:
+            return str(cached)
+    except Exception:
+        pass
     fn = getattr(getattr(pipeline, "retriever", None), "kb_fingerprint", None)
     if not callable(fn):
         return None

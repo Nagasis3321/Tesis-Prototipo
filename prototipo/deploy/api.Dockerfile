@@ -19,6 +19,36 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r /tmp/Requirements.notorch.txt \
     && pip install --no-cache-dir -r /tmp/requirements-s-phases.txt
 
+ENV HF_HOME=/app/.hf-cache
+ENV HUGGINGFACE_HUB_CACHE=/app/.hf-cache
+ENV TRANSFORMERS_CACHE=/app/.hf-cache
+ENV SENTENCE_TRANSFORMERS_HOME=/app/.hf-cache
+ENV TOKENIZERS_PARALLELISM=false
+ENV OMP_NUM_THREADS=4
+ENV MKL_NUM_THREADS=4
+ENV OPENBLAS_NUM_THREADS=4
+ENV TESIS_TORCH_NUM_THREADS=4
+
+# MiniLM (S4) + SentenceTransformer (pruning) en esta capa: rebuilds de código no re-descargan.
+RUN python -c "from langchain_huggingface import HuggingFaceEmbeddings as E; E(model_name='sentence-transformers/all-MiniLM-L6-v2')" \
+    && python -c "from sentence_transformers import SentenceTransformer as S; S('sentence-transformers/all-MiniLM-L6-v2')"
+
+# Pesos S5 freeze_six (LLMLingua-2, CrossEncoder, DistilBART). Best-effort: si falla uno, sigue.
+RUN python - <<'PY'
+from huggingface_hub import snapshot_download
+models = [
+    "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank",
+    "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+    "sshleifer/distilbart-cnn-12-6",
+]
+for name in models:
+    try:
+        snapshot_download(repo_id=name)
+        print("baked", name)
+    except Exception as exc:
+        print("skip", name, type(exc).__name__, exc)
+PY
+
 COPY prototipo /app/prototipo
 COPY ChatBot_ElMisio-GitLab/backend /app/ChatBot_ElMisio-GitLab/backend
 
@@ -26,14 +56,14 @@ ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1
 ENV GIT_PYTHON_REFRESH=quiet
 ENV ELMISIO_BACKEND_ROOT=/app/ChatBot_ElMisio-GitLab/backend
-ENV HF_HOME=/app/.hf-cache
 
 # Falla el build si no entraron los PDFs de trámites + FAISS (fuente de verdad ElMisio).
 RUN python -m prototipo.http.knowledge
 
 EXPOSE 8000
 
-HEALTHCHECK --interval=15s --timeout=8s --start-period=40s --retries=10 \
+# Arranque más largo: carga stack + LLMLingua en lifespan (paquete B).
+HEALTHCHECK --interval=15s --timeout=8s --start-period=180s --retries=12 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health')"
 
 CMD ["uvicorn", "prototipo.http.app:app", "--host", "0.0.0.0", "--port", "8000"]

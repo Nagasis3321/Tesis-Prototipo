@@ -1,5 +1,5 @@
 <app-page-frame
-  kicker="Admin · 04"
+  kicker="Admin · 03"
   title="Banco de consultas gold"
   lead="Banco de estímulos. Cada tester recibe 10 consultas sorteadas de esta lista. Podés agregar más: entran al pool del próximo participante."
   [chips]="chips()"
@@ -10,46 +10,24 @@
   </div>
 
   <div class="stack">
-    <div class="grid-2">
-      <label class="field">
-        <span>Categoría</span>
-        <input name="category" [(ngModel)]="category" />
-      </label>
-      <label class="field">
-        <span>Dificultad</span>
-        <select name="difficulty" [(ngModel)]="difficulty">
-          <option value="baja">baja</option>
-          <option value="media">media</option>
-          <option value="alta">alta</option>
-        </select>
-      </label>
-    </div>
     <label class="field">
-      <span>Consulta</span>
-      <textarea name="prompt" [(ngModel)]="prompt"></textarea>
-    </label>
-    <label class="field">
-      <span>Pista de respuesta esperada</span>
-      <input name="hint" [(ngModel)]="expectedHint" />
+      <span>Nueva consulta gold</span>
+      <textarea name="prompt" [(ngModel)]="prompt" placeholder="Escribí la pregunta que entra al banco…"></textarea>
     </label>
 
     <div class="table-scroll">
     <table class="data">
       <thead>
         <tr>
-          <th>Id</th>
-          <th>Categoría</th>
-          <th>Dificultad</th>
-          <th>Consulta</th>
+          <th title="Identificador estable de la consulta gold.">Id</th>
+          <th title="Texto que recibe el participante en el chat.">Consulta</th>
         </tr>
       </thead>
       <tbody>
         @for (q of gold(); track q.id) {
           <tr>
-            <td>{{ q.id }}</td>
-            <td>{{ q.category }}</td>
-            <td>{{ q.difficulty }}</td>
-            <td>{{ q.prompt }}</td>
+            <td [title]="q.id">{{ q.id }}</td>
+            <td [title]="q.prompt">{{ q.prompt }}</td>
           </tr>
         }
       </tbody>

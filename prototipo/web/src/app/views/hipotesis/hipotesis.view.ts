@@ -260,10 +260,16 @@ export class HipotesisViewComponent implements OnInit {
   ];
 
   protected readonly v1Columns: DataTableColumn<TradeRow>[] = [
-    { id: "techniqueId", label: "Técnica / pipeline", get: (r) => methodLabel(r.techniqueId || r.pipeline) },
+    {
+      id: "techniqueId",
+      label: "Técnica / pipeline",
+      hint: "Política de compresión comparada en el tablero.",
+      get: (r) => methodLabel(r.techniqueId || r.pipeline),
+    },
     {
       id: "tokensInMean",
       label: "Tokens in (prom)",
+      hint: "Promedio de tokens de prompt enviados al modelo.",
       get: (r) => r.tokensInMean,
       align: "right",
       format: (v) => this.num(v as number | null, 0),
@@ -271,6 +277,7 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "crPct",
       label: "% Compresión",
+      hint: "Porcentaje de tokens recortados respecto del contexto recuperado.",
       get: (r) => r.crPct,
       align: "right",
       format: (v) => this.num(v as number | null, 1),
@@ -278,6 +285,7 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "tCompS",
       label: "T_comp (s)",
+      hint: "Tiempo local de compresión en segundos.",
       get: (r) => r.tCompS,
       align: "right",
       format: (v) => this.num(v as number | null, 3),
@@ -285,6 +293,7 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "tInfS",
       label: "T_inf (s)",
+      hint: "Tiempo de inferencia del LLM en segundos.",
       get: (r) => r.tInfS,
       align: "right",
       format: (v) => this.num(v as number | null, 3),
@@ -292,6 +301,7 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "faithfulness",
       label: "RAGAS Faithfulness",
+      hint: "Fidelidad automática 0–1 respecto del contexto.",
       get: (r) => r.faithfulness,
       align: "right",
       format: (v) => this.num(v as number | null, 3),
@@ -299,6 +309,7 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "answerRelevancy",
       label: "RAGAS Relevancy",
+      hint: "Relevancia automática 0–1 de la respuesta a la consulta.",
       get: (r) => r.answerRelevancy,
       align: "right",
       format: (v) => this.num(v as number | null, 3),
@@ -306,6 +317,7 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "likertMean",
       label: "Likert prom (1-5)",
+      hint: "Promedio humano 1–5 sobre la técnica seleccionada.",
       get: (r) => r.likertMean,
       align: "right",
       format: (v) => this.num(v as number | null, 2),
@@ -313,6 +325,7 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "winRate",
       label: "Win-rate %",
+      hint: "Porcentaje de veces que esta técnica fue la elegida.",
       get: (r) => r.winRate,
       align: "right",
       format: (v) => this.pct(v as number | null),
@@ -320,6 +333,7 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "cost1kUsd",
       label: "Costo est. 1k req ($)",
+      hint: "USD estimados para 1.000 consultas con esta política.",
       get: (r) => r.cost1kUsd,
       align: "right",
       format: (v) => this.num(v as number | null, 4),
@@ -327,10 +341,16 @@ export class HipotesisViewComponent implements OnInit {
   ];
 
   protected readonly profitColumns: DataTableColumn<TradeRow>[] = [
-    { id: "pipeline", label: "Pipeline", get: (r) => methodLabel(r.pipeline || r.techniqueId) },
+    {
+      id: "pipeline",
+      label: "Pipeline",
+      hint: "Cadena de técnicas medida en este hardware.",
+      get: (r) => methodLabel(r.pipeline || r.techniqueId),
+    },
     {
       id: "overheadPct",
       label: "Overhead % (T_comp / T_total)",
+      hint: "Porcentaje del tiempo total gastado en compresión local.",
       get: (r) => r.overheadPct,
       align: "right",
       format: (v) => this.num(v as number | null, 1),
@@ -338,6 +358,7 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "deltaTNetoS",
       label: "Ahorro tiempo neto (s)",
+      hint: "Segundos netos ganados o perdidos vs. identity.",
       get: (r) => r.deltaTNetoS,
       align: "right",
       format: (v) => this.num(v as number | null, 3),
@@ -345,6 +366,7 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "deltaCUsd",
       label: "Ahorro financiero / consulta ($)",
+      hint: "USD ahorrados por consulta respecto del control.",
       get: (r) => r.deltaCUsd,
       align: "right",
       format: (v) => this.num(v as number | null, 5),
@@ -352,6 +374,7 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "efficiencyUsdPerS",
       label: "USD ahorrado / s CPU",
+      hint: "Rendimiento del overhead local: dólares ahorrados por segundo de CPU.",
       get: (r) => r.efficiencyUsdPerS,
       align: "right",
       format: (v) => this.num(v as number | null, 5),
@@ -359,12 +382,28 @@ export class HipotesisViewComponent implements OnInit {
   ];
 
   protected readonly divColumns: DataTableColumn<Divergence>[] = [
-    { id: "queryId", label: "ID consulta", get: (r) => r.queryId || r.scoreId },
-    { id: "question", label: "Consulta del usuario", get: (r) => r.question },
-    { id: "techniqueId", label: "Técnica", get: (r) => methodLabel(r.techniqueId) },
+    {
+      id: "queryId",
+      label: "ID consulta",
+      hint: "Identificador de la pregunta o score RAGAS.",
+      get: (r) => r.queryId || r.scoreId,
+    },
+    {
+      id: "question",
+      label: "Consulta del usuario",
+      hint: "Texto de la pregunta evaluada.",
+      get: (r) => r.question,
+    },
+    {
+      id: "techniqueId",
+      label: "Técnica",
+      hint: "Política con la que se generó esa respuesta.",
+      get: (r) => methodLabel(r.techniqueId),
+    },
     {
       id: "faithfulness",
       label: "RAGAS Faithfulness",
+      hint: "Puntaje automático 0–1. Valores bajos indican alucinación respecto del contexto.",
       get: (r) => r.faithfulness,
       align: "right",
       format: (v) => this.num(v as number | null, 3),
@@ -372,6 +411,7 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "likertOverall",
       label: "Likert humano",
+      hint: "Valoración humana 1–5 de la misma instancia.",
       get: (r) => r.likertOverall,
       align: "right",
       format: (v) => this.num(v as number | null, 2),
@@ -379,6 +419,7 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "divergence",
       label: "Divergencia (Δ)",
+      hint: "Diferencia absoluta entre Likert normalizado y RAGAS. |Δ| ≥ 0.35 se lista acá.",
       get: (r) => r.divergence,
       align: "right",
       format: (v) => this.num(v as number | null, 3),

@@ -266,6 +266,50 @@ table.data.metrics td.num.best {
   margin-top: 0.15rem;
 }
 
+.thanks-complete {
+  margin: 1.25rem 0 0.35rem;
+  text-align: center;
+  color: #10a37f;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.finish-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.finish-wrap.blocked {
+  cursor: not-allowed;
+}
+
+.finish-wrap.blocked .btn {
+  pointer-events: none;
+}
+
+.finish-tip {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 8;
+  width: min(18.5rem, 70vw);
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  background: #1a2422;
+  border: 1px solid #2d5a4c;
+  color: #ececec;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  box-shadow: 0 10px 24px #04101866;
+}
+
+.finish-wrap.blocked:hover .finish-tip,
+.finish-wrap.blocked:focus-within .finish-tip {
+  display: block;
+}
+
 @media (max-width: 900px) {
   .winner {
     grid-template-columns: 1fr 1fr;

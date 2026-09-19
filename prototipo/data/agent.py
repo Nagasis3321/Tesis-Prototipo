@@ -26,7 +26,8 @@ from prototipo.data.ledger import (
 _LOG = logging.getLogger(__name__)
 _HOT_TTL = 120
 _ANSWER_TTL = 3600
-_S4_TTL = 1800
+_S4_TTL = 86400
+_S5_TTL = 86400
 _BLIND_TTL = 86400
 _FREQ_TTL = 86400
 _COMPARE_RUN_TTL = 86400
@@ -44,6 +45,11 @@ def _answer_cache_enabled() -> bool:
 
 def _s4_cache_enabled() -> bool:
     raw = os.environ.get("TESIS_S4_CACHE", "1").strip().lower()
+    return raw not in {"0", "false", "no", "off"}
+
+
+def _s5_cache_enabled() -> bool:
+    raw = os.environ.get("TESIS_S5_CACHE", "1").strip().lower()
     return raw not in {"0", "false", "no", "off"}
 
 
@@ -78,6 +84,7 @@ class DataManagerAgent:
             "redis_ok": backend == "redis" and alive,
             "answer_cache": _answer_cache_enabled(),
             "s4_cache": _s4_cache_enabled(),
+            "s5_cache": _s5_cache_enabled(),
             "freq_cache": _freq_cache_enabled(),
             "cache_hits": hits,
             "cache_misses": misses,
@@ -86,6 +93,7 @@ class DataManagerAgent:
                 "hot_s": _HOT_TTL,
                 "answer_s": _ANSWER_TTL,
                 "s4_s": _S4_TTL,
+                "s5_s": _S5_TTL,
                 "frequent_s": _FREQ_TTL,
                 "blind_s": _BLIND_TTL,
             },
@@ -203,6 +211,23 @@ class DataManagerAgent:
             return None
         payload = self._get_json(keys.s4_candidates(query_hash(question), kb_fingerprint or "-"))
         if isinstance(payload, dict) and payload.get("candidates") is not None:
+            self._hit()
+            return payload
+        self._miss()
+        return None
+
+    def remember_s5(self, digest: str, payload: dict[str, Any]) -> None:
+        if not _s5_cache_enabled() or not digest:
+            return
+        if not isinstance(payload, dict) or not payload:
+            return
+        self._set_json(keys.s5_reduced(digest), payload, _S5_TTL)
+
+    def recall_s5(self, digest: str) -> Optional[dict[str, Any]]:
+        if not _s5_cache_enabled() or not digest:
+            return None
+        payload = self._get_json(keys.s5_reduced(digest))
+        if isinstance(payload, dict) and payload.get("method_id"):
             self._hit()
             return payload
         self._miss()

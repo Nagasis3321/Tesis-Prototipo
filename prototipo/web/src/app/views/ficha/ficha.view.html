@@ -1,14 +1,25 @@
 <section class="gate">
   <app-participant-progress current="ficha" />
   <div class="inner" [class.chrome-collapsed]="chromeCollapsed()">
+    <div class="top-bar">
+      <a class="admin-link" routerLink="/administracion">Administración</a>
+      <button
+        type="button"
+        class="remember-btn"
+        [class.found]="!!detectedLabel()"
+        [disabled]="detecting() || busy || consentOpen"
+        (click)="onRegisteredClick()"
+      >
+        {{ registeredButtonLabel() }}
+      </button>
+    </div>
     @if (!chromeCollapsed()) {
       <header class="step-head">
-        <p class="kicker">Paso 2</p>
-        <h1>Tus datos de muestra</h1>
+        <p class="kicker">Paso 1</p>
+        <h1>Registro</h1>
         <p class="lead">
-          Confirmá nombre y DNI (el correo ya quedó en el paso anterior) y describí
-          la muestra. Sin valores por defecto: elegí lo que más se acerque a tu
-          situación real.
+          Completá tus datos para registrarte en la sesión. Si ya participaste,
+          usá el botón de arriba a la derecha.
         </p>
       </header>
     }
@@ -18,23 +29,82 @@
       }
     }
 
-    <form class="form" (ngSubmit)="saveAndGo()">
+    <form class="form" (ngSubmit)="saveAndGo()" novalidate>
       <div class="grid">
-        <label class="field">
+        <label class="field" [class.invalid]="touched.firstName && fieldErrors.firstName">
           <span>Nombre</span>
-          <input name="firstName" [(ngModel)]="identity.firstName" autocomplete="given-name" />
+          <input
+            name="firstName"
+            [ngModel]="identity.firstName"
+            (ngModelChange)="onFirstNameInput($event)"
+            (blur)="markTouched('firstName')"
+            autocomplete="given-name"
+            maxlength="60"
+            placeholder="Solo letras"
+          />
+          <span class="hint">Solo letras y espacios. Sin números ni símbolos.</span>
+          @if (touched.firstName && fieldErrors.firstName) {
+            <span class="field-err">{{ fieldErrors.firstName }}</span>
+          }
         </label>
-        <label class="field">
+        <label class="field" [class.invalid]="touched.lastName && fieldErrors.lastName">
           <span>Apellido</span>
-          <input name="lastName" [(ngModel)]="identity.lastName" autocomplete="family-name" />
+          <input
+            name="lastName"
+            [ngModel]="identity.lastName"
+            (ngModelChange)="onLastNameInput($event)"
+            (blur)="markTouched('lastName')"
+            autocomplete="family-name"
+            maxlength="60"
+            placeholder="Solo letras"
+          />
+          <span class="hint">Solo letras y espacios. Sin números ni símbolos.</span>
+          @if (touched.lastName && fieldErrors.lastName) {
+            <span class="field-err">{{ fieldErrors.lastName }}</span>
+          }
         </label>
-        <label class="field">
+        <label class="field" [class.invalid]="touched.email && fieldErrors.email">
+          <span>Correo</span>
+          <input
+            name="email"
+            type="email"
+            [ngModel]="identity.email"
+            (ngModelChange)="onEmailInput($event)"
+            (blur)="markTouched('email')"
+            autocomplete="email"
+            maxlength="120"
+            placeholder="nombre&#64;dominio.com"
+          />
+          <span class="hint">Formato completo con &#64; y dominio (ej. ana&#64;ugd.edu.ar).</span>
+          @if (touched.email && fieldErrors.email) {
+            <span class="field-err">{{ fieldErrors.email }}</span>
+          }
+        </label>
+        <label class="field" [class.invalid]="touched.dni && fieldErrors.dni">
           <span>DNI</span>
-          <input name="dni" [(ngModel)]="identity.dni" inputmode="numeric" autocomplete="off" />
+          <input
+            name="dni"
+            [ngModel]="identity.dni"
+            (ngModelChange)="onDniInput($event)"
+            (blur)="markTouched('dni')"
+            inputmode="numeric"
+            autocomplete="off"
+            maxlength="8"
+            placeholder="7 u 8 dígitos"
+          />
+          <span class="hint">Solo números, 7 u 8 dígitos.</span>
+          @if (touched.dni && fieldErrors.dni) {
+            <span class="field-err">{{ fieldErrors.dni }}</span>
+          }
         </label>
-        <label class="field">
+        <label class="field" [class.invalid]="touched.ageRange && fieldErrors.ageRange">
           <span>Edad</span>
-          <select name="age" [(ngModel)]="profile.ageRange">
+          <select
+            name="age"
+            [(ngModel)]="profile.ageRange"
+            (ngModelChange)="onSelectChange('ageRange')"
+            (blur)="markTouched('ageRange')"
+          >
             <option value="" disabled>Elegí una opción</option>
             <option>18-24</option>
             <option>25-34</option>
@@ -42,29 +112,53 @@
             <option>45-54</option>
             <option>55+</option>
           </select>
+          @if (touched.ageRange && fieldErrors.ageRange) {
+            <span class="field-err">{{ fieldErrors.ageRange }}</span>
+          }
         </label>
-        <label class="field">
+        <label class="field" [class.invalid]="touched.scope && fieldErrors.scope">
           <span>¿En qué ámbito trabaja?</span>
-          <select name="scope" [(ngModel)]="profile.scope">
+          <select
+            name="scope"
+            [(ngModel)]="profile.scope"
+            (ngModelChange)="onSelectChange('scope')"
+            (blur)="markTouched('scope')"
+          >
             <option value="" disabled>Elegí una opción</option>
             <option>Vivo o trabajo en Posadas</option>
             <option>Vivo o trabajo en el interior de Misiones</option>
             <option>Vivo o trabajo en otra provincia o en el exterior</option>
           </select>
+          @if (touched.scope && fieldErrors.scope) {
+            <span class="field-err">{{ fieldErrors.scope }}</span>
+          }
         </label>
-        <label class="field">
+        <label class="field" [class.invalid]="touched.studyLink && fieldErrors.studyLink">
           <span>¿Qué vínculo tiene con el estudio?</span>
-          <select name="link" [(ngModel)]="profile.studyLink">
+          <select
+            name="link"
+            [(ngModel)]="profile.studyLink"
+            (ngModelChange)="onSelectChange('studyLink')"
+            (blur)="markTouched('studyLink')"
+          >
             <option value="" disabled>Elegí una opción</option>
             <option>No tengo vínculo con los autores ni con la universidad (independiente)</option>
             <option>Soy estudiante de la misma universidad</option>
             <option>Conozco personalmente a los autores del estudio</option>
             <option>Colaboré en el desarrollo de ElMisio</option>
           </select>
+          @if (touched.studyLink && fieldErrors.studyLink) {
+            <span class="field-err">{{ fieldErrors.studyLink }}</span>
+          }
         </label>
-        <label class="field">
+        <label class="field" [class.invalid]="touched.role && fieldErrors.role">
           <span>¿Cuál es su ocupación?</span>
-          <select name="role" [(ngModel)]="profile.role">
+          <select
+            name="role"
+            [(ngModel)]="profile.role"
+            (ngModelChange)="onSelectChange('role')"
+            (blur)="markTouched('role')"
+          >
             <option value="" disabled>Elegí una opción</option>
             <option>Estudio (estudiante)</option>
             <option>Trabajo en el sector público</option>
@@ -72,42 +166,133 @@
             <option>Trabajo en el sector privado</option>
             <option>Particular / independiente / otra situación</option>
           </select>
+          @if (touched.role && fieldErrors.role) {
+            <span class="field-err">{{ fieldErrors.role }}</span>
+          }
         </label>
-        <label class="field">
+        <label class="field" [class.invalid]="touched.tramiteExperience && fieldErrors.tramiteExperience">
           <span>¿Cuántos trámites hizo en Misiones en los últimos 12 meses?</span>
-          <select name="tramite" [(ngModel)]="profile.tramiteExperience">
+          <select
+            name="tramite"
+            [(ngModel)]="profile.tramiteExperience"
+            (ngModelChange)="onSelectChange('tramiteExperience')"
+            (blur)="markTouched('tramiteExperience')"
+          >
             <option value="" disabled>Elegí una opción</option>
             <option>Ninguno en el último año</option>
             <option>Uno o dos trámites</option>
             <option>Varios trámites</option>
             <option>Los hago con frecuencia por trabajo o estudio</option>
           </select>
+          @if (touched.tramiteExperience && fieldErrors.tramiteExperience) {
+            <span class="field-err">{{ fieldErrors.tramiteExperience }}</span>
+          }
         </label>
-        <label class="field">
+        <label class="field" [class.invalid]="touched.chatbotExperience && fieldErrors.chatbotExperience">
           <span>¿Con qué frecuencia usa chatbots o IA de texto?</span>
-          <select name="bot" [(ngModel)]="profile.chatbotExperience">
+          <select
+            name="bot"
+            [(ngModel)]="profile.chatbotExperience"
+            (ngModelChange)="onSelectChange('chatbotExperience')"
+            (blur)="markTouched('chatbotExperience')"
+          >
             <option value="" disabled>Elegí una opción</option>
             <option>Nunca los usé</option>
             <option>Los usé alguna vez</option>
             <option>Los uso seguido</option>
           </select>
+          @if (touched.chatbotExperience && fieldErrors.chatbotExperience) {
+            <span class="field-err">{{ fieldErrors.chatbotExperience }}</span>
+          }
         </label>
-        <label class="field">
+        <label class="field" [class.invalid]="touched.device && fieldErrors.device">
           <span>¿Con qué dispositivo está haciendo esta sesión?</span>
-          <select name="device" [(ngModel)]="profile.device">
+          <select
+            name="device"
+            [(ngModel)]="profile.device"
+            (ngModelChange)="onSelectChange('device')"
+            (blur)="markTouched('device')"
+          >
             <option value="" disabled>Elegí una opción</option>
             <option>Notebook o computadora</option>
             <option>Celular</option>
             <option>Tablet</option>
           </select>
+          @if (touched.device && fieldErrors.device) {
+            <span class="field-err">{{ fieldErrors.device }}</span>
+          }
         </label>
       </div>
       @if (error) {
         <p class="err">{{ error }}</p>
       }
-      <button type="submit" class="cta" [disabled]="!canSave() || busy">
-        {{ busy ? "Guardando…" : "Guardar y ir al chat" }}
+      <button type="submit" class="cta" [disabled]="!canSave() || busy || consentOpen">
+        {{ busy ? "Registrando…" : "Registrar e ir al chat" }}
       </button>
     </form>
   </div>
 </section>
+
+@if (loginOpen) {
+  <div class="overlay" (click)="closeLogin()">
+    <div class="dialog" role="dialog" aria-labelledby="login-title" aria-modal="true" (click)="$event.stopPropagation()">
+      <header>
+        <h2 id="login-title">Ya estoy registrado</h2>
+        <button type="button" class="x" (click)="closeLogin()" aria-label="Cerrar">×</button>
+      </header>
+      <p class="dialog-lead">
+        No encontramos un ingreso reciente en este dispositivo. Ingresá tu DNI para continuar al chat.
+      </p>
+      <label class="field">
+        <span>DNI</span>
+        <input
+          name="loginDni"
+          [ngModel]="loginDni"
+          (ngModelChange)="onLoginDniInput($event)"
+          inputmode="numeric"
+          autocomplete="off"
+          maxlength="8"
+          placeholder="7 u 8 dígitos"
+        />
+        <span class="hint">Solo números, 7 u 8 dígitos.</span>
+      </label>
+      @if (loginError) {
+        <p class="err">{{ loginError }}</p>
+      }
+      <button type="button" class="cta" [disabled]="loginBusy || loginDni.length < 7" (click)="submitLoginDni()">
+        {{ loginBusy ? "Buscando…" : "Continuar al chat" }}
+      </button>
+    </div>
+  </div>
+}
+
+@if (consentOpen) {
+  <div class="overlay">
+    <div class="dialog consent" role="dialog" aria-labelledby="consent-title" aria-modal="true">
+      <h2 id="consent-title">Consentimiento de uso</h2>
+      <p class="dialog-lead">Leé este texto una sola vez. Después no vuelve a aparecer.</p>
+      <ul>
+        <li>
+          Te pedimos <strong>nombre, apellido, correo y DNI</strong> para identificarte
+          y no crear un registro duplicado si ya participaste.
+        </li>
+        <li>
+          También se registran las consultas, la opción elegida y tus valoraciones.
+          Sirven al trabajo de tesis.
+        </li>
+        <li>
+          Podés abandonar cuando quieras. Si no cerrás la sesión, el caso queda
+          incompleto y se excluye del análisis.
+        </li>
+        <li>Tenés que ser mayor de 18 años y leer español.</li>
+      </ul>
+      <label class="check">
+        <input type="checkbox" [(ngModel)]="accepted" name="accepted" />
+        <span>Leí el texto, soy mayor de 18 años y acepto participar.</span>
+      </label>
+      <button type="button" class="cta" [disabled]="!accepted || consentBusy" (click)="acceptConsent()">
+        {{ consentBusy ? "Guardando…" : "Acepto y continuar al chat" }}
+      </button>
+    </div>
+  </div>
+}

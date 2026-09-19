@@ -266,6 +266,13 @@
   color: var(--muted);
 }
 
+.step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+
 .unlocked {
   width: min(52rem, 100%);
   margin: 0 auto;

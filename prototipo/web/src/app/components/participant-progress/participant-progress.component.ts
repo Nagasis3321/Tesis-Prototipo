@@ -4,10 +4,9 @@ import { LabStore } from "../../lab.store";
 import { ParticipantSessionStore } from "../../participant-session.store";
 import { UiStateService } from "../../ui-state.service";
 
-export type ParticipantStep = "consentimiento" | "ficha" | "chat" | "resumen" | "feedback";
+export type ParticipantStep = "ficha" | "chat" | "resumen" | "feedback";
 
 const PATHS: Record<ParticipantStep, string> = {
-  consentimiento: "/participante/consentimiento",
   ficha: "/participante/ficha",
   chat: "/participante/chat",
   resumen: "/participante/resumen",
@@ -251,14 +250,13 @@ export class ParticipantProgressComponent {
   private session = inject(ParticipantSessionStore);
   private ui = inject(UiStateService);
 
-  @Input({ required: true }) current: ParticipantStep = "consentimiento";
+  @Input({ required: true }) current: ParticipantStep = "ficha";
 
   readonly listId = "participant-steps";
   readonly collapsed = this.ui.participantChromeCollapsed;
 
   readonly steps: { id: ParticipantStep; label: string }[] = [
-    { id: "consentimiento", label: "Consentimiento" },
-    { id: "ficha", label: "Tus datos" },
+    { id: "ficha", label: "Registro" },
     { id: "chat", label: "Chat" },
     { id: "resumen", label: "Resumen" },
     { id: "feedback", label: "Cierre" },
@@ -266,7 +264,6 @@ export class ParticipantProgressComponent {
 
   private readonly unlocked = computed(() => {
     const person = this.lab.current();
-    const identified = !!(person?.consentAt || (person?.email && person?.dni));
     const hasProfile = !!person?.profile;
     const goldDone = (() => {
       const block = person?.assigned;
@@ -279,8 +276,7 @@ export class ParticipantProgressComponent {
       );
     })();
     return {
-      consentimiento: true,
-      ficha: identified,
+      ficha: true,
       chat: hasProfile,
       resumen: goldDone,
       feedback: goldDone,
@@ -296,10 +292,10 @@ export class ParticipantProgressComponent {
   }
 
   logout(): void {
-    // Conserva remember (email/DNI) para matchmaking en "Ya participé".
+    // Conserva remember (email/DNI) para matchmaking en "Ya estoy registrado".
     this.session.clearPersisted();
     this.lab.resetLocal();
-    void this.router.navigateByUrl("/participante/consentimiento");
+    void this.router.navigateByUrl("/participante/ficha");
   }
 
   indexOf(id: ParticipantStep): number {
@@ -337,10 +333,8 @@ export class ParticipantProgressComponent {
       return `Ir a ${label}`;
     }
     switch (id) {
-      case "ficha":
-        return "Completá el consentimiento para ir a tus datos";
       case "chat":
-        return "Completá tus datos de muestra para ir al chat";
+        return "Completá el registro para ir al chat";
       case "resumen":
         return "Completá las diez consultas asignadas para ver el resumen";
       case "feedback":

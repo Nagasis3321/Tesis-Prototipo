@@ -83,6 +83,9 @@ export class ConsentimientoViewComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.remembered.set(this.remember.read());
+    if (!this.lab.current()?.id) {
+      void this.router.navigateByUrl("/participante/ficha");
+    }
   }
 
   ngOnDestroy(): void {

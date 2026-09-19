@@ -1,19 +1,13 @@
 <div class="wrap">
   <app-participant-progress current="chat" />
   <app-page-frame
-    kicker="Paso 3"
+    kicker="Paso 2"
     title="Chat"
-    lead="La misma consulta, tres respuestas. En Modelos podés elegir cuál enviar con un toque, en cualquier momento de las 10. Después, si querés seguir, hay más temas y consultas."
+    lead="Acá podrás ingresar preguntas sobre los diferentes trámites de los organismos de Misiones, a lo cual el ChatBot te generará 3 respuestas distintas y podrás elegir cuál es la mejor. Una vez que completes 10 preguntas o más, podrás finalizar la prueba."
     [fill]="true"
     [collapsibleHeader]="true"
   >
-    <div actions>
-      <button type="button" class="btn mosaic-btn" (click)="openTopics()" [disabled]="busy || loadingOptions || modalOpen">
-        Temas
-      </button>
-      <button type="button" class="btn bank-btn" (click)="openModels()" [disabled]="busy || loadingOptions || modalOpen">
-        Modelos
-      </button>
+    <div actions class="step-actions">
       @if (goldComplete()) {
         <button type="button" class="btn" (click)="newChat()" [disabled]="busy || loadingOptions">Nueva charla</button>
         <a class="btn btn-accent" routerLink="/participante/resumen">Continuar al resumen</a>
@@ -98,7 +92,7 @@
             <div class="callout">
               <p>
                 <strong>Consulta {{ goldDone() + 1 }} de {{ goldTotal() }}.</strong>
-                Enviá esta o abrí Temas / Modelos y tocá otra. Después elegís entre tres respuestas.
+                Enviá esta o abrí las consultas sugeridas abajo. Después elegís entre tres respuestas.
               </p>
               <span class="arrow" aria-hidden="true">↓</span>
             </div>
@@ -108,7 +102,7 @@
 
         @if (goldComplete() && session.turns().length >= goldTotal() && !loadingOptions && !modalOpen) {
           <p class="unlocked">
-            Ya cumpliste las 10 consultas asignadas. Podés escribir una propia, elegir un tema o usar una de estas para seguir comparando técnicas.
+            Ya cumpliste las 10 consultas asignadas. Podés escribir una propia o usar las consultas sugeridas para seguir comparando técnicas.
           </p>
           @if (extraPrompts().length) {
             <div class="extras">
@@ -131,7 +125,7 @@
           Temas por los que podés preguntar
         </button>
         <button type="button" class="helper bank" (click)="openModels()" [disabled]="busy || loadingOptions || modalOpen">
-          Más modelos de preguntas
+          Consultas que podés hacer
         </button>
       </div>
 
@@ -183,6 +177,7 @@
   (closed)="closeTopics()"
   (picked)="selectedTopicId = $event"
   (ask)="askFromCatalog($event)"
+  (review)="reviewFromCatalog($event)"
 />
 
 <app-question-models-modal
@@ -196,4 +191,5 @@
   (closed)="closeModels()"
   (filterChange)="modelsFilter = $event"
   (ask)="askFromCatalog($event)"
+  (review)="reviewFromCatalog($event)"
 />

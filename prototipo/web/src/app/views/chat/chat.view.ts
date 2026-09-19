@@ -1,6 +1,6 @@
 import { Component, ElementRef, OnInit, ViewChild, computed, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
-import { RouterLink } from "@angular/router";
+import { Router, RouterLink } from "@angular/router";
 import { ChatService } from "../../chat.service";
 import { FALLBACK_CATALOG } from "../../data/fallback-catalog";
 import { FALLBACK_PROMPTS } from "../../data/fallback-prompts";
@@ -23,6 +23,7 @@ import { QuestionModelsModalComponent } from "../../components/question-models-m
 import { AnswerRichTextComponent } from "../../components/answer-rich-text/answer-rich-text.component";
 import { ParticipantProgressComponent } from "../../components/participant-progress/participant-progress.component";
 import { LabStore } from "../../lab.store";
+import { ParticipantRememberService } from "../../participant-remember.service";
 import { ParticipantSessionStore, SessionOffered } from "../../participant-session.store";
 import { displayAnswer } from "../../text-display";
 import { LikertScores } from "../../lab.types";
@@ -31,6 +32,7 @@ import { SUGGESTED_EXTRA } from "../../suggested-queries";
 import { clientError, formatApiError, formatErrorForUi } from "../../error-report";
 import { promptAnswered } from "../../prompt-catalog";
 import { assignedAnsweredCount, nextAssignedPrompt } from "../../gold-prompt";
+import { normalizeRagas } from "../../ragas-normalize";
 
 @Component({
   selector: "app-chat-view",
@@ -50,6 +52,8 @@ import { assignedAnsweredCount, nextAssignedPrompt } from "../../gold-prompt";
 })
 export class ChatViewComponent implements OnInit {
   private chatApi = inject(ChatService);
+  private router = inject(Router);
+  private remember = inject(ParticipantRememberService);
   protected readonly lab = inject(LabStore);
   protected readonly session = inject(ParticipantSessionStore);
   protected readonly displayAnswer = displayAnswer;
@@ -136,6 +140,10 @@ export class ChatViewComponent implements OnInit {
   seedCompletitud = 0;
 
   ngOnInit(): void {
+    if (this.remember.peekPendingConsent()) {
+      void this.router.navigateByUrl("/participante/ficha");
+      return;
+    }
     this.chatApi.health().subscribe({
       next: (body: unknown) => {
         const llm = (body as { llm?: string })?.llm;
@@ -271,6 +279,16 @@ export class ChatViewComponent implements OnInit {
     this.ask(text);
   }
 
+  reviewFromCatalog(prompt: string): void {
+    if (this.busy || this.loadingOptions || this.modalOpen) {
+      return;
+    }
+    this.topicsOpen = false;
+    this.modelsOpen = false;
+    this.selectedTopicId = "";
+    this.openReviewByPrompt(prompt);
+  }
+
   retryPending(): void {
     if (this.busy || this.loadingOptions || !this.lastIsPending()) {
       return;
@@ -345,6 +363,20 @@ export class ChatViewComponent implements OnInit {
     this.optionsError = "";
     this.loadingOptions = false;
     this.modalOpen = true;
+  }
+
+  private openReviewByPrompt(prompt: string): void {
+    const msgs = this.session.messages();
+    for (let i = 0; i < msgs.length; i++) {
+      const row = msgs[i];
+      if (row.role !== "user" || !promptAnswered(row.content, [prompt])) {
+        continue;
+      }
+      if (this.answeredPair(i)) {
+        this.openReview(i);
+        return;
+      }
+    }
   }
 
   closeModal(): void {
@@ -645,7 +677,7 @@ export class ChatViewComponent implements OnInit {
           reveal[item.label] ||
           prior?.methodId ||
           (item.label === chosenLabel ? methodId : null),
-        ragas: arm?.ragas ?? prior?.ragas ?? null,
+        ragas: normalizeRagas(arm?.ragas ?? prior?.ragas ?? null),
         tokensIn: arm?.tokens_in ?? prior?.tokensIn ?? null,
         tokensOut: arm?.tokens_out ?? prior?.tokensOut ?? null,
         latencyMs: arm?.latency_ms ?? prior?.latencyMs ?? null,

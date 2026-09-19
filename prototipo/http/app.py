@@ -37,6 +37,40 @@ from fastapi.responses import JSONResponse
 
 from prototipo.core.api_errors import json_error_response, register_exception_handlers
 
+from contextlib import asynccontextmanager
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    load_secrets()
+    try:
+        from prototipo.runtime_threads import apply_inference_thread_limits
+
+        apply_inference_thread_limits()
+    except Exception:
+        pass
+    try:
+        from prototipo.http.warmup import (
+            start_warmup,
+            warm_models_now,
+            warm_retrieval_stack_now,
+        )
+
+        # Paquete B: stack + pesos S5 ANTES de tráfico. Preguntas gold en hilo.
+        warm_retrieval_stack_now()
+        warm_models_now()
+        start_warmup()
+    except Exception:
+        pass
+    try:
+        from prototipo.evaluation.non_human.sweeper import start_ragas_sweeper
+
+        start_ragas_sweeper()
+    except Exception:
+        pass
+    yield
+
+
 app = FastAPI(
     title="Prototipo tesis — contrato v1",
     description=(
@@ -44,6 +78,7 @@ app = FastAPI(
         "(mensaje, tokens, índice, retrieve) y no arma el prompt por defecto."
     ),
     version="1.2.0",
+    lifespan=_lifespan,
 )
 app.add_middleware(
     CORSMiddleware,
@@ -121,6 +156,13 @@ def health() -> HealthResponse:
     except Exception:
         redis_ok = False
         cache_ok = False
+    warmup = None
+    try:
+        from prototipo.http.warmup import warmup_status
+
+        warmup = warmup_status()
+    except Exception:
+        warmup = None
     return HealthResponse(
         llm=runtime_llm_name(),
         db=db_name,
@@ -132,6 +174,8 @@ def health() -> HealthResponse:
         cache_misses=cache_misses,
         cache_hit_rate=cache_hit_rate,
         ragas_engine=_ragas_engine_name(),
+        warmup=warmup,
+        ragas_sweep=_ragas_sweep_status(),
         release=_release_name(),
     )
 
@@ -140,6 +184,15 @@ def _release_name() -> str:
     import os
 
     return (os.environ.get("PROTOTIPO_RELEASE") or "1.2").strip() or "1.2"
+
+
+def _ragas_sweep_status() -> dict | None:
+    try:
+        from prototipo.evaluation.non_human.sweeper import sweeper_status
+
+        return sweeper_status()
+    except Exception:
+        return None
 
 
 def _ragas_engine_name() -> str:

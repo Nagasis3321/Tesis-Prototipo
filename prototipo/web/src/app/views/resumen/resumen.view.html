@@ -1,9 +1,9 @@
 <div class="wrap">
   <app-participant-progress current="resumen" />
   <app-page-frame
-    kicker="Paso 4"
+    kicker="Paso 3"
     title="Resumen de chats"
-    lead="Cada pregunta usó una terna distinta de las 6 políticas. En cada conjunto se marca qué técnica actuó mejor en tiempo, recorte, costo y RAGAS."
+    lead="En esta vista podrás ver el detalle de las técnicas que se utilizaron para crear cada respuesta a tus consultas, incluyendo qué técnica actuó mejor en tiempo, recorte de información, costo y métricas RAGAS."
     [wide]="true"
     [fill]="true"
     [collapsibleHeader]="true"
@@ -14,6 +14,11 @@
     </div>
 
     <div class="board">
+      @if (ragasUnavailable()) {
+        <p class="ragas-wait" role="status">
+          Las métricas RAGAS todavía no están disponibles. Volvé a intentarlo en unos minutos.
+        </p>
+      }
       @if (!items().length) {
         <p class="note empty">Todavía no hay chats. Preguntá en el paso anterior y volvé.</p>
       } @else {

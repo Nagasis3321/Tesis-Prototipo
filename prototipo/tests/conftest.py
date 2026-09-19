@@ -6,6 +6,8 @@ import pytest
 
 # Los tests no llaman a Claude aunque exista prototipo/.env
 os.environ["TESIS_DISABLE_LIVE_LLM"] = "1"
+os.environ["TESIS_S5_WARMUP"] = "0"
+os.environ["TESIS_S5_CACHE"] = "0"
 
 TESIS_ROOT = Path(__file__).resolve().parents[2]
 if str(TESIS_ROOT) not in sys.path:

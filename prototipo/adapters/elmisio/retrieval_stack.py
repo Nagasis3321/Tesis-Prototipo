@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import hashlib
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
@@ -18,6 +19,8 @@ KB_DIRNAME = "base_conocimiento_resumido"
 INDEX_DIRNAME = "faiss_index"
 
 _STACK: Optional["ElMisioRetrievalStack"] = None
+_EMBEDDINGS: Any = None
+_STACK_LOCK = threading.Lock()
 
 
 def knowledge_base_root() -> Path:
@@ -149,9 +152,56 @@ class ElMisioRetrievalStack:
     fingerprint: str
 
 
+def cached_kb_fingerprint() -> Optional[str]:
+    """Huella ya cargada. No lee PDFs; None si el stack todavía no está en memoria."""
+    stack = _STACK
+    return None if stack is None else stack.fingerprint
+
+
+def cached_sentence_transformer() -> Any:
+    """MiniLM del stack S4 (SentenceTransformer bajo HuggingFaceEmbeddings).
+
+    Pruning reusa este cliente: un solo peso en RAM, sin segunda carga fría.
+    """
+    emb = _EMBEDDINGS
+    if emb is None:
+        return None
+    for attr in ("client", "_client", "model"):
+        client = getattr(emb, attr, None)
+        if client is not None and hasattr(client, "encode"):
+            return client
+    if hasattr(emb, "embed_documents"):
+        return emb
+    return None
+
+
+def warm_stack_encode(stack: Optional["ElMisioRetrievalStack"] = None) -> None:
+    """Un encode dummy para que el primer retrieve del tester no pague JIT de MiniLM."""
+    target = stack if stack is not None else _STACK
+    if target is None or target.global_faiss is None:
+        return
+    try:
+        target.global_faiss.similarity_search_with_score("horario de atencion de bedelia", k=1)
+    except Exception:
+        return
+
+
 def load_retrieval_stack(*, force: bool = False) -> ElMisioRetrievalStack:
-    """Carga (o reusa) MiniLM + FAISS + BM25. Un solo hit de índice por proceso."""
-    global _STACK
+    """Carga (o reusa) MiniLM + FAISS + BM25. Un solo hit de índice por proceso.
+
+    Si el stack ya está en memoria no se vuelve a hashear la KB: en el lab los
+    PDFs son inmutables tras el arranque. `force=True` recalcula (tests / rebuild).
+    """
+    if _STACK is not None and not force:
+        return _STACK
+    with _STACK_LOCK:
+        if _STACK is not None and not force:
+            return _STACK
+        return _load_retrieval_stack_locked(force=force)
+
+
+def _load_retrieval_stack_locked(*, force: bool) -> ElMisioRetrievalStack:
+    global _STACK, _EMBEDDINGS
     kb = require_knowledge_base()
     fingerprint = compute_kb_fingerprint(kb)
     if _STACK is not None and not force and _STACK.fingerprint == fingerprint:
@@ -214,6 +264,7 @@ def load_retrieval_stack(*, force: bool = False) -> ElMisioRetrievalStack:
             raise KnowledgeBaseMissingError(kb)
         global_faiss = create_global_faiss(all_documents, embeddings, str(index_directory))
 
+    _EMBEDDINGS = embeddings
     _STACK = ElMisioRetrievalStack(
         kb_root=kb,
         index_directory=index_directory,
@@ -225,9 +276,12 @@ def load_retrieval_stack(*, force: bool = False) -> ElMisioRetrievalStack:
         global_faiss=global_faiss,
         fingerprint=fingerprint,
     )
+    warm_stack_encode(_STACK)
     return _STACK
 
 
 def reset_retrieval_stack() -> None:
-    global _STACK
-    _STACK = None
+    global _STACK, _EMBEDDINGS
+    with _STACK_LOCK:
+        _STACK = None
+        _EMBEDDINGS = None

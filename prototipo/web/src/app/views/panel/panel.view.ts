@@ -1,20 +1,26 @@
 import { Component, computed, inject } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
+import { DataTableComponent } from "../../components/data-table/data-table.component";
 import { LabStore } from "../../lab.store";
+import { techniquePanelColumns } from "../../admin-columns";
+import { MethodStat } from "../../lab.types";
 
 @Component({
   selector: "app-panel-view",
   standalone: true,
-  imports: [PageFrameComponent, RouterLink],
+  imports: [PageFrameComponent, RouterLink, DataTableComponent],
   templateUrl: "./panel.view.html",
+  styleUrl: "./panel.view.css",
 })
 export class PanelViewComponent {
   protected readonly lab = inject(LabStore);
   protected readonly chips = computed(() => this.lab.tesistaChips());
   protected readonly totals = this.lab.totals;
-  protected readonly methods = this.lab.methodStats;
-  protected readonly users = this.lab.userStats;
+  protected readonly methods = computed((): MethodStat[] => this.lab.groupMethods());
+  protected readonly columns = techniquePanelColumns();
+
+  trackMethod = (m: MethodStat) => m.methodId;
 
   alerts(): string[] {
     const out: string[] = [];

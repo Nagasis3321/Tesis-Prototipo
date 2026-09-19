@@ -295,6 +295,11 @@ svg {
   line-height: 1.25;
 }
 
+.scores dd.na {
+  font-weight: 500;
+  color: #8e8ea0;
+}
+
 .muted {
   margin: 0.35rem 0 0;
 }

@@ -1,4 +1,6 @@
-export type ParticipantStatus = "invited" | "in_progress" | "complete" | "excluded";
+import { RagasScores } from "./api.types";
+
+export type ParticipantStatus = "invited" | "in_progress" | "complete" | "excluded" | "deleted";
 export type EvalKind = "likert" | "compare";
 export type Difficulty = "baja" | "media" | "alta";
 
@@ -79,6 +81,8 @@ export interface TraceRow {
   query: string;
   answer?: string | null;
   methodId: string;
+  conversationId?: number | string | null;
+  ragas?: RagasScores | null;
   tokensIn: number | null;
   tokensOut: number | null;
   latencyMs: number;
@@ -160,8 +164,12 @@ export interface MethodStat {
   tokensReceivedMean?: number | null;
   tokensReducedToMean?: number | null;
   tokensCutMean?: number | null;
+  tokensCutTotal?: number | null;
   processingSpeedTokSMean?: number | null;
   costClaudeUsdMean?: number | null;
+  costClaudeUsdTotal?: number | null;
+  costFullUsdMean?: number | null;
+  costFullUsdTotal?: number | null;
   costGroqUsdMean?: number | null;
 }
 

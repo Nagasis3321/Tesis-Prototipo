@@ -12,12 +12,13 @@ from typing import Any, Optional
 from sqlalchemy.orm import Session
 
 from prototipo.data.db.engine import database_url, dialect_name, make_engine, make_session_factory, ping_engine
-from prototipo.data.db.mapper import load_state, persist_state, table_counts
+from prototipo.data.db.mapper import dump_lab_table, lab_table_names, load_state, persist_state, table_counts
 from prototipo.data.db.migrate import ensure_columns
 from prototipo.data.db.models import Base, LabAuditLog, LabProtocol
 from prototipo.data.db.ragas_repo import (
     aggregate_by_technique as ragas_aggregate_by_technique,
     apply_ragas_update,
+    count_rescore_candidates,
     list_rescore_candidates,
     list_scores as list_ragas_scores,
     upsert_scores as upsert_ragas_rows,
@@ -138,6 +139,13 @@ class LabStore:
         with self._factory() as session:
             return table_counts(session)
 
+    def table_names(self) -> list[str]:
+        return lab_table_names()
+
+    def dump_table(self, table_name: str) -> tuple[list[str], list[list[Any]]]:
+        with self._factory() as session:
+            return dump_lab_table(session, table_name)
+
     def upsert_ragas_scores(self, rows: list[dict[str, Any]]) -> int:
         """Persiste análisis no humano en lab_ragas_scores (canónico)."""
         if not rows:
@@ -178,6 +186,10 @@ class LabStore:
     ) -> list[dict[str, Any]]:
         with self._factory() as session:
             return list_rescore_candidates(session, run_id=run_id, limit=limit)
+
+    def count_ragas_rescore_candidates(self) -> int:
+        with self._factory() as session:
+            return count_rescore_candidates(session)
 
     def update_ragas_score(self, score_id: str, ragas: dict[str, Any]) -> Optional[dict[str, Any]]:
         with _lock:

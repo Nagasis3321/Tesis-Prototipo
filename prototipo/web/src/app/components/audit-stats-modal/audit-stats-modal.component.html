@@ -46,9 +46,9 @@
               <li [class.best]="isBest(opt, 'ragas')">
                 <span class="label">RAGAS</span>
                 <span class="value">
-                  Faithfulness {{ fmtRagas(opt.ragas?.faithfulness) }}
-                  · Relevancy {{ fmtRagas(opt.ragas?.answer_relevancy) }}
-                  · Precision {{ fmtRagas(opt.ragas?.context_precision) }}
+                  Faithfulness {{ fmtRagas(ragasOf(opt, 'faithfulness')) }}
+                  · Relevancy {{ fmtRagas(ragasOf(opt, 'answer_relevancy')) }}
+                  · Precision {{ fmtRagas(ragasOf(opt, 'context_precision')) }}
                   <em>({{ ragasStatus(opt) }})</em>
                   @if (isBest(opt, "ragas")) {
                     <span class="best-tag">mejor</span>

@@ -27,6 +27,7 @@ const STATUS_LABEL: Record<Participant["status"], string> = {
   in_progress: "En curso",
   complete: "Completo",
   excluded: "Excluido",
+  deleted: "Eliminado",
 };
 
 @Injectable({ providedIn: "root" })
@@ -47,7 +48,7 @@ export class LabStore {
   readonly validTraces = computed(() => {
     const s = this.state();
     const excluded = new Set(
-      s.participants.filter((p) => p.status === "excluded").map((p) => p.id),
+      s.participants.filter((p) => p.status === "excluded" || p.status === "deleted").map((p) => p.id),
     );
     return s.traces.filter((t) => !excluded.has(t.participantId));
   });
@@ -89,8 +90,12 @@ export class LabStore {
         tokensOutMean: tokensOut.length ? Math.round(mean(tokensOut)) : null,
         reduceMsMean: meanOrNull(rows.map((r) => r.reduceMs)),
         tokensCutMean: meanOrNull(rows.map((r) => r.tokensCut)),
+        tokensCutTotal: sum(rows.map((r) => r.tokensCut).filter((n): n is number => n != null)),
         tokensReceivedMean: meanOrNull(rows.map((r) => r.tokensReceived)),
         costClaudeUsdMean: meanOrNull(rows.map((r) => r.costClaudeUsd)),
+        costClaudeUsdTotal: roundMoney(rows.map((r) => r.costClaudeUsd)),
+        costFullUsdMean: meanOrNull(rows.map((r) => estimateFullUsd(r))),
+        costFullUsdTotal: roundMoney(rows.map((r) => estimateFullUsd(r))),
       });
     }
     return stats.sort((a, b) => a.methodId.localeCompare(b.methodId));
@@ -195,7 +200,7 @@ export class LabStore {
     if (!this.auth.hasAccess() && !this.auth.hasRefresh()) {
       return;
     }
-    this.http.get<unknown>(`${this.base}/data/audit`, { params: { limit: 80 } }).subscribe({
+    this.http.get<unknown>(`${this.base}/data/audit`, { params: { limit: 500 } }).subscribe({
       next: (payload) => {
         const raw = payload as { audit?: unknown };
         this.auditRows.set(Array.isArray(raw.audit) ? (deepCamel(raw.audit) as AuditRow[]) : []);
@@ -345,12 +350,12 @@ export class LabStore {
     return this.state().gold.find((g) => g.id === id);
   }
 
-  acceptConsent(): void {
-    this.post("/consent", { participant_id: this.current()?.id });
+  acceptConsent(): Promise<void> {
+    return this.postAsync("/consent", { participant_id: this.current()?.id });
   }
 
   identify(input: {
-    email: string;
+    email?: string;
     dni: string;
     firstName?: string;
     lastName?: string;
@@ -359,7 +364,7 @@ export class LabStore {
     return new Promise((resolve, reject) => {
       this.http
         .post<unknown>(`${this.base}/identify`, {
-          email: input.email,
+          email: input.email ?? "",
           dni: input.dni,
           first_name: input.firstName ?? "",
           last_name: input.lastName ?? "",
@@ -373,7 +378,7 @@ export class LabStore {
             const created = !!raw.created;
             if (found || created) {
               const person = this.current();
-              this.remember.save(input.email, input.dni, {
+              this.remember.save(person?.email || input.email || "", input.dni || person?.dni || "", {
                 firstName: input.firstName || person?.firstName,
                 lastName: input.lastName || person?.lastName,
               });
@@ -409,8 +414,16 @@ export class LabStore {
     this.post(`/participants/${id}/use`, {});
   }
 
-  exclude(id: string, reason: string): void {
+  exclude(id: string, reason = ""): void {
     this.post(`/participants/${id}/exclude`, { reason });
+  }
+
+  include(id: string): void {
+    this.post(`/participants/${id}/include`, {});
+  }
+
+  deleteParticipant(id: string): void {
+    this.post(`/participants/${id}/delete`, {});
   }
 
   inviteParticipant(): void {
@@ -594,11 +607,15 @@ export class LabStore {
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = name;
+        a.download = name.includes("/") ? name.slice(name.lastIndexOf("/") + 1) : name;
         a.click();
         URL.revokeObjectURL(url);
       },
     });
+  }
+
+  listExportTables() {
+    return this.http.get<{ tables?: string[] }>(`${this.base}/export/tablas`);
   }
 
   latexTable(): string {
@@ -764,4 +781,21 @@ function meanOrNull(xs: Array<number | null | undefined>): number | null {
 
 function round(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+function roundMoney(xs: Array<number | null | undefined>): number | null {
+  const nums = xs.filter((n): n is number => n != null && !Number.isNaN(n));
+  if (!nums.length) {
+    return null;
+  }
+  return Math.round(sum(nums) * 1_000_000) / 1_000_000;
+}
+
+function estimateFullUsd(row: TraceRow): number | null {
+  const received = row.tokensReceived ?? row.tokensIn;
+  if (received == null || Number.isNaN(received)) {
+    return row.costClaudeUsd ?? null;
+  }
+  const completion = row.tokensOut == null || Number.isNaN(row.tokensOut) ? 180 : row.tokensOut;
+  return (Number(received) * 3) / 1_000_000 + (completion * 15) / 1_000_000;
 }

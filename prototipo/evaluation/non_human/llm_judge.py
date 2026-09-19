@@ -17,6 +17,10 @@ from prototipo.evaluation.non_human.content_judge import ContentJudgeEngine
 
 _LOG = logging.getLogger(__name__)
 
+# Tope de contexto al juez: baja latencia/costo sin vaciar la señal.
+_MAX_CTX_CHARS = 4000
+_MAX_ANSWER_CHARS = 2500
+
 _SYSTEM = """Sos un evaluador automático de sistemas RAG (métricas estilo RAGAS).
 Respondé SOLO un JSON válido, sin markdown, con exactamente estas claves:
 {
@@ -73,10 +77,15 @@ class LlmJudgeEngine:
 
             cleaned = contexts_from_text(compressed_context)
         ctx_block = "\n---\n".join(cleaned) if cleaned else "(vacío)"
+        if len(ctx_block) > _MAX_CTX_CHARS:
+            ctx_block = ctx_block[:_MAX_CTX_CHARS] + "\n…[contexto truncado para el juez]"
+        answer_block = (answer or "").strip()
+        if len(answer_block) > _MAX_ANSWER_CHARS:
+            answer_block = answer_block[:_MAX_ANSWER_CHARS] + "\n…[respuesta truncada para el juez]"
         user = (
             f"PREGUNTA:\n{question.strip()}\n\n"
             f"CONTEXTO:\n{ctx_block}\n\n"
-            f"RESPUESTA:\n{(answer or '').strip()}\n"
+            f"RESPUESTA:\n{answer_block}\n"
         )
         model = self.model or anthropic_model()
         try:

@@ -1,6 +1,8 @@
 import { Injectable } from "@angular/core";
 
 const KEY = "prototipo.participant.remember";
+const CONSENT_UI_KEY = "prototipo.participant.consentUi";
+const PENDING_CONSENT_KEY = "prototipo.participant.pendingConsent";
 /** Ventana de reingreso rápido en este navegador (30 días). */
 const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -75,6 +77,67 @@ export class ParticipantRememberService {
   clear(): void {
     try {
       localStorage.removeItem(KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** El consentimiento ya se mostró y aceptó en este navegador para ese DNI. */
+  hasConsentUi(dni: string): boolean {
+    const clean = dni.trim();
+    if (!clean) {
+      return false;
+    }
+    try {
+      const raw = localStorage.getItem(CONSENT_UI_KEY);
+      if (!raw) {
+        return false;
+      }
+      const map = JSON.parse(raw) as Record<string, string>;
+      return !!map[clean];
+    } catch {
+      return false;
+    }
+  }
+
+  markConsentUi(dni: string): void {
+    const clean = dni.trim();
+    if (!clean) {
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(CONSENT_UI_KEY);
+      const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+      map[clean] = new Date().toISOString();
+      localStorage.setItem(CONSENT_UI_KEY, JSON.stringify(map));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  armPendingConsent(dni: string): void {
+    const clean = dni.trim();
+    if (!clean) {
+      return;
+    }
+    try {
+      sessionStorage.setItem(PENDING_CONSENT_KEY, clean);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  peekPendingConsent(): string | null {
+    try {
+      return (sessionStorage.getItem(PENDING_CONSENT_KEY) || "").trim() || null;
+    } catch {
+      return null;
+    }
+  }
+
+  clearPendingConsent(): void {
+    try {
+      sessionStorage.removeItem(PENDING_CONSENT_KEY);
     } catch {
       /* ignore */
     }

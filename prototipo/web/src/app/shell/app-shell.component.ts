@@ -4,6 +4,7 @@ import { AdminAuthService } from "../admin-auth.service";
 import { BrandMarkComponent } from "../components/brand-mark/brand-mark.component";
 import { LabNavItem } from "../lab-nav";
 import { LabStore } from "../lab.store";
+import { UiStateService } from "../ui-state.service";
 
 @Component({
   selector: "app-shell",
@@ -16,16 +17,23 @@ export class AppShellComponent implements OnInit {
   private router = inject(Router);
   private auth = inject(AdminAuthService);
   private lab = inject(LabStore);
+  private ui = inject(UiStateService);
 
   @Input({ required: true }) area = "";
   @Input({ required: true }) hint = "";
   @Input({ required: true }) items: LabNavItem[] = [];
   @Input() bare = false;
 
+  protected readonly navCollapsed = this.ui.adminNavCollapsed;
+
   ngOnInit(): void {
     if (!this.bare) {
       this.lab.refresh();
     }
+  }
+
+  toggleNav(): void {
+    this.ui.toggleAdminNav();
   }
 
   goParticipant(): void {

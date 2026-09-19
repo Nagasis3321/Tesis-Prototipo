@@ -88,6 +88,7 @@ class LibraryRagasEngine:
 
     Usa Context Precision *WithoutReference* cuando no hay `reference` (gold),
     como exige el inventario reference-free del anteproyecto.
+    Si la lib falla o deja skipped/error, cae a ContentJudge (nunca vacío para tesis).
     """
 
     judge_model: Optional[str] = None
@@ -104,27 +105,68 @@ class LibraryRagasEngine:
         retrieved_contexts: Optional[list[str]] = None,
         compressed_context: Optional[str] = None,
     ) -> dict[str, Any]:
+        kwargs = dict(
+            question=question,
+            answer=answer,
+            contexts=contexts,
+            reference=reference,
+            retrieved_contexts=retrieved_contexts,
+            compressed_context=compressed_context,
+        )
         if not (question or "").strip() or not (answer or "").strip():
-            return skipped_ragas("empty_question_or_answer", judge_model=self.judge_model)
+            return self._content_fallback(**kwargs, reason="empty_question_or_answer")
         cleaned = [str(c).strip() for c in (contexts or []) if str(c).strip()]
         if not cleaned and compressed_context:
             cleaned = contexts_from_text(compressed_context)
         if not cleaned:
-            return skipped_ragas("empty_contexts", judge_model=self.judge_model)
+            return self._content_fallback(**kwargs, reason="empty_contexts")
         cret = [str(c).strip() for c in (retrieved_contexts or []) if str(c).strip()]
 
         try:
-            return self._evaluate_library(
+            payload = self._evaluate_library(
                 question=question.strip(),
                 answer=answer.strip(),
                 contexts=cleaned,
                 reference=(reference.strip() if reference else None),
                 retrieved_contexts=cret or None,
             )
+            if (payload or {}).get("status") == "ready":
+                return payload
+            return self._content_fallback(
+                **kwargs, reason=str((payload or {}).get("reason") or "library_not_ready")
+            )
         except ImportError:
-            return skipped_ragas("ragas_not_installed", judge_model=self.judge_model)
+            return self._content_fallback(**kwargs, reason="ragas_not_installed")
         except Exception as exc:  # noqa: BLE001 — auditoria S7: no tumbar el compare
-            return error_ragas(f"{type(exc).__name__}: {exc}", judge_model=self.judge_model)
+            return self._content_fallback(
+                **kwargs, reason=f"{type(exc).__name__}: {exc}"
+            )
+
+    def _content_fallback(
+        self,
+        *,
+        question: str,
+        answer: str,
+        contexts: list[str],
+        reference: Optional[str] = None,
+        retrieved_contexts: Optional[list[str]] = None,
+        compressed_context: Optional[str] = None,
+        reason: str = "library_fallback",
+    ) -> dict[str, Any]:
+        from prototipo.evaluation.non_human.content_judge import ContentJudgeEngine
+
+        payload = ContentJudgeEngine().score(
+            question=question,
+            answer=answer,
+            contexts=contexts,
+            reference=reference,
+            retrieved_contexts=retrieved_contexts,
+            compressed_context=compressed_context,
+        )
+        extras = dict(payload.get("extras") or {})
+        extras["library_fallback_reason"] = reason
+        payload["extras"] = extras
+        return payload
 
     def _evaluate_library(
         self,
@@ -270,9 +312,10 @@ def resolve_engine(name: Optional[str] = None) -> RagasEngine:
 
         return ContentJudgeEngine()
     if choice in {"llm", "claude", "judge"}:
+        from prototipo.evaluation.non_human.content_judge import ContentJudgeEngine
         from prototipo.evaluation.non_human.llm_judge import LlmJudgeEngine
 
-        return LlmJudgeEngine()
+        return LlmJudgeEngine(fallback=ContentJudgeEngine())
     if choice in {"1", "on", "true", "library", "ragas"}:
         judge = os.environ.get("PROTOTIPO_RAGAS_JUDGE") or os.environ.get("RAGAS_JUDGE_MODEL")
         return LibraryRagasEngine(judge_model=judge)

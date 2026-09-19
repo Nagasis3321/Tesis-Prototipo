@@ -13,7 +13,7 @@ import {
   downloadSimplePdf,
   openPrintHtml,
 } from "../../utils/table-export";
-import { DataTableAction, DataTableColumn, DataTableDensity } from "./data-table.types";
+import { DataTableAction, DataTableColumn, DataTableDensity, DataTableHeaderCell } from "./data-table.types";
 
 @Component({
   selector: "app-data-table",
@@ -27,6 +27,7 @@ export class DataTableComponent<T extends object> implements OnChanges {
   @Input({ required: true }) rows: T[] = [];
   @Input() trackBy: (row: T, index: number) => string | number = (_r, i) => i;
   @Input() title = "";
+  @Input() description = "";
   @Input() exportName = "tabla";
   @Input() actions: DataTableAction<T>[] = [];
   @Input() emptyNote = "Sin filas para mostrar.";
@@ -64,6 +65,52 @@ export class DataTableComponent<T extends object> implements OnChanges {
   protected readonly visibleColumns = computed(() =>
     this.orderedColumns().filter((c) => this.visible()[c.id] !== false),
   );
+
+  protected readonly headerPlan = computed(() => {
+    const cols = this.visibleColumns();
+    const top: DataTableHeaderCell<T>[] = [];
+    const sub: DataTableHeaderCell<T>[] = [];
+    let i = 0;
+    while (i < cols.length) {
+      const col = cols[i];
+      if (!col.group) {
+        top.push({
+          id: col.id,
+          label: col.label,
+          hint: col.hint,
+          colspan: 1,
+          rowspan: 2,
+          col,
+        });
+        i += 1;
+        continue;
+      }
+      let j = i;
+      while (j < cols.length && cols[j].group === col.group) {
+        j += 1;
+      }
+      top.push({
+        id: `g-${col.group}`,
+        label: col.group,
+        hint: col.hint,
+        colspan: j - i,
+        rowspan: 1,
+      });
+      for (let k = i; k < j; k++) {
+        const leaf = cols[k];
+        sub.push({
+          id: leaf.id,
+          label: leaf.label,
+          hint: leaf.hint,
+          colspan: 1,
+          rowspan: 1,
+          col: leaf,
+        });
+      }
+      i = j;
+    }
+    return { top, sub, hasSub: sub.length > 0 };
+  });
 
   protected readonly filtered = computed(() => {
     const q = this.query().trim().toLowerCase();

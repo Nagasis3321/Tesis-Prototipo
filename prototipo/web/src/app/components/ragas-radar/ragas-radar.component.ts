@@ -1,7 +1,7 @@
 import { Component, Input, OnChanges } from "@angular/core";
-import { DecimalPipe } from "@angular/common";
 import { RagasScores } from "../../api.types";
 import { methodLabel } from "../../method-label";
+import { normalizeRagas, ragasMetric } from "../../ragas-normalize";
 
 export interface RagasRadarSeries {
   label: string;
@@ -31,8 +31,9 @@ interface PreparedSeries {
   color: string;
   chosen: boolean;
   ready: boolean;
+  ragasReady: boolean;
   status: string;
-  values: number[];
+  values: Array<number | null>;
   points: string;
   facts: Array<{ label: string; value: string }>;
 }
@@ -50,7 +51,6 @@ const COLORS = ["#10a37f", "#e3b341", "#6cb6ff"];
 @Component({
   selector: "app-ragas-radar",
   standalone: true,
-  imports: [DecimalPipe],
   templateUrl: "./ragas-radar.component.html",
   styleUrl: "./ragas-radar.component.css",
   host: { "[class.fill]": "fill" },
@@ -74,7 +74,7 @@ export class RagasRadarComponent implements OnChanges {
   rings: string[] = [];
   axisLines: { x2: number; y2: number }[] = [];
   axisLabels: { x: number; y: number; title: string }[] = [];
-  anyReady = false;
+  anyRagasReady = false;
 
   ngOnChanges(): void {
     this.rebuild();
@@ -113,8 +113,36 @@ export class RagasRadarComponent implements OnChanges {
     return this.selectedIds.has(id);
   }
 
+  axisDisplay(row: PreparedSeries, index: number): string {
+    const axis = this.axes[index];
+    if (
+      axis.key === "faithfulness" ||
+      axis.key === "answer_relevancy" ||
+      axis.key === "context_precision"
+    ) {
+      if (!row.ragasReady || row.values[index] == null) {
+        return "—";
+      }
+    }
+    const value = row.values[index];
+    if (value == null) {
+      return "—";
+    }
+    return `${Math.round(value * 100)}%`;
+  }
+
+  axisPending(row: PreparedSeries, index: number): boolean {
+    const axis = this.axes[index];
+    return (
+      (!row.ragasReady || row.values[index] == null) &&
+      (axis.key === "faithfulness" ||
+        axis.key === "answer_relevancy" ||
+        axis.key === "context_precision")
+    );
+  }
+
   statusLabel(row: PreparedSeries): string {
-    if (row.ready) {
+    if (row.ragasReady) {
       return "";
     }
     if (row.status === "skipped") {
@@ -129,9 +157,9 @@ export class RagasRadarComponent implements OnChanges {
   pendingCopy(): string {
     const skipped = this.prepared.some((row) => row.status === "skipped" || row.status === "error");
     if (skipped) {
-      return "El evaluador no completó RAGAS; el eje de compresión y la técnica igual se muestran.";
+      return "El evaluador no completó RAGAS; fidelidad, relevancia y precisión no son notas 0. Compresión y velocidad sí se muestran.";
     }
-    return "RAGAS sigue calculándose. Compresión, técnica y tiempos ya entran en el gráfico.";
+    return "RAGAS sigue calculándose. El 0 del gráfico no es una nota: fidelidad, relevancia y precisión aparecen como — hasta que el juez termine.";
   }
 
   private rebuild(): void {
@@ -142,21 +170,22 @@ export class RagasRadarComponent implements OnChanges {
       const compression = this.compression01(item);
       const total = this.totalMs(item);
       const speed = minT > 0 && total && total > 0 ? Math.max(0, Math.min(1, minT / total)) : null;
-      const status = (item.ragas?.status || "pending").toLowerCase();
+      const status = (normalizeRagas(item.ragas)?.status || item.ragas?.status || "pending").toLowerCase();
       const ragasReady = status === "ready";
-      const values = AXES.map((axis) => {
+      const values = AXES.map((axis): number | null => {
         if (axis.key === "compression") {
-          return compression ?? 0;
+          return compression;
         }
         if (axis.key === "speed") {
-          return speed ?? 0;
+          return speed;
         }
         if (!ragasReady) {
-          return 0;
+          return null;
         }
-        return this.ragasMetric(item.ragas, axis.key) ?? 0;
+        return ragasMetric(item.ragas, axis.key);
       });
       const ready = ragasReady || compression != null || speed != null;
+      const plotValues = values.map((value) => value ?? 0);
       return {
         id: `${item.label}-${item.methodId || index}`,
         label: item.label,
@@ -164,13 +193,14 @@ export class RagasRadarComponent implements OnChanges {
         color: COLORS[index % COLORS.length],
         chosen: !!item.chosen,
         ready,
+        ragasReady,
         status,
         values,
-        points: this.polygon(values),
+        points: this.polygon(plotValues),
         facts: this.factsFor(item, compression, total),
       };
     });
-    this.anyReady = this.prepared.some((row) => row.ready);
+    this.anyRagasReady = this.prepared.some((row) => row.ragasReady);
     this.compareCount = this.prepared.length >= 3 ? this.compareCount : 2;
     if (this.prepared.length < 2) {
       this.compareCount = 2;
@@ -228,20 +258,6 @@ export class RagasRadarComponent implements OnChanges {
       return parts.reduce((sum, n) => sum + n, 0);
     }
     return item.latencyMs ?? null;
-  }
-
-  private ragasMetric(
-    ragas: RagasScores | null | undefined,
-    key: "faithfulness" | "answer_relevancy" | "context_precision",
-  ): number | null {
-    if (!ragas || ragas.status !== "ready") {
-      return null;
-    }
-    const raw = ragas[key];
-    if (typeof raw !== "number" || Number.isNaN(raw)) {
-      return null;
-    }
-    return Math.max(0, Math.min(1, raw));
   }
 
   private fmtInt(value: number | null | undefined): string {

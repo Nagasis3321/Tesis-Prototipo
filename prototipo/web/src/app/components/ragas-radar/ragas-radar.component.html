@@ -58,7 +58,7 @@
           <text class="axis" [attr.x]="lab.x" [attr.y]="lab.y">{{ lab.title }}</text>
         }
       </svg>
-      @if (!anyReady) {
+      @if (!anyRagasReady) {
         <p class="pending">{{ pendingCopy() }}</p>
       }
     </div>
@@ -88,7 +88,7 @@
               @for (axis of axes; track axis.key; let i = $index) {
                 <div>
                   <dt>{{ axis.title }}</dt>
-                  <dd>{{ (row.values[i] * 100) | number: "1.0-0" }}%</dd>
+                  <dd [class.na]="axisPending(row, i)">{{ axisDisplay(row, i) }}</dd>
                 </div>
               }
             </dl>

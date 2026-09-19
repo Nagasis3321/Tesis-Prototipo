@@ -24,6 +24,7 @@ export class QuestionModelsModalComponent {
   @Output() closed = new EventEmitter<void>();
   @Output() filterChange = new EventEmitter<string>();
   @Output() ask = new EventEmitter<string>();
+  @Output() review = new EventEmitter<string>();
 
   @HostListener("document:keydown.escape")
   onEsc(): void {
@@ -92,7 +93,11 @@ export class QuestionModelsModalComponent {
   }
 
   pick(row: PromptModel): void {
-    if (this.answered(row) || !this.canAsk) {
+    if (this.answered(row)) {
+      this.review.emit(row.prompt);
+      return;
+    }
+    if (!this.canAsk) {
       return;
     }
     this.ask.emit(row.prompt);
