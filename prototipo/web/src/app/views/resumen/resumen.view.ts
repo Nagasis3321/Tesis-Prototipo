@@ -60,10 +60,18 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   protected statsTurn: SessionTurn | null = null;
   protected readonly selectedIndex = signal(0);
   protected readonly queryFilter = signal("");
+  protected readonly ragasBusy = signal(false);
+  protected readonly ragasBusyId = signal<number | null>(null);
+  /** conversationIds encolados para cálculo forzado (FIFO, uno a la vez). */
+  protected readonly ragasQueued = signal<number[]>([]);
+  /** Bump para forzar recálculo de items/radar tras aplicar scores. */
+  private readonly ragasTick = signal(0);
   private ragasTimer: ReturnType<typeof setInterval> | null = null;
   private ragasTries = 0;
+  private ragasPumping = false;
 
   protected readonly items = computed((): SessionTurn[] => {
+    this.ragasTick();
     const pid = this.lab.current()?.id;
     const fromDb = turnsFromTraceRows(this.lab.state().traces, pid);
     const merged = mergeSessionTurns(this.session.turns(), fromDb);
@@ -153,6 +161,89 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
 
   setQueryFilter(value: string): void {
     this.queryFilter.set(value);
+  }
+
+  /** Encola el cálculo; si hay varios, se procesan uno por uno en orden. */
+  forceRagas(turn: SessionTurn): void {
+    const cid = turn.conversationId;
+    if (cid == null) {
+      return;
+    }
+    const queued = this.ragasQueued();
+    const running = this.ragasBusyId();
+    if (queued.includes(cid) || running === cid) {
+      return;
+    }
+    this.ragasQueued.set([...queued, cid]);
+    this.pumpRagasQueue();
+  }
+
+  protected ragasButtonLabel(turn: SessionTurn): string {
+    const cid = turn.conversationId;
+    if (cid == null) {
+      return "Calcular ragas";
+    }
+    if (this.ragasBusyId() === cid) {
+      return "Calculando RAGAS…";
+    }
+    const pos = this.ragasQueued().indexOf(cid);
+    if (pos >= 0) {
+      return `En cola (${pos + 1})`;
+    }
+    return "Calcular ragas";
+  }
+
+  protected ragasButtonDisabled(turn: SessionTurn): boolean {
+    const cid = turn.conversationId;
+    if (cid == null) {
+      return true;
+    }
+    return this.ragasBusyId() === cid || this.ragasQueued().includes(cid);
+  }
+
+  private pumpRagasQueue(): void {
+    if (this.ragasPumping || this.ragasBusy()) {
+      return;
+    }
+    const queue = this.ragasQueued();
+    if (!queue.length) {
+      return;
+    }
+    const cid = queue[0];
+    this.ragasQueued.set(queue.slice(1));
+    this.ragasPumping = true;
+    this.ragasBusy.set(true);
+    this.ragasBusyId.set(cid);
+
+    this.chatApi.forceCompareRagas(cid).subscribe({
+      next: (payload) => {
+        const arms = payload.arms ?? [];
+        this.session.applyRagasForConversation(cid, arms);
+        this.ragasTick.update((n) => n + 1);
+        const finish = () => {
+          // Reaplica por si el refresh de lab pisó scores pending viejos.
+          this.session.applyRagasForConversation(cid, arms);
+          this.session.syncFromLab();
+          this.session.applyRagasForConversation(cid, arms);
+          this.ragasTick.update((n) => n + 1);
+          this.ragasBusy.set(false);
+          this.ragasBusyId.set(null);
+          this.ragasPumping = false;
+          this.pumpRagasQueue();
+        };
+        this.lab.refresh();
+        void this.lab
+          .refreshParticipantSession(this.lab.current()?.id)
+          .then(finish)
+          .catch(finish);
+      },
+      error: () => {
+        this.ragasBusy.set(false);
+        this.ragasBusyId.set(null);
+        this.ragasPumping = false;
+        this.pumpRagasQueue();
+      },
+    });
   }
 
   ngOnInit(): void {

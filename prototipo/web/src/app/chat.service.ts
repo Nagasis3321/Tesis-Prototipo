@@ -87,6 +87,14 @@ export class ChatService {
     return this.http.get<CompareRagasResponse>(`${this.base}/compare/ragas`, { params });
   }
 
+  /** Fuerza el cálculo síncrono de RAGAS para una conversación (paso 4). */
+  forceCompareRagas(conversationId: number | null) {
+    return this.http.post<CompareRagasResponse>(`${this.base}/compare/ragas`, {
+      conversation_id: conversationId,
+      force: true,
+    });
+  }
+
   rate(conversationId: number | null, rating: number) {
     return this.http.post(`${this.base}/chat/rating`, {
       conversation_id: conversationId,

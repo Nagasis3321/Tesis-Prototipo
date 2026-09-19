@@ -418,6 +418,22 @@
   outline: none;
 }
 
+.stats-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.ragas-btn {
+  border-color: color-mix(in srgb, #c9a227 55%, #555);
+  color: #f0e6c2;
+}
+
+.ragas-btn:hover:not(:disabled),
+.ragas-btn:focus-visible:not(:disabled) {
+  border-color: #c9a227;
+  color: #ffe9a8;
+}
+
 .muted {
   color: var(--faint);
   font-size: 0.82rem;

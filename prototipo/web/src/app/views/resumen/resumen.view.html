@@ -102,6 +102,15 @@
                 @if (turn.utilidad && turn.completitud) {
                   <span class="muted">Útil {{ turn.utilidad }}/5 · completa {{ turn.completitud }}/5</span>
                 }
+                <button
+                  type="button"
+                  class="stats-btn ragas-btn"
+                  [disabled]="ragasButtonDisabled(turn)"
+                  [attr.aria-busy]="ragasBusyId() === turn.conversationId"
+                  (click)="forceRagas(turn)"
+                >
+                  {{ ragasButtonLabel(turn) }}
+                </button>
                 <button type="button" class="stats-btn" (click)="openStats(turn, selectedIndex())">
                   Ficha técnica
                 </button>

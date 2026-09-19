@@ -267,6 +267,53 @@ def _fill_conversation_ragas(conversation_id: Optional[int]) -> None:
         )
 
 
+def _force_conversation_ragas(conversation_id: Optional[int]) -> None:
+    """Cálculo síncrono pedido por el usuario (botón Calcular ragas)."""
+    if conversation_id is None:
+        return
+    try:
+        from prototipo.evaluation.non_human import NonHumanAnalysisService
+        from prototipo.lab.store import get_store
+
+        store = get_store()
+        svc = NonHumanAnalysisService(persist_jsonl=False)
+        rows = store.list_ragas(conversation_id=conversation_id, limit=200)
+        run_ids = {
+            str(row.get("run_id") or "").strip()
+            for row in rows
+            if str(row.get("run_id") or "").strip()
+        }
+        if not run_ids:
+            try:
+                state = store.snapshot()
+            except Exception:
+                state = None
+            meta = data_agent().get_compare_meta(str(conversation_id), state) or {}
+            rid = str(meta.get("run_id") or "").strip()
+            if rid:
+                run_ids.add(rid)
+        if run_ids:
+            for rid in sorted(run_ids):
+                svc.ensure_ready_scores(run_id=rid)
+        else:
+            svc.ensure_ready_scores(conversation_id=conversation_id)
+        try:
+            from prototipo.lab.service import lab_service
+
+            # Propaga scores ready a lab_traces para que el resumen/tabla los vea ya.
+            lab_service().backfill_ragas_onto_traces()
+        except Exception:
+            _LOG.exception(
+                "non_human: backfill traces tras force falló conversation_id=%s",
+                conversation_id,
+            )
+    except Exception:
+        _LOG.exception(
+            "non_human: force RAGAS falló conversation_id=%s",
+            conversation_id,
+        )
+
+
 def _run_s4(inbound: IncomingUserPayload):
     from prototipo.http.s4_runtime import run_s4_cached
 
@@ -684,9 +731,16 @@ def _arm_stats_from_meta(
     return arms
 
 
-def handle_compare_ragas(conversation_id: Optional[int]) -> CompareRagasResponse:
+def handle_compare_ragas(
+    conversation_id: Optional[int],
+    *,
+    force: bool = False,
+) -> CompareRagasResponse:
     cid = conversation_id
-    _fill_conversation_ragas(cid)
+    if force:
+        _force_conversation_ragas(cid)
+    else:
+        _fill_conversation_ragas(cid)
     rows = _ragas_rows_for_conversation(cid)
     blind: dict[str, str] = {}
     meta: dict[str, Any] = {}
@@ -716,7 +770,7 @@ def handle_compare_ragas(conversation_id: Optional[int]) -> CompareRagasResponse
                 ragas=_ragas_payload(row),
             )
         )
-    return CompareRagasResponse(conversation_id=cid, arms=arms)
+    return CompareRagasResponse(conversation_id=cid, arms=arms, forced=force)
 
 
 def handle_compare_choice(

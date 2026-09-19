@@ -15,6 +15,7 @@ from prototipo.http.contracts import (
     ChatResponse,
     CompareChoiceRequest,
     CompareChoiceResponse,
+    CompareRagasRequest,
     CompareRagasResponse,
     CompareRequest,
     CompareResponse,
@@ -264,6 +265,12 @@ def compare_choice(body: CompareChoiceRequest, background_tasks: BackgroundTasks
 def compare_ragas(conversation_id: int | None = None) -> CompareRagasResponse:
     """Scores RAGAS de la conversación, para el radar del paso 4."""
     return handle_compare_ragas(conversation_id)
+
+
+@app.post("/v1/compare/ragas", response_model=CompareRagasResponse)
+def compare_ragas_force(body: CompareRagasRequest) -> CompareRagasResponse:
+    """Fuerza el cálculo síncrono de RAGAS (botón Calcular ragas del paso 4)."""
+    return handle_compare_ragas(body.conversation_id, force=bool(body.force))
 
 
 @app.post("/v1/chat/rating", response_model=RatingResponse)

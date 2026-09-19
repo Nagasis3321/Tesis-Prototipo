@@ -72,6 +72,15 @@ def test_compare_returns_up_to_three_blind_answers(client):
     payload = ragas.json()
     assert payload["conversation_id"] == cid
     assert isinstance(payload.get("arms"), list)
+    forced = client.post(
+        "/v1/compare/ragas",
+        json={"conversation_id": cid, "force": True},
+    )
+    assert forced.status_code == 200
+    forced_body = forced.json()
+    assert forced_body["conversation_id"] == cid
+    assert forced_body.get("forced") is True
+    assert isinstance(forced_body.get("arms"), list)
     choice = client.post(
         "/v1/compare/choice",
         json={"conversation_id": cid, "choice": "B"},

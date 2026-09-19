@@ -269,6 +269,14 @@ class CompareRagasArmOut(BaseModel):
     ragas: Optional[dict[str, Any]] = None
 
 
+class CompareRagasRequest(BaseModel):
+    """Forzar cálculo RAGAS de una conversación (botón del paso 4)."""
+
+    conversation_id: Optional[int] = None
+    force: bool = True
+
+
 class CompareRagasResponse(BaseModel):
     conversation_id: Optional[int] = None
     arms: list[CompareRagasArmOut] = Field(default_factory=list)
+    forced: bool = False

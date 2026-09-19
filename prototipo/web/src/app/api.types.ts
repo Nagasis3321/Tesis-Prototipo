@@ -181,6 +181,7 @@ export interface CompareRagasArm {
 export interface CompareRagasResponse {
   conversation_id?: number | null;
   arms?: CompareRagasArm[];
+  forced?: boolean;
 }
 
 export interface LibraryItem {

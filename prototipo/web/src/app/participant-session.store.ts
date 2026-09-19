@@ -110,26 +110,46 @@ export class ParticipantSessionStore {
   }
 
   applyRagas(arms: CompareRagasArm[]): boolean {
+    return this.applyRagasForConversation(null, arms);
+  }
+
+  /**
+   * Aplica scores RAGAS a los turnos. Si `conversationId` viene, solo toca ese turno
+   * y matchea brazos aunque falte label/pregunta en la respuesta del API.
+   */
+  applyRagasForConversation(
+    conversationId: number | null,
+    arms: CompareRagasArm[],
+  ): boolean {
     if (!arms?.length) {
       return false;
     }
     let changed = false;
     const next = this.turns().map((turn) => {
+      if (conversationId != null && turn.conversationId !== conversationId) {
+        return turn;
+      }
       if (!turn.options?.length) {
         return turn;
       }
       let touch = false;
       const options = turn.options.map((opt) => {
-        const match = arms.find((arm) => this.ragasMatches(turn, opt, arm));
+        const match = arms.find((arm) =>
+          this.ragasMatches(turn, opt, arm, conversationId != null),
+        );
         if (!match?.ragas) {
           return opt;
         }
-        if (this.sameRagas(opt.ragas, match.ragas)) {
+        const normalized = normalizeRagas(match.ragas);
+        if (!normalized) {
+          return opt;
+        }
+        if (this.sameRagas(opt.ragas, normalized)) {
           return opt;
         }
         touch = true;
         changed = true;
-        return { ...opt, ragas: normalizeRagas(match.ragas) };
+        return { ...opt, ragas: normalized };
       });
       return touch ? { ...turn, options } : turn;
     });
@@ -242,25 +262,28 @@ export class ParticipantSessionStore {
     return this.messages().map((m) => ({ role: m.role, content: m.content }));
   }
 
-  private ragasMatches(turn: SessionTurn, opt: SessionOffered, arm: CompareRagasArm): boolean {
+  private ragasMatches(
+    turn: SessionTurn,
+    opt: SessionOffered,
+    arm: CompareRagasArm,
+    scopedToConversation = false,
+  ): boolean {
     const armQ = this.normQuestion(arm.question);
     const turnQ = this.normQuestion(turn.question);
-    // Si ambos traen pregunta y no coinciden (tras normalizar), no matchear.
-    // Si falta en un lado, igualar por técnica/label (polling asíncrono).
-    if (armQ && turnQ && armQ !== turnQ) {
+    // Fuera de force por conversationId: si ambos traen pregunta y no coinciden, no matchear.
+    if (!scopedToConversation && armQ && turnQ && armQ !== turnQ) {
       return false;
     }
-    if (arm.technique_id && opt.methodId) {
-      return arm.technique_id === opt.methodId;
+    if (arm.technique_id && opt.methodId && arm.technique_id === opt.methodId) {
+      return true;
     }
-    if (arm.label && opt.label) {
+    if (arm.label && opt.label && arm.label === opt.label) {
+      return true;
+    }
+    if (scopedToConversation && arm.technique_id && !opt.methodId && arm.label && opt.label) {
       return arm.label === opt.label;
     }
-    // Último recurso: técnica del brazo vs methodId aunque falte en un lado el label.
-    if (arm.technique_id && !opt.methodId && arm.label && opt.label) {
-      return arm.label === opt.label;
-    }
-    return Boolean(arm.technique_id && opt.methodId && arm.technique_id === opt.methodId);
+    return false;
   }
 
   private normQuestion(value: string | null | undefined): string {
