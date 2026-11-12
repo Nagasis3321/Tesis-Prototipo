@@ -6,6 +6,7 @@
   place-items: center;
   z-index: 42;
   padding: 1rem;
+  box-sizing: border-box;
 }
 
 .dialog {
@@ -20,6 +21,7 @@
   padding: 1.05rem 1.1rem 1.15rem;
   color: #ececec;
   box-shadow: 0 18px 48px #0b0d1888;
+  box-sizing: border-box;
 }
 
 header {
@@ -42,6 +44,7 @@ h2 {
   margin: 0;
   font-size: 1.16rem;
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 .x {
@@ -121,6 +124,8 @@ h2 {
   border-radius: 999px;
   padding: 0.22rem 0.6rem;
   cursor: pointer;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .chip.on {
@@ -131,13 +136,17 @@ h2 {
 }
 
 .list {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
   padding-right: 0.15rem;
+  padding-bottom: 0.35rem;
 }
 
 .group h3 {
@@ -261,4 +270,63 @@ h2 {
   color: #9aa3d4;
   font-size: 0.8rem;
   flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .overlay {
+    padding: 0.75rem;
+    align-items: stretch;
+  }
+
+  .dialog {
+    width: 100%;
+    max-height: min(94dvh, 100%);
+    height: min(94dvh, 100%);
+    border-radius: 14px;
+    padding: 0.95rem 0.95rem 1.05rem;
+  }
+
+  .lead {
+    margin: 0.45rem 0 0.5rem;
+  }
+
+  .legend {
+    gap: 0.35rem;
+    margin-bottom: 0.55rem;
+  }
+
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    gap: 0.4rem;
+    margin-bottom: 0.65rem;
+    padding: 0.1rem 0.15rem 0.35rem;
+    scrollbar-width: thin;
+  }
+
+  .chip {
+    min-height: 2.5rem;
+    padding: 0.4rem 0.75rem;
+  }
+
+  .list {
+    flex: 1 1 0;
+    min-height: 12rem;
+  }
+
+  .row {
+    margin-bottom: 0.5rem;
+  }
+
+  .x {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .hint {
+    margin-top: 0.55rem;
+  }
 }

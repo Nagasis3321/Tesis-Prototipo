@@ -9,6 +9,7 @@ import {
   CompareChoiceResponse,
   CompareRagasResponse,
   CompareResponse,
+  CompareStreamEvent,
 } from "./api.types";
 import { PromptsCatalog } from "./prompt-catalog";
 
@@ -65,6 +66,97 @@ export class ChatService {
       user_id: 1,
       participant_id: participantId,
     });
+  }
+
+  /**
+   * Comparación ciega por SSE (1..3 técnicas). Llama `onEvent` por cada
+   * delta A/B/C; el JSON sync `/compare` queda para scripts/tests.
+   */
+  async compareStream(
+    message: string,
+    techniques: string[],
+    history: ChatTurnIn[],
+    conversationId: number | null,
+    participantId: string | null = null,
+    onEvent?: (ev: CompareStreamEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const body = {
+      message,
+      techniques: techniques.slice(0, 3),
+      history,
+      conversation_id: conversationId,
+      user_id: 1,
+      participant_id: participantId,
+    };
+    const res = await fetch(`${this.base}/compare/stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (!res.ok || !res.body) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const errBody = await res.json();
+        detail =
+          (errBody && (errBody.message || errBody.detail || errBody.error)) ||
+          detail;
+      } catch {
+        /* ignore */
+      }
+      throw { status: res.status, message: String(detail) };
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      buf += dec.decode(value, { stream: true });
+      let sep = buf.indexOf("\n\n");
+      while (sep >= 0) {
+        const raw = buf.slice(0, sep);
+        buf = buf.slice(sep + 2);
+        const parsed = this.parseSseBlock(raw);
+        if (parsed) {
+          onEvent?.(parsed);
+        }
+        sep = buf.indexOf("\n\n");
+      }
+    }
+    if (buf.trim()) {
+      const parsed = this.parseSseBlock(buf);
+      if (parsed) {
+        onEvent?.(parsed);
+      }
+    }
+  }
+
+  private parseSseBlock(raw: string): CompareStreamEvent | null {
+    let event = "message";
+    let data = "";
+    for (const line of raw.split(/\r?\n/)) {
+      if (line.startsWith("event:")) {
+        event = line.slice(6).trim();
+      } else if (line.startsWith("data:")) {
+        data += (data ? "\n" : "") + line.slice(5).trimStart();
+      }
+    }
+    if (!data) {
+      return null;
+    }
+    try {
+      const payload = JSON.parse(data) as Record<string, unknown>;
+      return { event, data: payload } as CompareStreamEvent;
+    } catch {
+      return null;
+    }
   }
 
   choose(

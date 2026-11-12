@@ -36,9 +36,9 @@ services:
       # Valores: llm | auto | content — nunca stub en lab (notas idénticas).
       # No poner TESIS_LAB_SEED=demo en V1/corte real (contamina participantes/trazas).
       # Solo para demos locales: TESIS_LAB_SEED=demo en prototipo/.env
-    volumes:
-      # Dev local: código en vivo. En VPS comentar esta línea (la imagen ya incluye prototipo/).
-      - ../../prototipo:/app/prototipo
+    # Sin bind de ../../prototipo: Docker Desktop ve F: (USB) como carpeta vacía
+    # y eso tapa /app/prototipo de la imagen (ModuleNotFoundError: prototipo.http).
+    # La imagen ya incluye prototipo/.
     ports:
       - "8000:8000"
     restart: unless-stopped

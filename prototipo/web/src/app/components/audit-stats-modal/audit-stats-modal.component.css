@@ -6,6 +6,7 @@
   place-items: center;
   z-index: 45;
   padding: 1rem;
+  box-sizing: border-box;
 }
 
 .dialog {
@@ -17,6 +18,7 @@
   border-radius: 16px;
   padding: 1.05rem 1.15rem 1.2rem;
   color: #ececec;
+  box-sizing: border-box;
 }
 
 header {
@@ -208,8 +210,25 @@ h2 {
 }
 
 @media (max-width: 640px) {
+  .overlay {
+    padding: 0.65rem;
+    align-items: stretch;
+  }
+
   .dialog {
-    padding: 0.9rem;
+    width: 100%;
+    max-height: min(94dvh, 100%);
+    padding: 0.85rem 0.8rem 1rem;
+    border-radius: 14px;
+  }
+
+  .x {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  h2 {
+    overflow-wrap: anywhere;
   }
 
   .rows li {

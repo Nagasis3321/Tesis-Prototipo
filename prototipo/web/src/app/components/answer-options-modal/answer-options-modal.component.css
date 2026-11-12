@@ -3,6 +3,7 @@
   inset: 0;
   background: #121212;
   z-index: 50;
+  box-sizing: border-box;
 }
 
 .dialog {
@@ -14,6 +15,7 @@
   padding: 1.05rem 1.35rem 1.2rem;
   color: #ececec;
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 header {
@@ -25,6 +27,26 @@ header {
   position: relative;
   z-index: 2;
   background: #121212;
+}
+
+.title-block {
+  min-width: 0;
+  flex: 1;
+}
+
+.header-aside {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  flex-shrink: 0;
+}
+
+.header-cube {
+  width: 4.4rem;
+  height: 5rem;
+  display: grid;
+  place-items: center;
+  margin-top: -0.15rem;
 }
 
 .dismiss {
@@ -234,6 +256,75 @@ h2 {
   padding: 0.85rem 1rem 1rem;
 }
 
+.stream-wait {
+  color: #9ad7c4;
+  margin: 0 0 0.55rem;
+}
+
+.option.streaming {
+  opacity: 0.92;
+}
+
+.body-pending {
+  display: grid;
+  place-items: center;
+}
+
+.pending-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+  text-align: center;
+  padding: 1.2rem 0.75rem;
+}
+
+.pulse {
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 999px;
+  border: 2px solid color-mix(in srgb, var(--accent-local, #5eead4) 55%, transparent);
+  border-top-color: var(--accent-local, #5eead4);
+  animation: spin-wait 0.9s linear infinite;
+}
+
+.pending {
+  margin: 0;
+  color: #8e8ea0;
+  font-size: 0.92rem;
+  max-width: 16rem;
+  line-height: 1.4;
+}
+
+.cursor {
+  display: inline-block;
+  width: 0.45rem;
+  height: 1em;
+  margin-left: 0.15rem;
+  vertical-align: text-bottom;
+  background: var(--accent-local, #5eead4);
+  animation: stream-blink 0.9s steps(1) infinite;
+}
+
+@keyframes stream-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes spin-wait {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
 .rate {
   flex-shrink: 0;
   margin-top: 0.85rem;
@@ -427,5 +518,44 @@ h2 {
 
   .go {
     width: 100%;
+    min-height: 2.75rem;
+  }
+}
+
+@media (max-width: 640px) {
+  header {
+    flex-wrap: wrap;
+  }
+
+  .title-block {
+    min-width: 0;
+    flex: 1 1 12rem;
+  }
+
+  .header-cube {
+    width: 3.6rem;
+    height: 4.1rem;
+  }
+
+  h2 {
+    overflow-wrap: anywhere;
+  }
+
+  .dismiss {
+    min-height: 2.75rem;
+    padding: 0.55rem 0.85rem;
+  }
+
+  .ends {
+    justify-content: center;
+  }
+
+  .ends button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .rate {
+    max-height: 36dvh;
   }
 }

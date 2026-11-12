@@ -1,4 +1,4 @@
-import { Component } from "@angular/core";
+import { Component, Input } from "@angular/core";
 
 @Component({
   selector: "app-cube-loader",
@@ -25,7 +25,12 @@ import { Component } from "@angular/core";
     </div>
   `,
   styleUrl: "./cube-loader.component.css",
+  host: {
+    "[class.compact]": "compact",
+  },
 })
 export class CubeLoaderComponent {
+  /** Cubo chico para el header del modal compare (mientras streamea). */
+  @Input() compact = false;
   protected readonly layers = [1, 2, 3];
 }

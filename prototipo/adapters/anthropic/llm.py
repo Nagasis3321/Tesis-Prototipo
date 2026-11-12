@@ -157,6 +157,7 @@ class AnthropicClaudeClient:
         self.temperature = temperature
         self._lock = threading.Lock()
         self._client = None
+        self.last_stream_result: LlmResult | None = None
 
     def complete(self, prompt: PackedPrompt) -> LlmResult:
         api_key = anthropic_api_key()
@@ -219,6 +220,20 @@ class AnthropicClaudeClient:
             provider="anthropic",
         )
 
+    def stream(self, prompt: PackedPrompt):
+        """Emite chunks para SSE (A/B/C).
+
+        Con SDK Anthropic viejo (p. ej. 1.9 en imagen local) `messages.stream`
+        puede colgar sin error. Usamos `complete()` + partición de texto: el
+        wire SSE sigue siendo `answer_delta` / `answer_done` por brazo.
+        """
+        from prototipo.core.identity import text_stream_chunks
+
+        result = self.complete(prompt)
+        self.last_stream_result = result
+        for chunk in text_stream_chunks(result.text or ""):
+            yield chunk
+
     def _create_message(
         self,
         client: Any,
@@ -227,6 +242,16 @@ class AnthropicClaudeClient:
         *,
         cache: bool,
     ):
+        kwargs = self._message_kwargs(model, prompt, cache=cache)
+        return client.messages.create(**kwargs)
+
+    def _message_kwargs(
+        self,
+        model: str,
+        prompt: PackedPrompt,
+        *,
+        cache: bool,
+    ) -> dict[str, Any]:
         system, messages = compare_anthropic_payload(prompt, cache=cache)
         kwargs: dict[str, Any] = {
             "model": model,
@@ -237,7 +262,7 @@ class AnthropicClaudeClient:
         # self.temperature se conserva por compat de constructor/tests.
         if system:
             kwargs["system"] = system
-        return client.messages.create(**kwargs)
+        return kwargs
 
     def _http_client(self, api_key: str):
         from anthropic import Anthropic

@@ -162,9 +162,14 @@ table.data th {
 table.data th,
 table.data td {
   border-bottom: 1px solid var(--line);
-  padding: 0.5rem 0.4rem;
+  padding: 0.5rem 0.55rem;
   vertical-align: top;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+table.data th {
+  white-space: nowrap;
 }
 
 table.data td {

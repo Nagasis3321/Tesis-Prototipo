@@ -160,9 +160,23 @@ class IdentityPromptBuilder:
         )
 
 
+def text_stream_chunks(text: str, *, size: int = 28) -> list[str]:
+    """Parte un texto en chunks para SSE/tests (al menos 2 si hay ≥2 chars)."""
+    payload = text or ""
+    if not payload:
+        return [""]
+    if len(payload) == 1:
+        return [payload]
+    step = max(1, min(int(size), max(1, len(payload) // 2)))
+    return [payload[i : i + step] for i in range(0, len(payload), step)]
+
+
 class EchoLlmClient:
     name = "echo"
     accepts_embeddings = False
+
+    def __init__(self) -> None:
+        self.last_stream_result: LlmResult | None = None
 
     def complete(self, prompt: PackedPrompt) -> LlmResult:
         last_user = ""
@@ -179,12 +193,21 @@ class EchoLlmClient:
             provider="identity",
         )
 
+    def stream(self, prompt: PackedPrompt):
+        result = self.complete(prompt)
+        self.last_stream_result = result
+        for chunk in text_stream_chunks(result.text):
+            yield chunk
+
 
 class ExtractiveLlmClient:
     """Respuesta desde el contexto ya comprimido. No llama a un modelo externo."""
 
     name = "extractive"
     accepts_embeddings = False
+
+    def __init__(self) -> None:
+        self.last_stream_result: LlmResult | None = None
 
     def complete(self, prompt: PackedPrompt) -> LlmResult:
         last_user = ""
@@ -225,6 +248,12 @@ class ExtractiveLlmClient:
             model="extractive",
             provider="identity",
         )
+
+    def stream(self, prompt: PackedPrompt):
+        result = self.complete(prompt)
+        self.last_stream_result = result
+        for chunk in text_stream_chunks(result.text):
+            yield chunk
 
 
 def _document_block(content: str) -> str:

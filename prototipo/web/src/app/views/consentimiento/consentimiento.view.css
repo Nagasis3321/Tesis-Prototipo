@@ -2,12 +2,12 @@
   display: block;
   height: 100%;
   overflow: auto;
-  background: #141414;
+  background: var(--bg-deep);
 }
 
 .landing {
   min-height: 100%;
-  color: #ececec;
+  color: var(--text);
 }
 
 .admin-bar {
@@ -20,9 +20,9 @@
   font: inherit;
   font-size: 0.82rem;
   font-weight: 600;
-  border: 1px solid #333;
-  background: #1f1f1f;
-  color: #ececec;
+  border: 1px solid var(--line-soft);
+  background: var(--bg-raised);
+  color: var(--text);
   border-radius: 999px;
   padding: 0.4rem 0.95rem;
   text-decoration: none;
@@ -30,8 +30,8 @@
 
 .admin-btn:hover,
 .admin-btn:focus-visible {
-  border-color: #10a37f;
-  color: #10a37f;
+  border-color: var(--accent);
+  color: var(--accent);
   outline: none;
 }
 
@@ -64,14 +64,14 @@
 .logo.uni {
   border-radius: 50%;
   object-fit: cover;
-  box-shadow: 0 0 0 3px #2a2a2a;
+  box-shadow: 0 0 0 3px var(--line-strong);
 }
 
 .logo.brand {
   border-radius: 1.1rem;
   object-fit: contain;
   background: #fa9412;
-  box-shadow: 0 0 0 3px #2a2a2a;
+  box-shadow: 0 0 0 3px var(--line-strong);
 }
 
 .uni {
@@ -84,13 +84,13 @@
 
 .career {
   margin: 0.25rem 0 0;
-  color: #cfcfcf;
+  color: var(--soft);
   font-size: 0.88rem;
 }
 
 .kind {
   margin: 0.7rem 0 0.85rem;
-  color: #10a37f;
+  color: var(--accent);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -115,7 +115,7 @@ h1 {
 
 .meta dt {
   margin: 0;
-  color: #8e8ea0;
+  color: var(--muted);
   font-size: 0.68rem;
   font-weight: 600;
   letter-spacing: 0.05em;
@@ -124,21 +124,21 @@ h1 {
 
 .meta dd {
   margin: 0.15rem 0 0;
-  color: #ececec;
+  color: var(--text);
   font-size: 0.88rem;
 }
 
 .thanks {
   margin: 0 auto;
   max-width: 36rem;
-  color: #b4b4b4;
+  color: var(--faint);
   font-size: 0.92rem;
   line-height: 1.5;
 }
 
 .card {
-  background: #1f1f1f;
-  border: 1px solid #333;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-soft);
   border-radius: 14px;
   padding: 1rem 1.1rem 1.05rem;
   margin-bottom: 0.75rem;
@@ -152,7 +152,7 @@ h2 {
 .card p,
 .card li {
   margin: 0;
-  color: #cfcfcf;
+  color: var(--soft);
   font-size: 0.92rem;
   line-height: 1.5;
 }
@@ -167,7 +167,7 @@ h2 {
 
 .fine {
   margin: 0.7rem 0 0 !important;
-  color: #8e8ea0 !important;
+  color: var(--muted) !important;
   font-size: 0.75rem !important;
 }
 
@@ -182,14 +182,14 @@ h2 {
 
 .ok {
   margin: 0 0 0.85rem;
-  color: #10a37f;
+  color: var(--accent);
   font-size: 0.9rem;
 }
 
 .entry-card {
   margin-top: 1.1rem;
-  background: #1f1f1f;
-  border: 1px solid #333;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-soft);
   border-radius: 14px;
   padding: 1.1rem 1.15rem 1.15rem;
 }
@@ -222,15 +222,15 @@ h2 {
 }
 
 .cta.secondary {
-  background: #171717;
-  color: #ececec;
-  border: 1px solid #333;
+  background: var(--bg-side);
+  color: var(--text);
+  border: 1px solid var(--line-soft);
 }
 
 .cta.secondary:hover,
 .cta.secondary:focus-visible {
-  border-color: #10a37f;
-  color: #10a37f;
+  border-color: var(--accent);
+  color: var(--accent);
   outline: none;
 }
 
@@ -255,7 +255,7 @@ h2 {
 }
 
 .cta.secondary .choice-meta {
-  color: #b4b4b4;
+  color: var(--faint);
 }
 
 .back-link {
@@ -266,20 +266,20 @@ h2 {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #8e8ea0;
+  color: var(--muted);
   cursor: pointer;
 }
 
 .back-link:hover,
 .back-link:focus-visible {
-  color: #10a37f;
+  color: var(--accent);
   outline: none;
 }
 
 .match-card {
   margin-top: 1.1rem;
-  background: #1f1f1f;
-  border: 1px solid #333;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-soft);
   border-radius: 14px;
   padding: 1.35rem 1.2rem 1.25rem;
   text-align: center;
@@ -296,8 +296,8 @@ h2 {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 2px solid #2a2a2a;
-  border-top-color: #10a37f;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
   animation: match-spin 0.9s linear infinite;
 }
 
@@ -305,7 +305,7 @@ h2 {
   position: absolute;
   inset: 28%;
   border-radius: 50%;
-  background: #10a37f;
+  background: var(--accent);
   opacity: 0.85;
   animation: match-pulse 1.2s ease-in-out infinite;
 }
@@ -314,12 +314,12 @@ h2 {
   margin: 0 0 0.4rem;
   font-size: 1rem;
   font-weight: 600;
-  color: #ececec;
+  color: var(--text);
 }
 
 .match-step {
   margin: 0;
-  color: #10a37f;
+  color: var(--accent);
   font-size: 0.92rem;
   line-height: 1.45;
   min-height: 2.7em;
@@ -328,7 +328,7 @@ h2 {
 .match-note {
   margin: 0.85rem auto 0;
   max-width: 28rem;
-  color: #8e8ea0;
+  color: var(--muted);
   font-size: 0.8rem;
   line-height: 1.45;
 }
@@ -337,13 +337,13 @@ h2 {
   margin-bottom: 0.85rem;
   padding: 0.75rem 0.85rem;
   border-radius: 12px;
-  background: #171717;
-  border: 1px solid #333;
+  background: var(--bg-side);
+  border: 1px solid var(--line-soft);
 }
 
 .match-miss-title {
   margin: 0 0 0.35rem;
-  color: #ececec;
+  color: var(--text);
   font-size: 0.9rem;
   font-weight: 600;
 }
@@ -353,9 +353,9 @@ h2 {
   font-size: 0.82rem;
   font-weight: 600;
   margin-top: 0.85rem;
-  border: 1px solid #333;
+  border: 1px solid var(--line-soft);
   background: transparent;
-  color: #cfcfcf;
+  color: var(--soft);
   border-radius: 999px;
   padding: 0.4rem 0.9rem;
   cursor: pointer;
@@ -363,8 +363,8 @@ h2 {
 
 .ghost:hover,
 .ghost:focus-visible {
-  border-color: #10a37f;
-  color: #10a37f;
+  border-color: var(--accent);
+  color: var(--accent);
   outline: none;
 }
 
@@ -391,8 +391,8 @@ h2 {
   font-weight: 600;
   border: 0;
   border-radius: 12px;
-  background: #10a37f;
-  color: #041018;
+  background: var(--accent);
+  color: var(--accent-ink);
   padding: 0.7rem 1.15rem;
   cursor: pointer;
 }
@@ -404,8 +404,8 @@ h2 {
 
 .id-card {
   margin-top: 0.35rem;
-  background: #1f1f1f;
-  border: 1px solid #333;
+  background: var(--bg-raised);
+  border: 1px solid var(--line-soft);
   border-radius: 14px;
   padding: 1rem 1.1rem 1.1rem;
 }
@@ -425,23 +425,23 @@ h2 {
   font: inherit;
   font-size: 0.82rem;
   font-weight: 600;
-  border: 1px solid #333;
-  background: #171717;
-  color: #cfcfcf;
+  border: 1px solid var(--line-soft);
+  background: var(--bg-side);
+  color: var(--soft);
   border-radius: 999px;
   padding: 0.4rem 0.85rem;
   cursor: pointer;
 }
 
 .tabs button.on {
-  background: #10a37f;
-  border-color: #10a37f;
-  color: #041018;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .id-lead {
   margin: 0 0 0.85rem;
-  color: #b4b4b4;
+  color: var(--faint);
   font-size: 0.88rem;
   line-height: 1.45;
 }
@@ -459,7 +459,7 @@ h2 {
 }
 
 .field span {
-  color: #8e8ea0;
+  color: var(--muted);
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -468,16 +468,16 @@ h2 {
 
 .field input {
   font: inherit;
-  color: #ececec;
-  background: #141414;
-  border: 1px solid #333;
+  color: var(--text);
+  background: var(--bg-deep);
+  border: 1px solid var(--line-soft);
   border-radius: 10px;
   padding: 0.55rem 0.65rem;
 }
 
 .err {
   margin: 0.75rem 0 0;
-  color: #f2b8b5;
+  color: var(--danger);
   font-size: 0.88rem;
 }
 

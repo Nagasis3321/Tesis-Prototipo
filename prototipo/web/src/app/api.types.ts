@@ -163,6 +163,26 @@ export interface CompareResponse {
   needs_rating: boolean;
 }
 
+/** Eventos SSE de POST /v1/compare/stream (hasta 3 brazos A/B/C). */
+export type CompareStreamEvent =
+  | { event: "phase"; data: { id?: string; title?: string } }
+  | { event: "answer_delta"; data: { label: AnswerLabel; delta: string } }
+  | { event: "answer_done"; data: { label: AnswerLabel; answer: string } }
+  | {
+      event: "meta";
+      data: {
+        mode?: ResponseMode;
+        conversation_id?: number | null;
+        question?: string;
+        intent?: string;
+        technique_count?: number;
+        reply?: string;
+        arms?: CompareArmStats[];
+      };
+    }
+  | { event: "done"; data: { ok?: boolean } }
+  | { event: "error"; data: { message?: string; code?: string } };
+
 export interface CompareChoiceResponse {
   ok: boolean;
   choice: AnswerLabel;

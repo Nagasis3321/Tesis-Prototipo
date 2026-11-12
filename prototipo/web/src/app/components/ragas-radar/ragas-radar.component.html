@@ -48,9 +48,8 @@
           @if (row.ready) {
             <polygon
               class="area"
+              [attr.data-slot]="row.slot"
               [attr.points]="row.points"
-              [attr.fill]="row.color"
-              [attr.stroke]="row.color"
             />
           }
         }
@@ -71,12 +70,13 @@
             <button
               type="button"
               class="swatch"
+              [attr.data-slot]="row.slot"
               [class.on]="isSelected(row.id)"
               [class.chosen]="row.chosen"
               [disabled]="prepared.length < 2"
               (click)="toggleSeries(row.id)"
             >
-              <span class="dot" [style.background]="row.color"></span>
+              <span class="dot"></span>
               <span class="meta">
                 <strong>Opción {{ row.label }} · {{ row.methodLabel }}</strong>
                 @if (row.chosen) {

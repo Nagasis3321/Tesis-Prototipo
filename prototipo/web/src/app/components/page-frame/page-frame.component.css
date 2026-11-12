@@ -133,6 +133,7 @@ h1 {
   .page-top {
     flex-direction: column;
     justify-content: flex-start;
+    padding: 0.75rem 0.85rem 0.65rem;
   }
   .page-titles,
   .page-actions {
@@ -142,5 +143,11 @@ h1 {
   }
   .page-actions {
     justify-content: flex-start;
+  }
+  .page-body {
+    padding: 0.75rem 0.85rem 1.15rem;
+  }
+  .page.fill .page-body {
+    padding: 0;
   }
 }

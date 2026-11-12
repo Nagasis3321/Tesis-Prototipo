@@ -24,11 +24,22 @@ interface AxisDef {
   title: string;
 }
 
+export type SeriesSlot = "a" | "b" | "c";
+
+/** Color estable por letra: A verde, B ámbar, C azul. No depende del orden en la lista. */
+export function seriesSlot(label: string, index = 0): SeriesSlot {
+  const code = (label || "").trim().toUpperCase().charCodeAt(0);
+  if (code >= 65 && code <= 67) {
+    return String.fromCharCode(code + 32) as SeriesSlot;
+  }
+  return (["a", "b", "c"] as const)[Math.abs(index) % 3];
+}
+
 interface PreparedSeries {
   id: string;
   label: string;
   methodLabel: string;
-  color: string;
+  slot: SeriesSlot;
   chosen: boolean;
   ready: boolean;
   ragasReady: boolean;
@@ -45,8 +56,6 @@ const AXES: AxisDef[] = [
   { key: "compression", title: "Compresión" },
   { key: "speed", title: "Velocidad" },
 ];
-
-const COLORS = ["#10a37f", "#e3b341", "#6cb6ff"];
 
 @Component({
   selector: "app-ragas-radar",
@@ -65,9 +74,10 @@ export class RagasRadarComponent implements OnChanges {
   selectedIds = new Set<string>();
 
   readonly axes = AXES;
-  readonly size = 320;
-  readonly center = 160;
-  readonly radius = 108;
+  /** Margen extra para que Fidelidad / Relevancia / Velocidad no se recorten. */
+  readonly size = 440;
+  readonly center = 220;
+  readonly radius = 128;
 
   prepared: PreparedSeries[] = [];
   visible: PreparedSeries[] = [];
@@ -190,7 +200,7 @@ export class RagasRadarComponent implements OnChanges {
         id: `${item.label}-${item.methodId || index}`,
         label: item.label,
         methodLabel: methodLabel(item.methodId),
-        color: COLORS[index % COLORS.length],
+        slot: seriesSlot(item.label, index),
         chosen: !!item.chosen,
         ready,
         ragasReady,
@@ -212,7 +222,7 @@ export class RagasRadarComponent implements OnChanges {
       return { x2: x, y2: y };
     });
     this.axisLabels = AXES.map((axis, i) => {
-      const [x, y] = this.point(1.28, i);
+      const [x, y] = this.point(1.16, i);
       return { x, y, title: axis.title };
     });
     this.refreshVisible();

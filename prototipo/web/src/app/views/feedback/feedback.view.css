@@ -91,7 +91,7 @@ table.data tr.mine td:first-child {
   display: grid;
   grid-template-columns: minmax(12rem, 1.35fr) repeat(3, minmax(8rem, 1fr));
   gap: 0.7rem;
-  background: #26352f;
+  background: var(--winner-bg);
   border: 1px solid var(--accent);
   border-radius: var(--radius);
   padding: 0.9rem 0.95rem;
@@ -129,7 +129,7 @@ table.data tr.mine td:first-child {
 }
 
 .winner-stat {
-  background: #1f1f1f;
+  background: var(--bg-raised);
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   padding: 0.7rem 0.75rem;
@@ -157,7 +157,7 @@ table.data.metrics th.col-tip .col-tip-pop {
   left: 0;
   z-index: 50;
   width: min(18rem, 70vw);
-  background: #171717;
+  background: var(--bg-side);
   color: var(--faint);
   border: 1px solid var(--line-strong);
   border-radius: 8px;
@@ -211,7 +211,7 @@ table.data.metrics .unit {
 }
 
 table.data.metrics.grouped tbody.q-group tr.q-head td {
-  background: #191919;
+  background: var(--row-alt);
   border-left: 3px solid var(--accent);
   border-top: 1px solid var(--line-strong);
   padding-top: 0.85rem;
@@ -219,7 +219,7 @@ table.data.metrics.grouped tbody.q-group tr.q-head td {
 }
 
 table.data.metrics.grouped tbody.q-group tr.q-member td {
-  background: #161616;
+  background: var(--row-alt-2);
   border-left: 3px solid var(--accent);
 }
 
@@ -248,7 +248,7 @@ tr.q-head strong {
 
 table.data.metrics td.num.best {
   color: var(--accent);
-  background: #10a37f14;
+  background: var(--accent-wash);
 }
 
 .best-tag {
@@ -257,7 +257,7 @@ table.data.metrics td.num.best {
   font-size: 0.58rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #10a37f;
+  color: var(--accent);
   font-weight: 700;
   vertical-align: middle;
 }
@@ -269,7 +269,7 @@ table.data.metrics td.num.best {
 .thanks-complete {
   margin: 1.25rem 0 0.35rem;
   text-align: center;
-  color: #10a37f;
+  color: var(--accent);
   font-size: 1.35rem;
   font-weight: 700;
   line-height: 1.4;
@@ -297,9 +297,9 @@ table.data.metrics td.num.best {
   width: min(18.5rem, 70vw);
   padding: 0.55rem 0.7rem;
   border-radius: 10px;
-  background: #1a2422;
-  border: 1px solid #2d5a4c;
-  color: #ececec;
+  background: var(--accent-mid);
+  border: 1px solid var(--accent-line);
+  color: var(--text);
   font-size: 0.78rem;
   line-height: 1.4;
   box-shadow: 0 10px 24px #04101866;

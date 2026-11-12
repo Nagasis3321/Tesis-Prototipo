@@ -86,6 +86,7 @@
   place-items: center;
   z-index: 40;
   padding: 1rem;
+  box-sizing: border-box;
 }
 
 .dialog {
@@ -97,6 +98,7 @@
   border-radius: 16px;
   padding: 0.9rem 1rem 1rem;
   color: var(--text);
+  box-sizing: border-box;
 }
 
 .dialog header {
@@ -173,7 +175,12 @@
 
 .dt table.data th,
 .dt table.data td {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.dt table.data th {
+  white-space: nowrap;
 }
 
 .dt table.data thead th {
@@ -274,5 +281,28 @@
   .export {
     margin-left: 0;
     width: 100%;
+  }
+
+  .overlay {
+    padding: 0.65rem;
+  }
+
+  .dialog {
+    width: 100%;
+    max-height: min(94dvh, 100%);
+    border-radius: 14px;
+  }
+
+  .dialog li {
+    flex-wrap: wrap;
+  }
+
+  .x {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .table-wrap {
+    max-height: min(62dvh, 36rem);
   }
 }

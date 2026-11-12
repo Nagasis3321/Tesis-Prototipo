@@ -1,5 +1,6 @@
 import { Component, Input, computed, inject } from "@angular/core";
 import { Router } from "@angular/router";
+import { ThemeToggleComponent } from "../theme-toggle/theme-toggle.component";
 import { LabStore } from "../../lab.store";
 import { ParticipantSessionStore } from "../../participant-session.store";
 import { UiStateService } from "../../ui-state.service";
@@ -16,6 +17,7 @@ const PATHS: Record<ParticipantStep, string> = {
 @Component({
   selector: "app-participant-progress",
   standalone: true,
+  imports: [ThemeToggleComponent],
   template: `
     <div class="chrome" [class.collapsed]="collapsed()">
       <div class="chrome-bar">
@@ -27,6 +29,7 @@ const PATHS: Record<ParticipantStep, string> = {
           }
         </p>
         <div class="chrome-actions">
+          <app-theme-toggle />
           <button
             type="button"
             class="chrome-toggle"
@@ -241,6 +244,31 @@ const PATHS: Record<ParticipantStep, string> = {
     }
     li.locked .idle {
       cursor: not-allowed;
+    }
+    @media (max-width: 720px) {
+      .chrome-bar {
+        flex-wrap: wrap;
+        align-items: center;
+        row-gap: 0.4rem;
+        padding: 0.45rem 0.85rem 0.35rem;
+      }
+      .chrome-label {
+        flex: 1 1 8rem;
+        min-width: 0;
+      }
+      .chrome-actions {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .chrome-toggle,
+      .chrome-logout {
+        min-height: 2.5rem;
+        padding: 0.35rem 0.75rem;
+      }
+      .steps {
+        padding-left: 0.85rem;
+        padding-right: 0.85rem;
+      }
     }
   `,
 })

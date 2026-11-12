@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import logging
 import threading
+from typing import Iterator
 
+from prototipo.core.context import LlmResult, PackedPrompt
 from prototipo.core.identity import (
     EchoLlmClient,
     ExtractiveLlmClient,
     IdentityPromptBuilder,
+    text_stream_chunks,
 )
 from prototipo.core.pipeline import DEFAULT_TEMPLATE
 from prototipo.core.ports import LlmClient
@@ -39,6 +42,7 @@ class ResilientLlmClient:
         self.accepts_embeddings = bool(
             getattr(primary, "accepts_embeddings", False)
         )
+        self.last_stream_result: LlmResult | None = None
 
     def complete(self, prompt):
         from prototipo.generation.answer_format import sanitize_llm_result
@@ -50,6 +54,72 @@ class ResilientLlmClient:
         except Exception:
             _LOG.exception("LLM externo falló; se usa el contexto comprimido")
         return sanitize_llm_result(self.fallback.complete(prompt))
+
+    def stream(self, prompt: PackedPrompt) -> Iterator[str]:
+        from prototipo.generation.answer_format import sanitize_llm_result
+
+        try:
+            primary_stream = getattr(self.primary, "stream", None)
+            if callable(primary_stream):
+                for delta in primary_stream(prompt):
+                    yield delta
+                raw = getattr(self.primary, "last_stream_result", None)
+                if raw is not None and (raw.text or "").strip():
+                    self.last_stream_result = sanitize_llm_result(raw)
+                    return
+            else:
+                result = self.primary.complete(prompt)
+                if result and (result.text or "").strip():
+                    cleaned = sanitize_llm_result(result)
+                    self.last_stream_result = cleaned
+                    for chunk in text_stream_chunks(cleaned.text):
+                        yield chunk
+                    return
+        except Exception:
+            _LOG.exception("LLM externo (stream) falló; se usa el contexto comprimido")
+
+        fallback_stream = getattr(self.fallback, "stream", None)
+        if callable(fallback_stream):
+            for delta in fallback_stream(prompt):
+                yield delta
+            raw = getattr(self.fallback, "last_stream_result", None)
+            self.last_stream_result = (
+                sanitize_llm_result(raw) if raw is not None else None
+            )
+            return
+        cleaned = sanitize_llm_result(self.fallback.complete(prompt))
+        self.last_stream_result = cleaned
+        for chunk in text_stream_chunks(cleaned.text):
+            yield chunk
+
+
+def iter_llm_text_chunks(llm: LlmClient, prompt: PackedPrompt) -> Iterator[str]:
+    """Yield deltas de texto. Deja el LlmResult final en `llm.last_stream_result`."""
+    stream_fn = getattr(llm, "stream", None)
+    if callable(stream_fn):
+        yield from stream_fn(prompt)
+        return
+    result = llm.complete(prompt)
+    setattr(llm, "last_stream_result", result)
+    for chunk in text_stream_chunks(result.text or ""):
+        yield chunk
+
+
+def last_llm_stream_result(
+    llm: LlmClient, *, fallback_text: str = ""
+) -> LlmResult:
+    result = getattr(llm, "last_stream_result", None)
+    if isinstance(result, LlmResult):
+        return result
+    text = fallback_text or ""
+    return LlmResult(
+        text=text,
+        tokens_in=0,
+        tokens_out=max(1, len(text) // 4) if text else 0,
+        latency_ms=0,
+        model=getattr(llm, "name", "") or "",
+        provider="stream",
+    )
 
 
 def resolve_runtime_llm() -> LlmClient:

@@ -1,5 +1,6 @@
-import { Component } from "@angular/core";
+import { Component, inject } from "@angular/core";
 import { RouterOutlet } from "@angular/router";
+import { UiStateService } from "./ui-state.service";
 
 @Component({
   selector: "app-root",
@@ -12,5 +13,10 @@ import { RouterOutlet } from "@angular/router";
       height: 100%;
     }
   `,
+  host: {
+    "[attr.data-theme]": "ui.theme()",
+  },
 })
-export class AppComponent {}
+export class AppComponent {
+  protected readonly ui = inject(UiStateService);
+}

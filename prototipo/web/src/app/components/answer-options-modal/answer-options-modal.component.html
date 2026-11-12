@@ -2,16 +2,23 @@
   <div class="overlay">
     <div class="dialog" role="dialog" aria-labelledby="cmp-title" aria-modal="true">
       <header>
-        <div>
+        <div class="title-block">
           <p class="kicker">{{ reviewing ? "Ya la contestaste" : "Elegí a ciegas" }}</p>
           <h2 id="cmp-title">
             {{ reviewing ? "¿Querés cambiar de opción o de nota?" : "¿Cuál te sirve más para el trámite?" }}
           </h2>
           <p class="question">{{ question }}</p>
         </div>
-        @if (closable) {
-          <button type="button" class="dismiss" (click)="close()">Volver al chat</button>
-        }
+        <div class="header-aside">
+          @if (loading) {
+            <div class="header-cube" role="status" aria-label="Generando respuestas">
+              <app-cube-loader [compact]="true" />
+            </div>
+          }
+          @if (closable) {
+            <button type="button" class="dismiss" (click)="close()">Volver al chat</button>
+          }
+        </div>
       </header>
 
       @if (loading && !answers.length) {
@@ -30,10 +37,13 @@
           </button>
         </div>
       } @else {
+        @if (loading) {
+          <p class="lead stream-wait">Generando hasta {{ answers.length }} respuestas… podés ir leyendo; la elección se habilita al terminar.</p>
+        }
         <p class="lead desk-lead">
           @if (reviewing) {
             Tu elección está marcada. Podés cambiar de opción y las notas Likert, y guardar de nuevo.
-          } @else {
+          } @else if (!loading) {
             Leé con calma. Los datos destacados (organismo, fecha, horario) están marcados. Tocá una
             opción.
           }
@@ -41,7 +51,7 @@
         <p class="lead mobile-lead">
           @if (reviewing) {
             Tu elección está marcada. Cambiá de opción o de nota y guardá.
-          } @else {
+          } @else if (!loading) {
             Leé con calma. Usá A / B / C o las flechas para ver cada respuesta a pantalla completa.
             Tocá el recuadro para elegirla.
           }
@@ -91,6 +101,9 @@
               [class.on]="picked === item.label"
               [class.dim]="picked && picked !== item.label"
               [class.viewing]="viewingLabel === item.label"
+              [class.streaming]="loading"
+              [class.waiting]="loading && !(item.answer || '').trim()"
+              [class.writing]="loading && !!(item.answer || '').trim()"
               [attr.data-tone]="tone(item.label)"
               role="button"
               tabindex="0"
@@ -102,10 +115,26 @@
             >
               <div class="pick">
                 <span class="badge">{{ item.label }}</span>
-                <span class="hint">{{ picked === item.label ? "Elegida" : "Elegir esta" }}</span>
+                <span class="hint">{{
+                  loading
+                    ? (item.answer ? "Escribiendo…" : "En cola…")
+                    : picked === item.label
+                      ? "Elegida"
+                      : "Elegir esta"
+                }}</span>
               </div>
-              <div class="body">
-                <app-answer-rich-text [text]="item.answer" />
+              <div class="body" [class.body-pending]="loading && !(item.answer || '').trim()">
+                @if (loading && !(item.answer || '').trim()) {
+                  <div class="pending-block">
+                    <span class="pulse" aria-hidden="true"></span>
+                    <p class="pending">La opción {{ item.label }} se escribe acá en cuanto llegue.</p>
+                  </div>
+                } @else {
+                  <app-answer-rich-text [text]="item.answer" />
+                  @if (loading && (item.answer || '').trim()) {
+                    <span class="cursor" aria-hidden="true"></span>
+                  }
+                }
               </div>
             </article>
           }

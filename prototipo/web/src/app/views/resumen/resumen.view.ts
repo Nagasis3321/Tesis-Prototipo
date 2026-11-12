@@ -9,6 +9,7 @@ import { ParticipantProgressComponent } from "../../components/participant-progr
 import {
   RagasRadarComponent,
   RagasRadarSeries,
+  seriesSlot as optionSlot,
 } from "../../components/ragas-radar/ragas-radar.component";
 import { LabStore } from "../../lab.store";
 import { TraceRow } from "../../lab.types";
@@ -55,11 +56,16 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   protected readonly displayAnswer = displayAnswer;
   protected readonly methodLabel = methodLabel;
   protected readonly methodShortLabel = methodShortLabel;
+  protected readonly seriesSlot = optionSlot;
   protected statsOpen = false;
   protected statsIndex = 0;
   protected statsTurn: SessionTurn | null = null;
   protected readonly selectedIndex = signal(0);
   protected readonly queryFilter = signal("");
+  /** Sección de opciones A/B/C expandida (independiente del gráfico). */
+  protected readonly optionsExpanded = signal(true);
+  /** Sección de gráfico / info RAGAS expandida. */
+  protected readonly chartExpanded = signal(false);
   protected readonly ragasBusy = signal(false);
   protected readonly ragasBusyId = signal<number | null>(null);
   /** conversationIds encolados para cálculo forzado (FIFO, uno a la vez). */
@@ -161,6 +167,14 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
 
   setQueryFilter(value: string): void {
     this.queryFilter.set(value);
+  }
+
+  toggleOptionsExpanded(): void {
+    this.optionsExpanded.update((open) => !open);
+  }
+
+  toggleChartExpanded(): void {
+    this.chartExpanded.update((open) => !open);
   }
 
   /** Encola el cálculo; si hay varios, se procesan uno por uno en orden. */
@@ -406,11 +420,6 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
       tokensIn: opt.tokensIn,
       tokensOut: opt.tokensOut,
     }));
-  }
-
-  protected optionGrid(turn: SessionTurn): string {
-    const n = Math.max(1, this.optionsOf(turn).length);
-    return `repeat(${n}, minmax(0, 1fr))`;
   }
 
   protected isBest(opt: SessionOffered, aspect: keyof AspectWinners): boolean {

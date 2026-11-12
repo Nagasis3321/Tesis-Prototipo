@@ -9,7 +9,12 @@ from __future__ import annotations
 from prototipo.http.catalog import catalog_payload
 from prototipo.evaluation.prompts_catalog import prompts_catalog
 from prototipo.http.chat import handle_chat, phase_catalog, store_rating
-from prototipo.http.compare import handle_compare, handle_compare_choice, handle_compare_ragas
+from prototipo.http.compare import (
+    handle_compare,
+    handle_compare_choice,
+    handle_compare_ragas,
+    handle_compare_stream,
+)
 from prototipo.http.contracts import (
     ChatRequest,
     ChatResponse,
@@ -34,7 +39,7 @@ from prototipo.secrets import load_secrets
 
 from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from prototipo.core.api_errors import json_error_response, register_exception_handlers
 
@@ -249,6 +254,18 @@ def chat(body: ChatRequest) -> ChatResponse:
 @app.post("/v1/compare", response_model=CompareResponse)
 def compare(body: CompareRequest, background_tasks: BackgroundTasks) -> CompareResponse:
     return handle_compare(body, background_tasks)
+
+
+@app.post("/v1/compare/stream")
+def compare_stream(body: CompareRequest) -> StreamingResponse:
+    return StreamingResponse(
+        handle_compare_stream(body),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @app.post("/v1/compare/choice", response_model=CompareChoiceResponse)

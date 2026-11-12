@@ -31,6 +31,10 @@
   flex-shrink: 0;
 }
 
+.bare-theme {
+  margin-left: auto;
+}
+
 .bare-brand strong {
   display: block;
   font-size: 0.9rem;
@@ -253,28 +257,42 @@
     border-bottom: 1px solid var(--line);
     max-height: none;
     overflow: visible;
-    padding: 0.45rem 0.7rem;
+    padding: 0.55rem 0.85rem 0.65rem;
     min-width: 0;
     max-width: 100%;
   }
   .brand {
     padding: 0.1rem 0.2rem;
   }
+  .nav-toggle {
+    display: none;
+  }
   .nav-scroll {
-    flex: 1 1 12rem;
+    flex: 1 1 100%;
+    width: 100%;
     min-width: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
+    max-width: 100%;
+    overflow: visible;
   }
   .nav-label {
     display: none;
   }
   .nav-scroll nav {
     flex-direction: row;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 0.15rem 0.35rem;
   }
   .sidebar a {
+    flex: 0 0 auto;
+    min-width: max-content;
+    min-height: 2.75rem;
     white-space: nowrap;
+    padding: 0.4rem 0.75rem;
+  }
+  .nav-text {
+    overflow: visible;
+    text-overflow: clip;
   }
   .hint {
     display: none;
@@ -282,6 +300,8 @@
   .shell.nav-collapsed .brand-copy,
   .shell.nav-collapsed .nav-text {
     display: revert;
+    overflow: visible;
+    text-overflow: clip;
   }
   .shell.nav-collapsed .nav-mark {
     display: none;
@@ -289,6 +309,11 @@
   .side-foot {
     flex-direction: row;
     flex-wrap: wrap;
-    margin-left: auto;
+    margin-left: 0;
+    width: 100%;
+  }
+  .side-cta,
+  .side-logout {
+    min-height: 2.75rem;
   }
 }

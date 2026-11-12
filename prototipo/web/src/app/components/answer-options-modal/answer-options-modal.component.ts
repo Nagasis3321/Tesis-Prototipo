@@ -8,6 +8,7 @@ import {
 } from "@angular/core";
 import { AnswerLabel, CompareAnswer } from "../../api.types";
 import { AnswerRichTextComponent } from "../answer-rich-text/answer-rich-text.component";
+import { CubeLoaderComponent } from "../loading-scene/cube-loader.component";
 import { LoadingSceneComponent } from "../loading-scene/loading-scene.component";
 
 export interface TrialRating {
@@ -19,7 +20,7 @@ export interface TrialRating {
 @Component({
   selector: "app-answer-options-modal",
   standalone: true,
-  imports: [AnswerRichTextComponent, LoadingSceneComponent],
+  imports: [AnswerRichTextComponent, CubeLoaderComponent, LoadingSceneComponent],
   templateUrl: "./answer-options-modal.component.html",
   styleUrl: "./answer-options-modal.component.css",
 })

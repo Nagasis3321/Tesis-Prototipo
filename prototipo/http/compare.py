@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 from fastapi import BackgroundTasks
 
 from prototipo.core.api_errors import api_error, http_exception_from_api
-from prototipo.core.context import IncomingUserPayload
+from prototipo.core.context import IncomingUserPayload, LlmResult
 from prototipo.core.message_filter import MODE_CONTEXT, MODE_SIMPLE, filter_message
 from prototipo.core.exceptions import (
     EmptyTechniquesError,
@@ -32,7 +33,12 @@ from prototipo.http.contracts import (
     CompareRequest,
     CompareResponse,
 )
-from prototipo.http.llm import COMPARE_TEMPLATE, resolve_runtime_llm
+from prototipo.http.llm import (
+    COMPARE_TEMPLATE,
+    iter_llm_text_chunks,
+    last_llm_stream_result,
+    resolve_runtime_llm,
+)
 from prototipo.response import build_user_facing_response_from_orchestrator
 
 _LOG = logging.getLogger(__name__)
@@ -828,3 +834,529 @@ def handle_compare_choice(
         reveal=dict(blind),
         arms=arms,
     )
+
+
+def _sse(event: str, data: dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def _run_dict_from_arm(
+    *,
+    answer: str,
+    technique_id: str,
+    compressed_context: str,
+    llm: LlmResult,
+    retrieve_ms: int,
+    reduce_ms: int,
+    reduce_done_from_t0_ms: int,
+    llm_send_from_t0_ms: int,
+    llm_ms: int,
+    answer_from_t0_ms: int,
+    tokens_received: int,
+    tokens_reduced_to: int,
+    retrieved_context: list[str],
+) -> dict[str, Any]:
+    tokens_in = int(llm.tokens_in or 0)
+    tokens_out = int(llm.tokens_out or max(1, len(answer) // 4))
+    tokens_cut = max(0, int(tokens_received) - int(tokens_reduced_to))
+    processing_speed = (
+        round(tokens_received / (reduce_ms / 1000.0), 2) if reduce_ms > 0 else None
+    )
+    compression_ratio = (
+        float(tokens_reduced_to) / float(tokens_received)
+        if tokens_received > 0
+        else None
+    )
+    try:
+        from prototipo.evaluation.cost_model import cost_usd
+
+        cost_claude = cost_usd(tokens_in, tokens_out, provider="claude_sonnet")
+        cost_groq = cost_usd(tokens_in, tokens_out, provider="groq_llama70")
+    except Exception:
+        cost_claude, cost_groq = {}, {}
+    return {
+        "answer": answer,
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "latency_ms": answer_from_t0_ms or llm_ms,
+        "technique_id": technique_id,
+        "compressed_context": compressed_context,
+        "retrieve_ms": retrieve_ms,
+        "reduce_ms": reduce_ms,
+        "reduce_done_from_t0_ms": reduce_done_from_t0_ms,
+        "llm_send_from_t0_ms": llm_send_from_t0_ms,
+        "llm_ms": llm_ms,
+        "answer_from_t0_ms": answer_from_t0_ms,
+        "tokens_received": tokens_received,
+        "tokens_reduced_to": tokens_reduced_to,
+        "tokens_cut": tokens_cut,
+        "processing_speed_tok_s": processing_speed,
+        "compression_ratio": compression_ratio,
+        "cost_claude_usd": (cost_claude or {}).get("usd_total"),
+        "cost_groq_usd": (cost_groq or {}).get("usd_total"),
+        "retrieved_context": retrieved_context,
+    }
+
+
+def _stream_chunk_pause_s() -> float:
+    """Pausa entre deltas para que el front vea escritura (0 en pytest)."""
+    import os
+
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get(
+        "TESIS_DISABLE_LIVE_LLM", ""
+    ).strip() in {"1", "true", "yes"}:
+        return 0.0
+    raw = (os.environ.get("TESIS_STREAM_CHUNK_PAUSE_S") or "0.02").strip()
+    try:
+        return max(0.0, min(0.08, float(raw)))
+    except ValueError:
+        return 0.02
+
+
+def _stream_overlap_ratio() -> float:
+    """Al llegar a este % del brazo actual, arranca el LLM del siguiente."""
+    import os
+
+    raw = (os.environ.get("TESIS_STREAM_OVERLAP") or "0.65").strip()
+    try:
+        return max(0.4, min(0.9, float(raw)))
+    except ValueError:
+        return 0.65
+
+
+def _emit_answer_chunks(label: str, text: str) -> Iterator[str]:
+    """Emisión simple de un solo brazo (p. ej. modo simple)."""
+    from prototipo.core.identity import text_stream_chunks
+
+    parts = text_stream_chunks(text or "", size=12)
+    pause = _stream_chunk_pause_s()
+    for delta in parts:
+        yield _sse("answer_delta", {"label": label, "delta": delta})
+        if pause:
+            time.sleep(pause)
+    yield _sse("answer_done", {"label": label, "answer": text or ""})
+
+
+def _iter_overlapped_texts_sse(
+    labels: list[str],
+    resolve_text: Any,
+    *,
+    on_arm_start: Any = None,
+) -> Iterator[str]:
+    """Escribe A→B→C con solape visual: al ~65% del actual arranca el siguiente.
+
+    `resolve_text(i) -> str` puede bloquear (p. ej. esperar el LLM).
+    `on_arm_start(i)` se llama al empezar a emitir el brazo i (útil para
+    disparar el LLM del i+1 mientras se tipea el actual).
+
+    Al llegar al umbral se fuerza el siguiente brazo aunque el LLM aún no
+    haya terminado: se espera ahí y luego se entrelazan los deltas.
+    """
+    from prototipo.core.identity import text_stream_chunks
+
+    overlap_at = _stream_overlap_ratio()
+    pause = _stream_chunk_pause_s()
+    n = len(labels)
+    if n == 0:
+        return
+
+    parts_list: list[list[str]] = [[] for _ in range(n)]
+    texts: list[str] = [""] * n
+    cursor = [0] * n
+    started = [False] * n
+    finished = [False] * n
+    resolved = [False] * n
+
+    def _resolve(index: int) -> None:
+        if resolved[index]:
+            return
+        text = str(resolve_text(index) or "")
+        texts[index] = text
+        parts_list[index] = text_stream_chunks(text, size=12) or [""]
+        resolved[index] = True
+
+    def _begin(index: int) -> Iterator[str]:
+        if started[index] or index >= n:
+            return
+        started[index] = True
+        # Phase ya, para que la UI muestre el brazo mientras espera el LLM.
+        yield _sse(
+            "phase",
+            {"id": "S4", "title": f"Generar respuesta {labels[index]}"},
+        )
+        _resolve(index)
+        if on_arm_start is not None:
+            on_arm_start(index)
+
+    yield from _begin(0)
+
+    while not all(finished):
+        active = [i for i in range(n) if started[i] and not finished[i]]
+        for i in active:
+            if cursor[i] < len(parts_list[i]):
+                delta = parts_list[i][cursor[i]]
+                cursor[i] += 1
+                if delta:
+                    yield _sse(
+                        "answer_delta",
+                        {"label": labels[i], "delta": delta},
+                    )
+            if cursor[i] >= len(parts_list[i]) and not finished[i]:
+                yield _sse(
+                    "answer_done",
+                    {"label": labels[i], "answer": texts[i]},
+                )
+                finished[i] = True
+
+        for i in range(n - 1):
+            if not started[i] or started[i + 1]:
+                continue
+            total = max(1, len(parts_list[i]))
+            progress = cursor[i] / total
+            if not (finished[i] or progress >= overlap_at):
+                continue
+            yield from _begin(i + 1)
+
+        if all(finished):
+            break
+
+        still_typing = any(started[i] and not finished[i] for i in range(n))
+        if not still_typing:
+            nxt = next((i for i in range(n) if not started[i]), None)
+            if nxt is None:
+                break
+            yield from _begin(nxt)
+
+        if pause:
+            time.sleep(pause)
+
+
+def handle_compare_stream(body: CompareRequest) -> Iterator[str]:
+    """SSE: misma semántica que handle_compare, sin RAGAS sync en vivo."""
+    try:
+        if not (body.text or "").strip():
+            raise api_error("COMPARE_EMPTY_QUERY")
+        if not body.techniques:
+            raise api_error("COMPARE_TECHNIQUES_MISSING")
+        try:
+            from prototipo.http.warmup import wait_models_ready
+
+            wait_models_ready(timeout_s=180.0)
+        except Exception:
+            pass
+
+        started_at = time.perf_counter()
+        yield _sse("phase", {"id": "S1", "title": "Normalizar pregunta"})
+        techniques = _resolve_compare_techniques(body)
+        mapping = body.to_inbound_mapping()
+        if mapping.get("conversation_id") is None:
+            mapping["conversation_id"] = alloc_conversation_id()
+        inbound = IncomingUserPayload.from_mapping(mapping)
+        decision = filter_message(body.text, body.history)
+        cid = inbound.conversation_id or mapping.get("conversation_id")
+
+        if decision.is_simple:
+            reply = decision.reply or ""
+            for event in _emit_answer_chunks("A", reply):
+                yield event
+            yield _sse(
+                "meta",
+                {
+                    "mode": MODE_SIMPLE,
+                    "conversation_id": cid,
+                    "question": body.text,
+                    "intent": decision.intent,
+                    "technique_count": 0,
+                    "arms": [],
+                    "reply": reply,
+                },
+            )
+            yield _sse("done", {"ok": True})
+            return
+
+        yield _sse("phase", {"id": "S2", "title": "Recuperar fragmentos"})
+        s4 = _run_s4(inbound)
+        retrieve_ms = max(0, int((time.perf_counter() - started_at) * 1000))
+        kb_fingerprint = getattr(s4, "kb_fingerprint", None)
+        retrieved = len(getattr(getattr(s4, "candidates", None), "chunks", []) or [])
+        extras = getattr(s4, "extras", None) or {}
+        s4_fallback = bool(extras.get("fallback"))
+        retrieved_context = _s4_retrieved_texts(s4)
+        gold_answer = _lookup_gold_answer(body.text)
+        candidates = candidates_as_dicts(s4.candidates)
+        labels = ANSWER_LABELS[: len(techniques)]
+        runs: list[dict[str, Any]] = []
+
+        cached = _cached_compare_runs(body.text, techniques, kb_fingerprint)
+        if cached:
+            cached_answers = [str(run.get("answer") or "") for run in cached]
+            for event in _iter_overlapped_texts_sse(
+                list(labels),
+                lambda index, _answers=cached_answers: _answers[index],
+            ):
+                yield event
+            for run in cached:
+                run.setdefault("retrieved_context", retrieved_context)
+                runs.append(run)
+            run_id = _persist_pending_ragas(
+                runs,
+                question=body.text,
+                kb_fingerprint=kb_fingerprint,
+                participant_id=body.participant_id,
+                conversation_id=cid,
+                retrieved_context=retrieved_context,
+                gold_answer=gold_answer,
+            )
+            _publish_compare(
+                cid,
+                body.text,
+                techniques,
+                runs,
+                retrieved=retrieved,
+                participant_id=body.participant_id,
+                kb_fingerprint=kb_fingerprint,
+                s4_fallback=s4_fallback,
+            )
+            _enqueue_ragas_rescore(run_id, None)
+            yield _sse(
+                "meta",
+                {
+                    "mode": MODE_CONTEXT,
+                    "conversation_id": cid,
+                    "question": body.text,
+                    "intent": "tramite",
+                    "technique_count": len(runs),
+                    "arms": [],
+                },
+            )
+            yield _sse("done", {"ok": True})
+            return
+
+        from prototipo.core.identity import IdentityQuerySource
+        from prototipo.core.pipeline import DEFAULT_TEMPLATE as _DEFAULT
+        from prototipo.generation import generate_labeled_contexts, warm_generation_catalog
+        from prototipo.generation.tramite_focus import focus_reduced_context
+        from prototipo.orchestration.orchestrator import (
+            is_control_technique,
+            is_heavy_s5_technique,
+        )
+
+        from concurrent.futures import Future, ThreadPoolExecutor
+
+        from prototipo.core.identity import ApproxTokenCounter, IdentityPromptBuilder
+        from prototipo.http.prompting import COMPARE_CONTEXT_HEADER
+
+        warm_generation_catalog(method_ids=list(techniques))
+        llm = resolve_runtime_llm()
+        query_source = IdentityQuerySource()
+        user_message = query_source.load(inbound)
+        heavy_lock = threading.Lock()
+        prepared: list[dict[str, Any]] = []
+
+        # 1) Comprimir A→B→C (orden estable) y armar prompts.
+        for order, (label, technique_id) in enumerate(zip(labels, techniques)):
+            yield _sse(
+                "phase",
+                {"id": "S3", "title": f"Comprimir respuesta {label}"},
+            )
+            t_reduce = time.perf_counter()
+            if is_heavy_s5_technique(technique_id):
+                with heavy_lock:
+                    bundle = generate_labeled_contexts(
+                        user_message, [technique_id], candidates=candidates
+                    )
+            else:
+                bundle = generate_labeled_contexts(
+                    user_message, [technique_id], candidates=candidates
+                )
+            reduce_ms = max(0, int((time.perf_counter() - t_reduce) * 1000))
+            labeled_list = bundle.ordered()
+            if not labeled_list:
+                raise RuntimeError(f"La técnica {technique_id} no produjo contexto.")
+            labeled = labeled_list[0]
+            labeled.order = order
+            labeled.technique_id = technique_id
+            if labeled.reduced.latency_ms <= 0:
+                labeled.reduced.latency_ms = reduce_ms
+            reduce_done = max(0, int((time.perf_counter() - started_at) * 1000))
+            reduced = labeled.reduced
+            if COMPARE_TEMPLATE != _DEFAULT and not is_control_technique(technique_id):
+                reduced = focus_reduced_context(labeled.reduced, user_message)
+            header = (
+                "Contexto de documentos:\n"
+                if COMPARE_TEMPLATE == _DEFAULT
+                else COMPARE_CONTEXT_HEADER
+            )
+            prompt = IdentityPromptBuilder().build(
+                user_message,
+                reduced,
+                COMPARE_TEMPLATE,
+                technique_id,
+                ApproxTokenCounter(),
+                context_header=header,
+            )
+            try:
+                compressed_text = reduced.as_text("compare_stream")
+            except Exception:
+                compressed_text = reduced.text or ""
+            prepared.append(
+                {
+                    "label": label,
+                    "technique_id": technique_id,
+                    "prompt": prompt,
+                    "reduce_ms": reduce_ms,
+                    "reduce_done_from_t0_ms": reduce_done,
+                    "compressed_text": compressed_text,
+                    "tokens_received": int(labeled.reduced.tokens_in or 0),
+                    "tokens_reduced_to": int(labeled.reduced.tokens_out or 0),
+                }
+            )
+
+        # 2) Generar A→B→C: el LLM del siguiente arranca al empezar a emitir
+        # el actual; al ~65% del tipeo ya se escribe el siguiente en el SSE.
+        llm_lock = threading.Lock()
+
+        def _llm_complete(prompt: Any) -> tuple[str, LlmResult]:
+            # Un solo cliente LLM compartido: serializar complete() entre hilos.
+            with llm_lock:
+                chunks = list(iter_llm_text_chunks(llm, prompt))
+                result = last_llm_stream_result(
+                    llm, fallback_text="".join(chunks)
+                )
+                answer = (result.text or "".join(chunks)).strip() or "".join(chunks)
+                return answer, result
+
+        with ThreadPoolExecutor(max_workers=max(1, len(prepared))) as pool:
+            futures: dict[int, Future] = {}
+            started_llm: set[int] = set()
+            answers_by_index: dict[int, str] = {}
+            results_by_index: dict[int, LlmResult] = {}
+            llm_send_by_index: dict[int, int] = {}
+            llm_ms_by_index: dict[int, int] = {}
+
+            def _ensure_llm(index: int) -> None:
+                if index in started_llm or index >= len(prepared):
+                    return
+                started_llm.add(index)
+                arm = prepared[index]
+                futures[index] = pool.submit(_llm_complete, arm["prompt"])
+
+            def _resolve_text(index: int) -> str:
+                if index in answers_by_index:
+                    return answers_by_index[index]
+                llm_send_by_index[index] = max(
+                    0, int((time.perf_counter() - started_at) * 1000)
+                )
+                t_llm = time.perf_counter()
+                _ensure_llm(index)
+                answer, llm_result = futures[index].result()
+                llm_ms_by_index[index] = max(
+                    0,
+                    int((time.perf_counter() - t_llm) * 1000),
+                    int(llm_result.latency_ms or 0),
+                )
+                answers_by_index[index] = answer
+                results_by_index[index] = llm_result
+                return answer
+
+            def _on_arm_start(index: int) -> None:
+                # Mientras se tipa este brazo, el LLM del siguiente ya corre.
+                if index + 1 < len(prepared):
+                    _ensure_llm(index + 1)
+
+            stream_labels = [str(arm["label"]) for arm in prepared]
+            for event in _iter_overlapped_texts_sse(
+                stream_labels,
+                _resolve_text,
+                on_arm_start=_on_arm_start,
+            ):
+                yield event
+
+            for index, arm in enumerate(prepared):
+                answer = answers_by_index.get(index) or ""
+                llm_result = results_by_index.get(index)
+                if llm_result is None:
+                    answer = _resolve_text(index)
+                    llm_result = results_by_index[index]
+                answer_from_t0 = max(
+                    0, int((time.perf_counter() - started_at) * 1000)
+                )
+                runs.append(
+                    _run_dict_from_arm(
+                        answer=answer,
+                        technique_id=str(arm["technique_id"]),
+                        compressed_context=str(arm["compressed_text"]),
+                        llm=llm_result,
+                        retrieve_ms=retrieve_ms,
+                        reduce_ms=int(arm["reduce_ms"]),
+                        reduce_done_from_t0_ms=int(arm["reduce_done_from_t0_ms"]),
+                        llm_send_from_t0_ms=int(llm_send_by_index.get(index) or 0),
+                        llm_ms=int(llm_ms_by_index.get(index) or 0),
+                        answer_from_t0_ms=answer_from_t0,
+                        tokens_received=int(arm["tokens_received"]),
+                        tokens_reduced_to=int(arm["tokens_reduced_to"]),
+                        retrieved_context=retrieved_context,
+                    )
+                )
+
+        techniques = [str(run.get("technique_id") or "") for run in runs]
+        run_id = _persist_pending_ragas(
+            runs,
+            question=body.text,
+            kb_fingerprint=kb_fingerprint,
+            participant_id=body.participant_id,
+            conversation_id=cid,
+            retrieved_context=retrieved_context,
+            gold_answer=gold_answer,
+        )
+        _publish_compare(
+            cid,
+            body.text,
+            techniques,
+            runs,
+            retrieved=retrieved,
+            participant_id=body.participant_id,
+            kb_fingerprint=kb_fingerprint,
+            s4_fallback=s4_fallback,
+            cache_answers=True,
+        )
+        _enqueue_ragas_rescore(run_id, None)
+        yield _sse(
+            "meta",
+            {
+                "mode": MODE_CONTEXT,
+                "conversation_id": cid,
+                "question": body.text,
+                "intent": "tramite",
+                "technique_count": len(runs),
+                "arms": [],
+            },
+        )
+        yield _sse("done", {"ok": True})
+    except (
+        EmptyTechniquesError,
+        TooManyTechniquesError,
+        UnknownMethodError,
+        UnknownSequenceError,
+    ) as exc:
+        err = http_exception_from_api(exc, where="POST /v1/compare/stream")
+        detail = getattr(err, "detail", None)
+        message = (
+            detail.get("message")
+            if isinstance(detail, dict)
+            else (str(detail) if detail else str(exc))
+        )
+        code = detail.get("code") if isinstance(detail, dict) else type(exc).__name__
+        yield _sse("error", {"message": str(message), "code": str(code)})
+        yield _sse("done", {"ok": False})
+    except Exception as exc:
+        _LOG.exception("compare stream failed")
+        detail = getattr(exc, "detail", None)
+        if isinstance(detail, dict):
+            message = str(detail.get("message") or detail.get("error") or exc)
+            code = str(detail.get("code") or "COMPARE_STREAM_FAILED")
+        else:
+            message = str(detail or exc) or "COMPARE_STREAM_FAILED"
+            code = "COMPARE_STREAM_FAILED"
+        yield _sse("error", {"message": message, "code": code})
+        yield _sse("done", {"ok": False})

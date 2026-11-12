@@ -5,9 +5,23 @@
     <title>ElMisio · prototipo</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Permissions-Policy"
+      content="camera=(), microphone=(), geolocation=(), display-capture=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), accelerometer=(), gyroscope=(), magnetometer=(), idle-detection=(), window-management=()"
+    />
     <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
     <link rel="icon" type="image/png" href="assets/elmisio-logo.png" />
     <link rel="apple-touch-icon" href="assets/elmisio-logo-180.png" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("elmisio.theme");
+          if (t !== "light" && t !== "dark") t = "dark";
+          document.documentElement.dataset.theme = t;
+          document.documentElement.style.colorScheme = t;
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <app-root></app-root>

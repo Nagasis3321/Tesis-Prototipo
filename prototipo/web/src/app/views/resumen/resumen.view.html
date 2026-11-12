@@ -117,108 +117,161 @@
               </div>
             </header>
 
-            <div class="detail-scroll">
-              @if (radarSeries(turn).length >= 2) {
-                <app-ragas-radar
-                  [series]="radarSeries(turn)"
-                  [title]="'RAGAS + compresión · ' + shortTitle(turn.question)"
-                  [revealNames]="true"
-                />
-              } @else {
-                <section class="radar-fallback">
-                  <p class="note">Esta pregunta no tiene comparación A/B/C para armar el radar.</p>
-                </section>
+            <section
+              class="same-q"
+              [class.expanded]="optionsExpanded()"
+              [class.collapsed]="!optionsExpanded()"
+              aria-label="Técnicas de la misma pregunta"
+            >
+              <header class="panel-head">
+                <div>
+                  <p class="panel-kicker">Opciones de respuesta</p>
+                  <p class="same-q-comment">
+                    /* misma pregunta · {{ optionsOf(turn).length }} {{ optionsOf(turn).length === 1 ? "técnica" : "técnicas" }} */
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  class="panel-toggle"
+                  [attr.aria-expanded]="optionsExpanded()"
+                  (click)="toggleOptionsExpanded()"
+                >
+                  {{ optionsExpanded() ? "Comprimir" : "Expandir" }}
+                </button>
+              </header>
+              @if (optionsExpanded()) {
+                <div class="panel-body">
+                  <div class="option-list">
+                    @for (opt of optionsOf(turn); track opt.label) {
+                      <article
+                        class="option"
+                        [attr.data-slot]="seriesSlot(opt.label)"
+                        [class.chosen]="opt.label === turn.choice"
+                      >
+                        <div class="option-bar">
+                          <div class="option-id">
+                            <span class="opt-dot" aria-hidden="true"></span>
+                            <div>
+                              <strong>Opción {{ opt.label }}</strong>
+                              <p class="tech">{{ methodLabel(opt.methodId) }}</p>
+                            </div>
+                          </div>
+                          @if (opt.label === turn.choice) {
+                            <span class="pill">Elegida</span>
+                          }
+                        </div>
+                        <dl class="ficha">
+                          <div [class.best]="isBest(opt, 'compressionPct')">
+                            <dt>Compresión</dt>
+                            <dd>
+                              {{ compressionLine(opt) }}
+                              @if (isBest(opt, "compressionPct")) {
+                                <span class="best-tag">mejor</span>
+                              }
+                            </dd>
+                          </div>
+                          <div [class.best]="isBest(opt, 'tokensReducedTo') || isBest(opt, 'tokensCut')">
+                            <dt>Contexto</dt>
+                            <dd>
+                              {{ tokensLine(opt) }}
+                              @if (isBest(opt, "tokensReducedTo") || isBest(opt, "tokensCut")) {
+                                <span class="best-tag">mejor</span>
+                              }
+                            </dd>
+                          </div>
+                          <div [class.best]="isBest(opt, 'reduceMs')">
+                            <dt>T_comp</dt>
+                            <dd>
+                              {{ fmtMs(opt.reduceMs) }}
+                              @if (isBest(opt, "reduceMs")) {
+                                <span class="best-tag">mejor</span>
+                              }
+                            </dd>
+                          </div>
+                          <div [class.best]="isBest(opt, 'llmMs')">
+                            <dt>T_inf</dt>
+                            <dd>
+                              {{ fmtMs(opt.llmMs ?? opt.latencyMs) }}
+                              @if (isBest(opt, "llmMs")) {
+                                <span class="best-tag">mejor</span>
+                              }
+                            </dd>
+                          </div>
+                          <div [class.best]="isBest(opt, 'tokensIn')">
+                            <dt>Tokens LLM</dt>
+                            <dd>
+                              {{ fmtNum(opt.tokensIn) }} in · {{ fmtNum(opt.tokensOut) }} out
+                              @if (isBest(opt, "tokensIn")) {
+                                <span class="best-tag">mejor</span>
+                              }
+                            </dd>
+                          </div>
+                          <div [class.best]="isBest(opt, 'ragas')">
+                            <dt>RAGAS</dt>
+                            <dd>
+                              {{ ragasLine(opt) }}
+                              @if (isBest(opt, "ragas")) {
+                                <span class="best-tag">mejor</span>
+                              }
+                            </dd>
+                          </div>
+                          <div [class.best]="isBest(opt, 'costClaudeUsd') || isBest(opt, 'costGroqUsd')">
+                            <dt>Costo est.</dt>
+                            <dd>
+                              Claude {{ fmtUsd(opt.costClaudeUsd) }} · Groq {{ fmtUsd(opt.costGroqUsd) }}
+                              @if (isBest(opt, "costClaudeUsd") || isBest(opt, "costGroqUsd")) {
+                                <span class="best-tag">mejor</span>
+                              }
+                            </dd>
+                          </div>
+                        </dl>
+                        <div class="answer-body">
+                          <p class="tiny">Respuesta</p>
+                          <app-answer-rich-text [text]="displayAnswer(opt.answer || turn.answer)" />
+                        </div>
+                      </article>
+                    }
+                  </div>
+                </div>
               }
+            </section>
 
-              <section class="same-q" aria-label="Técnicas de la misma pregunta">
-                <p class="same-q-comment">
-                  /* misma pregunta · {{ optionsOf(turn).length }} {{ optionsOf(turn).length === 1 ? "técnica" : "técnicas" }} */
-                </p>
-                <div class="option-list" [style.grid-template-columns]="optionGrid(turn)">
-                  @for (opt of optionsOf(turn); track opt.label) {
-                    <article class="option" [class.chosen]="opt.label === turn.choice">
-                      <div class="option-bar">
-                        <div>
-                          <strong>Opción {{ opt.label }}</strong>
-                          <p class="tech">{{ methodLabel(opt.methodId) }}</p>
-                        </div>
-                        @if (opt.label === turn.choice) {
-                          <span class="pill">Elegida</span>
-                        }
-                      </div>
-                      <dl class="ficha">
-                        <div [class.best]="isBest(opt, 'compressionPct')">
-                          <dt>Compresión</dt>
-                          <dd>
-                            {{ compressionLine(opt) }}
-                            @if (isBest(opt, "compressionPct")) {
-                              <span class="best-tag">mejor</span>
-                            }
-                          </dd>
-                        </div>
-                        <div [class.best]="isBest(opt, 'tokensReducedTo') || isBest(opt, 'tokensCut')">
-                          <dt>Contexto</dt>
-                          <dd>
-                            {{ tokensLine(opt) }}
-                            @if (isBest(opt, "tokensReducedTo") || isBest(opt, "tokensCut")) {
-                              <span class="best-tag">mejor</span>
-                            }
-                          </dd>
-                        </div>
-                        <div [class.best]="isBest(opt, 'reduceMs')">
-                          <dt>T_comp</dt>
-                          <dd>
-                            {{ fmtMs(opt.reduceMs) }}
-                            @if (isBest(opt, "reduceMs")) {
-                              <span class="best-tag">mejor</span>
-                            }
-                          </dd>
-                        </div>
-                        <div [class.best]="isBest(opt, 'llmMs')">
-                          <dt>T_inf</dt>
-                          <dd>
-                            {{ fmtMs(opt.llmMs ?? opt.latencyMs) }}
-                            @if (isBest(opt, "llmMs")) {
-                              <span class="best-tag">mejor</span>
-                            }
-                          </dd>
-                        </div>
-                        <div [class.best]="isBest(opt, 'tokensIn')">
-                          <dt>Tokens LLM</dt>
-                          <dd>
-                            {{ fmtNum(opt.tokensIn) }} in · {{ fmtNum(opt.tokensOut) }} out
-                            @if (isBest(opt, "tokensIn")) {
-                              <span class="best-tag">mejor</span>
-                            }
-                          </dd>
-                        </div>
-                        <div [class.best]="isBest(opt, 'ragas')">
-                          <dt>RAGAS</dt>
-                          <dd>
-                            {{ ragasLine(opt) }}
-                            @if (isBest(opt, "ragas")) {
-                              <span class="best-tag">mejor</span>
-                            }
-                          </dd>
-                        </div>
-                        <div [class.best]="isBest(opt, 'costClaudeUsd') || isBest(opt, 'costGroqUsd')">
-                          <dt>Costo est.</dt>
-                          <dd>
-                            Claude {{ fmtUsd(opt.costClaudeUsd) }} · Groq {{ fmtUsd(opt.costGroqUsd) }}
-                            @if (isBest(opt, "costClaudeUsd") || isBest(opt, "costGroqUsd")) {
-                              <span class="best-tag">mejor</span>
-                            }
-                          </dd>
-                        </div>
-                      </dl>
-                      <div class="answer-body">
-                        <p class="tiny">Respuesta</p>
-                        <app-answer-rich-text [text]="displayAnswer(opt.answer || turn.answer)" />
-                      </div>
-                    </article>
+            <div
+              class="chart-pane"
+              [class.expanded]="chartExpanded()"
+              [class.collapsed]="!chartExpanded()"
+              tabindex="0"
+              aria-label="Gráfico e información comparativa"
+            >
+              <header class="panel-head">
+                <div>
+                  <p class="panel-kicker">Gráfico e información</p>
+                  <p class="chart-hint">Comparativa RAGAS y compresión de las opciones</p>
+                </div>
+                <button
+                  type="button"
+                  class="panel-toggle"
+                  [attr.aria-expanded]="chartExpanded()"
+                  (click)="toggleChartExpanded()"
+                >
+                  {{ chartExpanded() ? "Comprimir" : "Expandir" }}
+                </button>
+              </header>
+              @if (chartExpanded()) {
+                <div class="panel-body chart-section">
+                  @if (radarSeries(turn).length >= 2) {
+                    <app-ragas-radar
+                      [series]="radarSeries(turn)"
+                      [title]="'RAGAS + compresión · ' + shortTitle(turn.question)"
+                      [revealNames]="true"
+                    />
+                  } @else {
+                    <div class="radar-fallback">
+                      <p class="note">Esta pregunta no tiene comparación A/B/C para armar el radar.</p>
+                    </div>
                   }
                 </div>
-              </section>
+              }
             </div>
           }
         </div>

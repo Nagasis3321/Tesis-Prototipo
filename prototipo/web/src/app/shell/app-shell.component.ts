@@ -2,6 +2,7 @@ import { Component, Input, OnInit, inject } from "@angular/core";
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
 import { AdminAuthService } from "../admin-auth.service";
 import { BrandMarkComponent } from "../components/brand-mark/brand-mark.component";
+import { ThemeToggleComponent } from "../components/theme-toggle/theme-toggle.component";
 import { LabNavItem } from "../lab-nav";
 import { LabStore } from "../lab.store";
 import { UiStateService } from "../ui-state.service";
@@ -9,7 +10,7 @@ import { UiStateService } from "../ui-state.service";
 @Component({
   selector: "app-shell",
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandMarkComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandMarkComponent, ThemeToggleComponent],
   templateUrl: "./app-shell.component.html",
   styleUrl: "./app-shell.component.css",
 })

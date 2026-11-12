@@ -1,4 +1,13 @@
-import { Component, ElementRef, OnInit, ViewChild, computed, inject } from "@angular/core";
+import {
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  NgZone,
+  OnInit,
+  ViewChild,
+  computed,
+  inject,
+} from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { Router, RouterLink } from "@angular/router";
 import { ChatService } from "../../chat.service";
@@ -11,7 +20,7 @@ import {
   CompareAnswer,
   CompareArmStats,
   CompareChoiceResponse,
-  CompareResponse,
+  CompareStreamEvent,
 } from "../../api.types";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
 import {
@@ -54,6 +63,8 @@ export class ChatViewComponent implements OnInit {
   private chatApi = inject(ChatService);
   private router = inject(Router);
   private remember = inject(ParticipantRememberService);
+  private zone = inject(NgZone);
+  private cdr = inject(ChangeDetectorRef);
   protected readonly lab = inject(LabStore);
   protected readonly session = inject(ParticipantSessionStore);
   protected readonly displayAnswer = displayAnswer;
@@ -91,13 +102,15 @@ export class ChatViewComponent implements OnInit {
   );
   protected readonly goldDone = computed(() => {
     const block = this.assigned();
+    const total = this.goldTotal();
     const fromLab = block ? Math.min(block.currentQueryIndex, block.goldQueryIds.length) : 0;
     const answered = assignedAnsweredCount(
       block?.goldQueryIds,
       (id) => this.lab.goldById(id)?.prompt,
       this.askedPrompts(),
     );
-    return Math.min(this.goldTotal(), Math.max(fromLab, answered));
+    const ratedTurns = this.session.turns().length;
+    return Math.min(total, Math.max(fromLab, answered, ratedTurns));
   });
   protected readonly goldComplete = computed(() => this.goldDone() >= this.goldTotal());
   protected readonly extraPrompts = computed(() => {
@@ -131,6 +144,12 @@ export class ChatViewComponent implements OnInit {
   selected: string[] = [...CANONICAL_COMPARE].slice(0, 3);
   answers: CompareAnswer[] = [];
   loadingOptions = false;
+  /** Typewriter: texto objetivo vs lo ya mostrado (deltas llegan en ráfaga). */
+  private streamTarget = new Map<AnswerLabel, string>();
+  private streamShown = new Map<AnswerLabel, string>();
+  private typeTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly typeMs = 18;
+  private readonly typeStep = 2;
   optionsError = "";
   picked: AnswerLabel | "" = "";
   reviewing = false;
@@ -191,6 +210,7 @@ export class ChatViewComponent implements OnInit {
       this.assigned()?.goldQueryIds,
       (id) => this.lab.goldById(id)?.prompt,
       this.askedPrompts(),
+      this.goldDone(),
     );
   }
 
@@ -271,6 +291,9 @@ export class ChatViewComponent implements OnInit {
     this.selectedTopicId = "";
     this.draft = "";
     this.error = "";
+    if (this.awaitingGold() && !promptAnswered(text, this.assignedPrompts())) {
+      return;
+    }
     if (this.lastIsPending()) {
       this.session.dropTrailingUser();
     }
@@ -404,43 +427,209 @@ export class ChatViewComponent implements OnInit {
     this.seedCompletitud = 0;
     this.modalQuestion = question;
     this.selected = this.campaignMethods();
-    this.answers = [];
+    const techniques = this.selected.slice(0, Math.min(3, this.catalog.max_parallel || 3));
+    const labels: AnswerLabel[] = ["A", "B", "C"].slice(0, techniques.length) as AnswerLabel[];
+    // Slots A/B/C listos: el SSE + typewriter van llenando cada brazo.
+    this.stopTypewriter(true);
+    this.answers = labels.map((label, order) => ({ label, order, answer: "" }));
     this.picked = "";
     this.optionsError = "";
     this.loadingOptions = true;
     this.modalOpen = true;
     const history = this.session.historyPayload().slice(0, -1);
-    this.chatApi
-      .compare(
+    let simpleReply = "";
+    let sawContextAnswers = false;
+    const onEvent = (ev: CompareStreamEvent) => {
+      // fetch corre fuera de NgZone: sin esto la UI no pinta deltas a medida que llegan.
+      this.zone.run(() => {
+        if (ev.event === "answer_delta") {
+          const label = ev.data.label;
+          const delta = ev.data.delta || "";
+          if (!label || !delta) {
+            return;
+          }
+          sawContextAnswers = true;
+          this.enqueueType(label, delta);
+          return;
+        }
+        if (ev.event === "answer_done") {
+          const label = ev.data.label;
+          const answer = ev.data.answer || "";
+          if (!label) {
+            return;
+          }
+          if (answer) {
+            sawContextAnswers = true;
+          }
+          this.finishType(label, answer);
+          return;
+        }
+        if (ev.event === "meta") {
+          if (ev.data.conversation_id != null) {
+            this.session.setConversationId(ev.data.conversation_id);
+          }
+          if (ev.data.mode === "simple") {
+            simpleReply = ev.data.reply || "";
+          }
+          return;
+        }
+        if (ev.event === "error") {
+          this.optionsError =
+            (ev.data.message || "").trim() ||
+            formatErrorForUi(clientError("CHAT_GENERATION_FAILED"));
+        }
+      });
+    };
+    void this.chatApi
+      .compareStream(
         question,
-        this.selected.slice(0, this.catalog.max_parallel),
+        techniques,
         history,
         this.session.conversationId(),
         this.lab.current()?.id ?? null,
+        onEvent,
       )
-      .subscribe({
-        next: (out: unknown) => {
-          const data = out as CompareResponse;
-          this.session.setConversationId(data.conversation_id);
-          this.loadingOptions = false;
-          if (data.mode === "simple" || !data.needs_rating) {
-            this.commitSimple(data.reply || "");
-            return;
-          }
-          if (!data.answers?.length) {
-            this.optionsError = formatErrorForUi(clientError("CHAT_GENERATION_FAILED"));
+      .then(() => {
+        this.zone.run(() => {
+          const wrapUp = () => {
+            this.loadingOptions = false;
+            if (simpleReply && !sawContextAnswers) {
+              this.commitSimple(simpleReply);
+              return;
+            }
+            this.answers = this.answers.filter((item) => (item.answer || "").trim());
+            if (!this.answers.length) {
+              this.optionsError =
+                this.optionsError ||
+                formatErrorForUi(clientError("CHAT_GENERATION_FAILED"));
+              this.modalOpen = true;
+              return;
+            }
             this.modalOpen = true;
-            return;
-          }
-          this.answers = data.answers;
-          this.modalOpen = true;
-        },
-        error: (err: unknown) => {
+            this.cdr.detectChanges();
+          };
+          // Esperá a que el typewriter termine de volcar el buffer.
+          this.flushTypewriter().then(wrapUp);
+        });
+      })
+      .catch((err: unknown) => {
+        this.zone.run(() => {
+          this.stopTypewriter(true);
           this.loadingOptions = false;
-          this.optionsError = formatApiError(err) || formatErrorForUi(clientError("CHAT_GENERATION_FAILED"));
+          this.optionsError =
+            formatApiError(err) ||
+            (err as { message?: string })?.message ||
+            formatErrorForUi(clientError("CHAT_GENERATION_FAILED"));
           this.modalOpen = true;
-        },
+          this.cdr.detectChanges();
+        });
       });
+  }
+
+  private enqueueType(label: AnswerLabel, delta: string): void {
+    const target = (this.streamTarget.get(label) || "") + delta;
+    this.streamTarget.set(label, target);
+    if (!this.streamShown.has(label)) {
+      this.streamShown.set(label, "");
+    }
+    this.ensureTypewriter();
+  }
+
+  private finishType(label: AnswerLabel, answer: string): void {
+    const finalText = answer || this.streamTarget.get(label) || "";
+    this.streamTarget.set(label, finalText);
+    this.ensureTypewriter();
+  }
+
+  private ensureTypewriter(): void {
+    if (this.typeTimer != null) {
+      return;
+    }
+    this.typeTimer = setInterval(() => this.tickTypewriter(), this.typeMs);
+  }
+
+  private tickTypewriter(): void {
+    let pending = false;
+    for (const [label, target] of this.streamTarget) {
+      const shown = this.streamShown.get(label) || "";
+      if (shown.length >= target.length) {
+        continue;
+      }
+      pending = true;
+      const next = target.slice(0, Math.min(target.length, shown.length + this.typeStep));
+      this.streamShown.set(label, next);
+      this.patchStreamAnswer(label, () => next);
+    }
+    if (!pending && this.typeTimer != null && !this.loadingOptions) {
+      this.stopTypewriter(false);
+    }
+  }
+
+  private flushTypewriter(): Promise<void> {
+    return new Promise((resolve) => {
+      const finish = () => {
+        for (const [label, target] of this.streamTarget) {
+          this.streamShown.set(label, target);
+          this.patchStreamAnswer(label, () => target);
+        }
+        this.stopTypewriter(false);
+        resolve();
+      };
+      // Si ya está al día, resolvé ya; si no, acelerá el step hasta vaciar.
+      let guard = 0;
+      const pump = () => {
+        guard += 1;
+        let pending = false;
+        for (const [label, target] of this.streamTarget) {
+          const shown = this.streamShown.get(label) || "";
+          if (shown.length < target.length) {
+            pending = true;
+            const next = target.slice(
+              0,
+              Math.min(target.length, shown.length + Math.max(8, this.typeStep * 4)),
+            );
+            this.streamShown.set(label, next);
+            this.patchStreamAnswer(label, () => next);
+          }
+        }
+        if (!pending || guard > 400) {
+          finish();
+          return;
+        }
+        window.setTimeout(pump, this.typeMs);
+      };
+      pump();
+    });
+  }
+
+  private stopTypewriter(reset: boolean): void {
+    if (this.typeTimer != null) {
+      clearInterval(this.typeTimer);
+      this.typeTimer = null;
+    }
+    if (reset) {
+      this.streamTarget.clear();
+      this.streamShown.clear();
+    }
+  }
+
+  private patchStreamAnswer(
+    label: AnswerLabel,
+    next: (prev: string) => string,
+  ): void {
+    const idx = this.answers.findIndex((item) => item.label === label);
+    if (idx < 0) {
+      this.answers = [
+        ...this.answers,
+        { label, order: this.answers.length, answer: next("") },
+      ];
+      this.cdr.detectChanges();
+      return;
+    }
+    const copy = this.answers.slice();
+    copy[idx] = { ...copy[idx], answer: next(copy[idx].answer || "") };
+    this.answers = copy;
+    this.cdr.detectChanges();
   }
 
   private commitSimple(reply: string): void {
@@ -768,3 +957,19 @@ export class ChatViewComponent implements OnInit {
     }, 0);
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

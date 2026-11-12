@@ -82,15 +82,15 @@ import { extractFacts, parseAnswer, RichBlock } from "../../answer-highlight";
       font-weight: 650;
     }
     .org {
-      color: #7ee0c3;
+      color: var(--mark-org);
     }
     .num {
-      color: #f3c56b;
+      color: var(--mark-num);
       font-variant-numeric: tabular-nums;
     }
     .mark {
-      color: #c9ddff;
-      box-shadow: inset 0 -0.35em 0 color-mix(in srgb, #6cb6ff 28%, transparent);
+      color: var(--mark-text);
+      box-shadow: inset 0 -0.35em 0 var(--mark-wash);
     }
     .strong {
       color: var(--text);

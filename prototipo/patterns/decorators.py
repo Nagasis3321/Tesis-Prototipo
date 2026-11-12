@@ -68,6 +68,7 @@ class MetricsLlmClient:
         self.inner = inner
         self.name = getattr(inner, "name", "decorated_llm")
         self.accepts_embeddings = getattr(inner, "accepts_embeddings", False)
+        self.last_stream_result: LlmResult | None = None
 
     def complete(self, prompt: PackedPrompt) -> LlmResult:
         t0 = time.perf_counter()
@@ -75,3 +76,21 @@ class MetricsLlmClient:
         if not result.latency_ms:
             result.latency_ms = int((time.perf_counter() - t0) * 1000)
         return result
+
+    def stream(self, prompt: PackedPrompt):
+        from prototipo.core.identity import text_stream_chunks
+
+        t0 = time.perf_counter()
+        inner_stream = getattr(self.inner, "stream", None)
+        if callable(inner_stream):
+            for delta in inner_stream(prompt):
+                yield delta
+            result = getattr(self.inner, "last_stream_result", None)
+            if result is not None and not result.latency_ms:
+                result.latency_ms = int((time.perf_counter() - t0) * 1000)
+            self.last_stream_result = result
+            return
+        result = self.complete(prompt)
+        self.last_stream_result = result
+        for chunk in text_stream_chunks(result.text or ""):
+            yield chunk

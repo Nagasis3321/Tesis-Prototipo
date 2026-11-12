@@ -583,6 +583,7 @@
   place-items: center;
   z-index: 45;
   padding: 1rem;
+  box-sizing: border-box;
 }
 
 .dialog {
@@ -594,6 +595,7 @@
   border-radius: 16px;
   padding: 1.05rem 1.15rem 1.2rem;
   color: #ececec;
+  box-sizing: border-box;
 }
 
 .dialog header {
@@ -650,11 +652,42 @@ code {
 }
 
 @media (max-width: 900px) {
+  .tab span {
+    display: block;
+  }
+
+  .confusion {
+    min-width: 0;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .confusion-head,
+  .confusion-cell {
+    overflow-wrap: anywhere;
+  }
+
   .stacked-row {
     grid-template-columns: 1fr;
   }
 
   .tab {
     flex: 1 1 100%;
+  }
+
+  .overlay {
+    padding: 0.65rem;
+    align-items: stretch;
+  }
+
+  .dialog {
+    width: 100%;
+    max-height: min(94dvh, 100%);
+    border-radius: 14px;
+    padding: 0.85rem 0.8rem 1rem;
+  }
+
+  .x {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
   }
 }

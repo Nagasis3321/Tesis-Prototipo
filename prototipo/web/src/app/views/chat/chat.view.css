@@ -44,8 +44,8 @@
 }
 
 .callout {
-  background: #1f1f1f;
-  border: 1px solid #10a37f55;
+  background: var(--bg-raised);
+  border: 1px solid color-mix(in srgb, var(--accent) 33%, transparent);
   border-radius: 14px;
   padding: 0.85rem 1rem 0.4rem;
   margin-bottom: 0.2rem;
@@ -65,7 +65,7 @@
 .arrow {
   display: block;
   margin-top: 0.35rem;
-  color: #10a37f;
+  color: var(--accent);
   font-size: 1.6rem;
   line-height: 1;
   animation: bounce 1.2s ease-in-out infinite;
@@ -87,8 +87,8 @@
   width: 100%;
   margin-top: 0.55rem;
   text-align: left;
-  color: #041018;
-  background: #10a37f;
+  color: var(--accent-ink);
+  background: var(--accent);
   border: 0;
   border-radius: 14px;
   padding: 0.9rem 1rem;
@@ -121,7 +121,7 @@
 }
 
 .row.mine .bubble {
-  background: #10a37f22;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
   border-radius: 18px 18px 6px 18px;
 }
 
@@ -137,7 +137,7 @@
 .bubble .hint {
   margin: 0.4rem 0 0;
   font-size: 0.72rem;
-  color: #10a37f;
+  color: var(--accent);
 }
 
 .who {
@@ -176,7 +176,7 @@
 .link {
   font: inherit;
   font-size: 0.8rem;
-  color: #10a37f;
+  color: var(--accent);
   background: transparent;
   border: 0;
   cursor: pointer;
@@ -190,15 +190,15 @@
 
 .choice {
   text-align: left;
-  background: #212121;
-  border: 1px solid #3a3a3a;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
   border-radius: 12px;
   padding: 0.7rem 0.75rem;
 }
 
 .choice.on {
-  border-color: #10a37f;
-  background: #10a37f14;
+  border-color: var(--accent);
+  background: var(--accent-wash);
 }
 
 .choice.review-hit {
@@ -219,7 +219,7 @@
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #10a37f;
+  color: var(--accent);
 }
 
 .choice p {
@@ -233,8 +233,8 @@
 
 .choice app-answer-rich-text,
 .bubble .rich app-answer-rich-text {
-  --accent-local: #10a37f;
-  --text: var(--text, #ececec);
+  --accent-local: var(--accent);
+  --text: var(--text);
 }
 
 .bubble .rich {
@@ -337,25 +337,25 @@
 }
 
 .helper.mosaic {
-  color: #d7f5ec;
-  background: #12352c;
-  border: 1px solid #2d5a4c;
+  color: var(--mosaic-fg);
+  background: var(--mosaic-bg);
+  border: 1px solid var(--accent-line);
 }
 
 .helper.bank {
-  color: #dce0ff;
-  background: #1c1e2c;
-  border: 1px solid #4a4d63;
+  color: var(--bank-fg);
+  background: var(--bank-bg);
+  border: 1px solid var(--bank-line);
 }
 
 .mosaic-btn {
-  border-color: #2d5a4c;
-  color: #d7f5ec;
+  border-color: var(--accent-line);
+  color: var(--mosaic-fg);
 }
 
 .bank-btn {
-  border-color: #4a4d63;
-  color: #dce0ff;
+  border-color: var(--bank-line);
+  color: var(--bank-fg);
 }
 
 @media (max-width: 720px) {

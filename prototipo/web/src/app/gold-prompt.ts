@@ -5,12 +5,14 @@ export function nextAssignedPrompt(
   goldQueryIds: readonly string[] | null | undefined,
   promptById: (id: string) => string | undefined,
   asked: readonly string[],
+  consumedSlots = 0,
 ): string {
   if (!goldQueryIds?.length) {
     return "";
   }
-  for (const id of goldQueryIds) {
-    const prompt = (promptById(id) || "").trim();
+  const start = Math.max(0, Math.min(consumedSlots, goldQueryIds.length));
+  for (let i = start; i < goldQueryIds.length; i++) {
+    const prompt = (promptById(goldQueryIds[i]) || "").trim();
     if (prompt && !promptAnswered(prompt, asked)) {
       return prompt;
     }
