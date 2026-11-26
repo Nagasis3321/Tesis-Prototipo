@@ -64,25 +64,27 @@ export class LabStore {
     const compareWins = traces.filter((t) => t.compareWinnerId);
     const stats: MethodStat[] = [];
     for (const [methodId, rows] of byMethod) {
-      const likert = rows.filter((r) => r.likert);
-      const compare = rows.filter((r) => r.evalKind === "compare" || r.compareChoice);
-      const selections = compareWins.filter((t) => t.compareWinnerId === methodId).length;
-      const selected = rows.filter((r) => r.compareWinnerId === methodId);
-      const tokensIn = rows.map((r) => r.tokensIn).filter((n): n is number => n != null);
-      const tokensOut = rows.map((r) => r.tokensOut).filter((n): n is number => n != null);
-      stats.push({
-        methodId,
-        nResponses: rows.length,
-        nLikert: likert.length,
-        nCompare: compare.length,
-        nSelections: selections,
-        likertMean: likert.length ? round(mean(likert.map((r) => r.likert!.overall))) : null,
-        likertUtilidadMean: likert.length
-          ? round(mean(likert.map((r) => r.likert!.utilidad)))
-          : null,
-        likertCompletitudMean: likert.length
-          ? round(mean(likert.map((r) => r.likert!.completitud)))
-          : null,
+        const likert = rows.filter((r) => r.likert && typeof r.likert === "object");
+        const compare = rows.filter((r) => r.evalKind === "compare" || r.compareChoice);
+        const selections = compareWins.filter((t) => t.compareWinnerId === methodId).length;
+        const selected = rows.filter((r) => r.compareWinnerId === methodId);
+        const tokensIn = rows.map((r) => r.tokensIn).filter((n): n is number => n != null);
+        const tokensOut = rows.map((r) => r.tokensOut).filter((n): n is number => n != null);
+        stats.push({
+          methodId: methodId || "unknown",
+          nResponses: rows.length,
+          nLikert: likert.length,
+          nCompare: compare.length,
+          nSelections: selections,
+          likertMean: likert.length
+            ? round(mean(likert.map((r) => Number(r.likert?.overall ?? 0))))
+            : null,
+          likertUtilidadMean: likert.length
+            ? round(mean(likert.map((r) => Number(r.likert?.utilidad ?? 0))))
+            : null,
+          likertCompletitudMean: likert.length
+            ? round(mean(likert.map((r) => Number(r.likert?.completitud ?? 0))))
+            : null,
         winRate: compareWins.length ? round(selections / compareWins.length) : null,
         latencyMean: Math.round(mean(rows.map((r) => r.latencyMs))),
         tokensInTotal: sum(tokensIn),
@@ -147,13 +149,17 @@ export class LabStore {
   readonly auditRows = signal<AuditRow[]>([]);
   readonly blockedIps = signal<BlockedIp[]>([]);
   readonly remoteTechniques = signal<MethodStat[]>([]);
-  readonly groupMethods = computed(() =>
-    this.remoteTechniques().length
-      ? this.remoteTechniques()
-      : this.remoteMethods().length
-        ? this.remoteMethods()
-        : this.methodStats(),
-  );
+  readonly groupMethods = computed(() => {
+    const pick = (rows: MethodStat[]) =>
+      rows.filter((row) => typeof row.methodId === "string" && row.methodId.trim().length > 0);
+    const remote = pick(this.remoteTechniques()).length
+      ? pick(this.remoteTechniques())
+      : pick(this.remoteMethods());
+    if (remote.length) {
+      return remote;
+    }
+    return pick(this.methodStats());
+  });
 
   readonly totals = computed((): LabTotals => {
     const remote = this.remoteTotals();
@@ -704,9 +710,8 @@ export class LabStore {
     if (Array.isArray(raw.methods)) {
       const methods = deepCamel(raw.methods) as MethodStat[];
       this.remoteMethods.set(methods);
-      if (!this.remoteTechniques().length) {
-        this.remoteTechniques.set(methods);
-      }
+      // Siempre pisar: /metrics puede llegar antes con filas snake_case o vacías.
+      this.remoteTechniques.set(methods);
     }
     if (raw.totals && typeof raw.totals === "object") {
       this.remoteTotals.set(deepCamel(raw.totals) as LabTotals);

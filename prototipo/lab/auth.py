@@ -21,6 +21,8 @@ REFRESH_TTL_SEC = 7 * 24 * 60 * 60
 PBKDF2_ROUNDS = 120_000
 _REFRESH: dict[str, dict[str, Any]] = {}
 _PASSWORD_HASH: str | None = None
+# username -> pbkdf2 hash (incluye el admin legacy TESIS_ADMIN_USER/PASSWORD)
+_ACCOUNT_HASHES: dict[str, str] | None = None
 
 
 def _rounds() -> int:
@@ -63,9 +65,10 @@ class AuthError(Exception):
 
 
 def reset_auth_state() -> None:
-    global _PASSWORD_HASH
+    global _PASSWORD_HASH, _ACCOUNT_HASHES
     _REFRESH.clear()
     _PASSWORD_HASH = None
+    _ACCOUNT_HASHES = None
     try:
         from prototipo.data import keys
         from prototipo.data.cache.factory import get_cache
@@ -78,8 +81,16 @@ def reset_auth_state() -> None:
 
 
 def admin_username() -> str:
+    """Usuario admin principal (compat). Preferí ``admin_usernames()`` si hay varios."""
     load_secrets()
+    names = admin_usernames()
+    if names:
+        return names[0]
     return (os.environ.get("TESIS_ADMIN_USER") or "admin").strip() or "admin"
+
+
+def admin_usernames() -> list[str]:
+    return list(_admin_accounts().keys())
 
 
 def jwt_secret() -> str:
@@ -90,20 +101,71 @@ def jwt_secret() -> str:
     return secret
 
 
+def _parse_admin_users_env(raw: str) -> dict[str, str]:
+    """Parsea ``user:pass,user2:pass2`` (coma o salto de línea)."""
+    out: dict[str, str] = {}
+    for chunk in raw.replace("\n", ",").split(","):
+        piece = chunk.strip()
+        if not piece or ":" not in piece:
+            continue
+        user, password = piece.split(":", 1)
+        user = user.strip()
+        password = password.strip()
+        if user and password:
+            out[user] = password
+    return out
+
+
+def _admin_accounts() -> dict[str, str]:
+    """Mapa username → hash PBKDF2. Soporta varios admins vía ``TESIS_ADMIN_USERS``."""
+    global _ACCOUNT_HASHES, _PASSWORD_HASH
+    if _ACCOUNT_HASHES is not None:
+        return _ACCOUNT_HASHES
+    load_secrets()
+    accounts: dict[str, str] = {}
+
+    multi = (os.environ.get("TESIS_ADMIN_USERS") or "").strip()
+    if multi:
+        for user, password in _parse_admin_users_env(multi).items():
+            accounts[user] = hash_password(password)
+
+    legacy_user = (os.environ.get("TESIS_ADMIN_USER") or "admin").strip() or "admin"
+    preset = (os.environ.get("TESIS_ADMIN_PASSWORD_HASH") or "").strip()
+    raw = (os.environ.get("TESIS_ADMIN_PASSWORD") or "").strip()
+    if preset:
+        accounts.setdefault(legacy_user, preset)
+        _PASSWORD_HASH = preset
+    elif raw:
+        encoded = hash_password(raw)
+        accounts.setdefault(legacy_user, encoded)
+        _PASSWORD_HASH = encoded
+
+    if not accounts:
+        raise AuthError(code="AUTH_LOGIN_ADMIN_NOT_CONFIGURED")
+    _ACCOUNT_HASHES = accounts
+    return accounts
+
+
 def _password_hash() -> str:
+    """Hash del admin principal (compat con código viejo / tests)."""
     global _PASSWORD_HASH
     if _PASSWORD_HASH:
         return _PASSWORD_HASH
-    load_secrets()
-    preset = (os.environ.get("TESIS_ADMIN_PASSWORD_HASH") or "").strip()
-    if preset:
-        _PASSWORD_HASH = preset
-        return preset
-    raw = (os.environ.get("TESIS_ADMIN_PASSWORD") or "").strip()
-    if not raw:
-        raise AuthError(code="AUTH_LOGIN_ADMIN_NOT_CONFIGURED")
-    _PASSWORD_HASH = hash_password(raw)
-    return _PASSWORD_HASH
+    accounts = _admin_accounts()
+    primary = admin_username()
+    encoded = accounts.get(primary) or next(iter(accounts.values()))
+    _PASSWORD_HASH = encoded
+    return encoded
+
+
+def _is_admin_username(username: str) -> bool:
+    user = (username or "").strip()
+    if not user:
+        return False
+    for known in _admin_accounts():
+        if hmac.compare_digest(user, known):
+            return True
+    return False
 
 
 def hash_password(password: str, *, salt: bytes | None = None) -> str:
@@ -241,12 +303,18 @@ def login(username: str, password: str) -> dict[str, Any]:
     user = (username or "").strip()
     if not user or not password:
         raise AuthError(code="AUTH_LOGIN_MISSING_FIELDS")
-    if not hmac.compare_digest(user, admin_username()):
+    accounts = _admin_accounts()
+    matched: str | None = None
+    for known, encoded in accounts.items():
+        if hmac.compare_digest(user, known):
+            matched = known
+            if not verify_password(password, encoded):
+                raise AuthError(code="AUTH_LOGIN_BAD_CREDENTIALS")
+            break
+    if matched is None:
         verify_password(password, hash_password("invalid"))
         raise AuthError(code="AUTH_LOGIN_BAD_CREDENTIALS")
-    if not verify_password(password, _password_hash()):
-        raise AuthError(code="AUTH_LOGIN_BAD_CREDENTIALS")
-    return issue_tokens(user)
+    return issue_tokens(matched)
 
 
 def refresh_tokens(refresh_token: str) -> dict[str, Any]:
@@ -258,7 +326,7 @@ def refresh_tokens(refresh_token: str) -> dict[str, Any]:
     if rec["exp"] < time.time():
         raise AuthError(code="AUTH_REFRESH_EXPIRED")
     username = str(payload.get("sub") or rec.get("sub") or "")
-    if username != admin_username():
+    if not _is_admin_username(username):
         raise AuthError(code="AUTH_REFRESH_INVALID")
     return issue_tokens(username)
 
@@ -277,6 +345,6 @@ def require_access(token: Optional[str]) -> str:
         raise AuthError(code="AUTH_TOKEN_MISSING")
     payload = decode_jwt(token, expected_typ="access")
     username = str(payload.get("sub") or "")
-    if username != admin_username():
+    if not _is_admin_username(username):
         raise AuthError(code="AUTH_TOKEN_INVALID")
     return username

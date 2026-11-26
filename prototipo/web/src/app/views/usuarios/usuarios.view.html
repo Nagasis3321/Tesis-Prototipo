@@ -1,7 +1,7 @@
 <app-page-frame
   kicker="Admin · 02"
   title="Usuarios finales"
-  lead="Testers registrados: estado, respuestas, tokens y selecciones. Cambiá de listado para incluir, excluir o ver eliminados."
+  lead="Testers registrados: estado, respuestas, tokens y selecciones. Posate sobre cada cifra o columna para ver qué significa."
   [chips]="chips()"
   [wide]="true"
 >
@@ -11,16 +11,42 @@
 
   <div class="stack">
     <div class="kpis">
-      <div class="kpi"><span>Usuarios</span><b>{{ totals().nUsers }}</b></div>
-      <div class="kpi"><span>Con consentimiento</span><b>{{ totals().nRegistered }}</b></div>
-      <div class="kpi"><span>Completos</span><b>{{ totals().nComplete }}</b></div>
-      <div class="kpi"><span>Respuestas</span><b>{{ totals().nResponses }}</b></div>
+      <div class="kpi">
+        <app-tip [text]="tips.usuarios" label="Usuarios" [block]="true">
+          <span>Usuarios</span>
+          <b>{{ totals().nUsers }}</b>
+        </app-tip>
+      </div>
+      <div class="kpi">
+        <app-tip [text]="tips.conConsentimiento" label="Con consentimiento" [block]="true">
+          <span>Con consentimiento</span>
+          <b>{{ totals().nRegistered }}</b>
+        </app-tip>
+      </div>
+      <div class="kpi">
+        <app-tip [text]="tips.completos" label="Completos" [block]="true">
+          <span>Completos</span>
+          <b>{{ totals().nComplete }}</b>
+        </app-tip>
+      </div>
+      <div class="kpi">
+        <app-tip [text]="tips.respuestas" label="Respuestas" [block]="true">
+          <span>Respuestas</span>
+          <b>{{ totals().nResponses }}</b>
+        </app-tip>
+      </div>
     </div>
 
     <nav class="user-tabs" aria-label="Vistas de usuarios">
       @for (item of tabs; track item.id) {
-        <button type="button" class="tab" [class.on]="tab() === item.id" (click)="setTab(item.id)">
-          <b>{{ item.label }}</b>
+        <button
+          type="button"
+          class="tab"
+          [class.on]="tab() === item.id"
+          [attr.title]="item.hint"
+          (click)="setTab(item.id)"
+        >
+          <b><app-tip [text]="item.hint" [label]="item.label">{{ item.label }}</app-tip></b>
           <span>{{ item.hint }}</span>
         </button>
       }

@@ -1,26 +1,33 @@
-import { Component, computed, inject } from "@angular/core";
+import { Component, OnInit, computed, inject } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
 import { DataTableComponent } from "../../components/data-table/data-table.component";
+import { TipComponent } from "../../components/tip/tip.component";
 import { LabStore } from "../../lab.store";
 import { techniquePanelColumns } from "../../admin-columns";
 import { MethodStat } from "../../lab.types";
+import { TIPS } from "../../metric-tips";
 
 @Component({
   selector: "app-panel-view",
   standalone: true,
-  imports: [PageFrameComponent, RouterLink, DataTableComponent],
+  imports: [PageFrameComponent, RouterLink, DataTableComponent, TipComponent],
   templateUrl: "./panel.view.html",
   styleUrl: "./panel.view.css",
 })
-export class PanelViewComponent {
+export class PanelViewComponent implements OnInit {
   protected readonly lab = inject(LabStore);
+  protected readonly tips = TIPS;
   protected readonly chips = computed(() => this.lab.tesistaChips());
   protected readonly totals = this.lab.totals;
   protected readonly methods = computed((): MethodStat[] => this.lab.groupMethods());
   protected readonly columns = techniquePanelColumns();
 
-  trackMethod = (m: MethodStat) => m.methodId;
+  trackMethod = (m: MethodStat, index: number) => m.methodId || index;
+
+  ngOnInit(): void {
+    this.lab.refresh();
+  }
 
   alerts(): string[] {
     const out: string[] = [];

@@ -36,7 +36,11 @@ import { ParticipantRememberService } from "../../participant-remember.service";
 import { ParticipantSessionStore, SessionOffered } from "../../participant-session.store";
 import { displayAnswer } from "../../text-display";
 import { LikertScores } from "../../lab.types";
-import { CANONICAL_COMPARE, campaignMethodsForTurn } from "../../campaign-methods";
+import {
+  CANONICAL_COMPARE,
+  campaignMethodsForTurn,
+  methodExposureCounts,
+} from "../../campaign-methods";
 import { SUGGESTED_EXTRA } from "../../suggested-queries";
 import { clientError, formatApiError, formatErrorForUi } from "../../error-report";
 import { promptAnswered } from "../../prompt-catalog";
@@ -940,11 +944,18 @@ export class ChatViewComponent implements OnInit {
 
   private campaignMethods(): string[] {
     const cap = this.catalog.max_parallel || 3;
+    const pool = this.assigned()?.methodIds?.length
+      ? this.assigned()!.methodIds
+      : [...CANONICAL_COMPARE];
+    const traces = this.lab.state().traces;
+    const pid = this.lab.current()?.id;
     return campaignMethodsForTurn(
       this.assigned()?.methodIds,
       this.goldDone(),
       this.assigned()?.seed || "elm",
       cap,
+      methodExposureCounts(traces, pool, pid),
+      methodExposureCounts(traces, pool),
     );
   }
 

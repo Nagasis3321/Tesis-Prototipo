@@ -2,20 +2,23 @@ import { Component, computed, inject, signal } from "@angular/core";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
 import { DataTableComponent } from "../../components/data-table/data-table.component";
 import { DataTableAction, DataTableColumn } from "../../components/data-table/data-table.types";
+import { TipComponent } from "../../components/tip/tip.component";
 import { LabStore } from "../../lab.store";
 import { UserStat } from "../../lab.types";
+import { TIPS } from "../../metric-tips";
 
 type UserTab = "included" | "excluded" | "deleted";
 
 @Component({
   selector: "app-usuarios-view",
   standalone: true,
-  imports: [PageFrameComponent, DataTableComponent],
+  imports: [PageFrameComponent, DataTableComponent, TipComponent],
   templateUrl: "./usuarios.view.html",
   styleUrl: "./usuarios.view.css",
 })
 export class UsuariosViewComponent {
   protected readonly lab = inject(LabStore);
+  protected readonly tips = TIPS;
   protected readonly chips = computed(() => this.lab.tesistaChips());
   protected readonly totals = this.lab.totals;
   protected readonly tab = signal<UserTab>("included");

@@ -92,3 +92,23 @@ def test_refresh_tokens_unit_rotation():
     assert again["access_token"] != tokens["access_token"]
     with pytest.raises(AuthError):
         refresh_tokens(tokens["refresh_token"])
+
+
+def test_multiple_admin_users_from_env(raw_client, monkeypatch):
+    monkeypatch.setenv("TESIS_ADMIN_USERS", "Isaac:Elmisio123,mauricio:Elmisio123")
+    reset_auth_state()
+
+    for user in ("Isaac", "mauricio"):
+        ok = raw_client.post("/v1/auth/login", json={"username": user, "password": "Elmisio123"})
+        assert ok.status_code == 200, user
+        body = ok.json()
+        assert body["username"] == user
+        me = raw_client.get(
+            "/v1/auth/me",
+            headers={"Authorization": f"Bearer {body['access_token']}"},
+        )
+        assert me.status_code == 200
+        assert me.json()["username"] == user
+
+    bad = raw_client.post("/v1/auth/login", json={"username": "Isaac", "password": "wrong"})
+    assert bad.status_code == 401

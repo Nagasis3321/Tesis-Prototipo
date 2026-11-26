@@ -7,7 +7,11 @@ import { LabStore } from "../../lab.store";
 import { ParticipantSessionStore, SessionTurn } from "../../participant-session.store";
 import { displayAnswer } from "../../text-display";
 import { methodLabel } from "../../method-label";
-import { campaignMethodsForTurn } from "../../campaign-methods";
+import {
+  CANONICAL_COMPARE,
+  campaignMethodsForTurn,
+  methodExposureCounts,
+} from "../../campaign-methods";
 import { winnerFlags } from "../../metric-winners";
 
 export interface RecapOption {
@@ -642,10 +646,17 @@ export class FeedbackViewComponent implements OnInit {
   }
 
   private inferredMethods(index: number): string[] {
+    const assigned = this.lab.current()?.assigned?.methodIds;
+    const pool = assigned?.length ? assigned : [...CANONICAL_COMPARE];
+    const traces = this.lab.state().traces;
+    const pid = this.lab.current()?.id;
     return campaignMethodsForTurn(
-      this.lab.current()?.assigned?.methodIds,
+      assigned,
       index,
       this.lab.current()?.assigned?.seed || "elm",
+      3,
+      methodExposureCounts(traces, pool, pid),
+      methodExposureCounts(traces, pool),
     );
   }
 }

@@ -427,9 +427,29 @@ class LabService:
         methods = [str(m).strip() for m in (assigned.get("method_ids") or []) if m]
         if not methods:
             return None
-        turn = int(assigned.get("current_query_index") or 0)
         seed = str(assigned.get("seed") or person.get("id") or "elm")
-        return campaign_methods_for_turn(methods, turn, seed)
+        from prototipo.lab.seed import (
+            compare_triples_from_traces,
+            method_exposure_counts,
+        )
+
+        traces = list(state.get("traces") or [])
+        pid = str(person.get("id") or "")
+        user_counts = method_exposure_counts(traces, pool=methods, participant_id=pid)
+        global_counts = method_exposure_counts(traces, pool=methods)
+        used_triples = compare_triples_from_traces(traces, participant_id=pid)
+        # Tras los 10 gold, current_query_index se congela: el progreso real
+        # de la comparativa general es len(used_triples).
+        gold_turn = int(assigned.get("current_query_index") or 0)
+        turn = max(gold_turn, len(used_triples))
+        return campaign_methods_for_turn(
+            methods,
+            turn,
+            seed,
+            user_counts=user_counts,
+            global_counts=global_counts,
+            used_triples=used_triples,
+        )
 
     def set_current(self, participant_id: str) -> dict[str, Any]:
         def mut(state: dict[str, Any]) -> dict[str, Any]:

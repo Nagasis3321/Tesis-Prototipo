@@ -1,0 +1,97 @@
+:host {
+  display: inline;
+  max-width: 100%;
+}
+
+:host(.host-block) {
+  display: block;
+  width: 100%;
+}
+
+.tip {
+  position: relative;
+  display: inline;
+  cursor: help;
+  border-bottom: 1px dotted color-mix(in srgb, var(--muted) 70%, transparent);
+  outline: none;
+}
+
+.tip.tip-block {
+  display: block;
+  width: 100%;
+  border-bottom: none;
+}
+
+.tip:hover,
+.tip:focus,
+.tip:focus-visible {
+  color: var(--accent-text);
+}
+
+.tip-pop {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(100% + 0.35rem);
+  z-index: 40;
+  width: max(12rem, min(22rem, 70vw));
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  background: var(--accent-mid);
+  border: 1px solid var(--accent-line);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  line-height: 1.4;
+  box-shadow: 0 10px 24px #04101866;
+  pointer-events: none;
+  text-align: left;
+}
+
+.tip-pop strong {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-size: 0.8rem;
+  color: var(--accent-text);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.tip:hover .tip-pop,
+.tip:focus .tip-pop,
+.tip:focus-visible .tip-pop {
+  display: block;
+}
+
+.tip.tip-block .tip-pop {
+  width: min(18rem, 80vw);
+}
+
+/* Dentro de KPI: el rótulo y la cifra siguen el estilo global. */
+.tip.tip-block ::ng-deep > span:first-child {
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.tip.tip-block ::ng-deep > b {
+  display: block;
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin-top: 0.2rem;
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.tip.tip-block ::ng-deep > small {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-transform: none;
+  letter-spacing: normal;
+}

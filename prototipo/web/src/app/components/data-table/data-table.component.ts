@@ -33,6 +33,10 @@ export class DataTableComponent<T extends object> implements OnChanges {
   @Input() emptyNote = "Sin filas para mostrar.";
   @Input() detail: ((row: T) => string) | null = null;
 
+  /** Inputs espejados en signals: los `computed` no trackean `@Input` planos. */
+  private readonly columnsSig = signal<DataTableColumn<T>[]>([]);
+  private readonly rowsSig = signal<T[]>([]);
+
   protected readonly query = signal("");
   protected readonly pageSize = signal(25);
   protected readonly page = signal(0);
@@ -48,15 +52,17 @@ export class DataTableComponent<T extends object> implements OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes["columns"]) {
+      this.columnsSig.set(this.columns ?? []);
       this.syncColumns();
     }
     if (changes["rows"]) {
+      this.rowsSig.set(this.rows ?? []);
       this.page.set(0);
     }
   }
 
   protected readonly orderedColumns = computed(() => {
-    const byId = new Map(this.columns.map((c) => [c.id, c]));
+    const byId = new Map(this.columnsSig().map((c) => [c.id, c]));
     return this.columnOrder()
       .map((id) => byId.get(id))
       .filter((c): c is DataTableColumn<T> => !!c);
@@ -114,7 +120,7 @@ export class DataTableComponent<T extends object> implements OnChanges {
 
   protected readonly filtered = computed(() => {
     const q = this.query().trim().toLowerCase();
-    let list = [...this.rows];
+    let list = [...this.rowsSig()];
     if (q) {
       const cols = this.visibleColumns();
       list = list.filter((row) =>
@@ -122,7 +128,7 @@ export class DataTableComponent<T extends object> implements OnChanges {
       );
     }
     const sid = this.sortId();
-    const col = this.columns.find((c) => c.id === sid);
+    const col = this.columnsSig().find((c) => c.id === sid);
     if (col) {
       const dir = this.sortDir() === "asc" ? 1 : -1;
       list.sort((a, b) => {
@@ -191,6 +197,15 @@ export class DataTableComponent<T extends object> implements OnChanges {
       return raw ? "Sí" : "No";
     }
     return String(raw);
+  }
+
+  cellTitle(col: DataTableColumn<T>, row: T): string {
+    const value = this.cell(col, row);
+    const methodId =
+      col.id === "method" && row && typeof row === "object" && "methodId" in row
+        ? String((row as { methodId?: unknown }).methodId ?? "").trim()
+        : "";
+    return [col.hint, methodId, value].filter((part) => !!part).join(" · ");
   }
 
   setQuery(v: string): void {
@@ -316,12 +331,13 @@ export class DataTableComponent<T extends object> implements OnChanges {
   }
 
   private syncColumns(): void {
-    const ids = this.columns.map((c) => c.id);
+    const cols = this.columnsSig();
+    const ids = cols.map((c) => c.id);
     const prev = this.columnOrder().filter((id) => ids.includes(id));
     const missing = ids.filter((id) => !prev.includes(id));
     this.columnOrder.set([...prev, ...missing]);
     const vis = { ...this.visible() };
-    for (const c of this.columns) {
+    for (const c of cols) {
       if (vis[c.id] === undefined) {
         vis[c.id] = c.defaultVisible !== false;
       }

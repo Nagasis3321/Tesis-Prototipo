@@ -25,6 +25,14 @@
   border-radius: var(--radius);
   padding: 0.85rem 0.9rem;
   min-width: 0;
+  overflow: visible;
+  position: relative;
+  z-index: 0;
+}
+
+.kpi:hover,
+.kpi:focus-within {
+  z-index: 5;
 }
 
 .kpi b {

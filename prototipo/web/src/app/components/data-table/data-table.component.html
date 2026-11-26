@@ -94,16 +94,24 @@
             }
             @for (cell of headerPlan().top; track cell.id) {
               <th
+                class="col-tip"
                 [attr.colspan]="cell.colspan"
                 [attr.rowspan]="cell.rowspan"
                 [class.right]="cell.col?.align === 'right'"
                 [class.sortable]="cell.col && cell.col.sortable !== false"
+                tabindex="0"
                 [attr.title]="cell.hint || cell.label"
                 (click)="cell.col && toggleSort(cell.col)"
               >
                 {{ cell.label }}
                 @if (cell.col && sortId() === cell.col.id) {
                   <span class="sort">{{ sortDir() === "asc" ? "▲" : "▼" }}</span>
+                }
+                @if (cell.hint) {
+                  <span class="col-tip-pop" role="tooltip">
+                    <strong>{{ cell.label }}</strong>
+                    {{ cell.hint }}
+                  </span>
                 }
               </th>
             }
@@ -114,14 +122,22 @@
           <tr>
             @for (cell of headerPlan().sub; track cell.id) {
               <th
+                class="col-tip"
                 [class.right]="cell.col?.align === 'right'"
                 [class.sortable]="cell.col && cell.col.sortable !== false"
+                tabindex="0"
                 [attr.title]="cell.hint || cell.label"
                 (click)="cell.col && toggleSort(cell.col)"
               >
                 {{ cell.label }}
                 @if (cell.col && sortId() === cell.col.id) {
                   <span class="sort">{{ sortDir() === "asc" ? "▲" : "▼" }}</span>
+                }
+                @if (cell.hint) {
+                  <span class="col-tip-pop" role="tooltip">
+                    <strong>{{ cell.label }}</strong>
+                    {{ cell.hint }}
+                  </span>
                 }
               </th>
             }
@@ -133,14 +149,22 @@
             }
             @for (c of visibleColumns(); track c.id) {
               <th
+                class="col-tip"
                 [class.right]="c.align === 'right'"
                 [class.sortable]="c.sortable !== false"
+                tabindex="0"
                 [attr.title]="c.hint || c.label"
                 (click)="toggleSort(c)"
               >
                 {{ c.label }}
                 @if (sortId() === c.id) {
                   <span class="sort">{{ sortDir() === "asc" ? "▲" : "▼" }}</span>
+                }
+                @if (c.hint) {
+                  <span class="col-tip-pop" role="tooltip">
+                    <strong>{{ c.label }}</strong>
+                    {{ c.hint }}
+                  </span>
                 }
               </th>
             }
@@ -161,7 +185,10 @@
               </td>
             }
             @for (c of visibleColumns(); track c.id) {
-              <td [class.right]="c.align === 'right'" [attr.title]="(c.hint ? c.hint + ' · ' : '') + cell(c, row)">
+              <td
+                [class.right]="c.align === 'right'"
+                [attr.title]="cellTitle(c, row)"
+              >
                 {{ cell(c, row) }}
               </td>
             }

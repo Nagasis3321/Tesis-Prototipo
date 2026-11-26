@@ -375,12 +375,126 @@ def apply_canonical_campaign(state: dict[str, Any]) -> tuple[dict[str, Any], boo
     return state, changed
 
 
-def compare_triple(pool: list[str] | tuple[str, ...], turn: int, seed: str = "") -> list[str]:
-    """Elige hasta 3 técnicas del pool para el turno (rotación sobre C(n,3)).
+# Tope de desbalance de exposición (muestras compare por method_id).
+USER_EXPOSURE_MAX_SPREAD = 7
+GLOBAL_EXPOSURE_MAX_SPREAD = 20
 
-    El orden del pool ya viene barajado por participante. El `seed` + `turn`
-    eligen qué combinación de esa lista corre en ese gold; el caller puede
-    barajar de nuevo las etiquetas A/B/C.
+# BIBD(6,3,2): 10 bloques. Cada punto en r=5; cada par con λ=2.
+# Garantiza "comparación total": nadie pelea siempre contra el mismo dúo.
+_BIBD_6_3_2_BLOCKS: tuple[tuple[int, int, int], ...] = (
+    (0, 1, 2),
+    (0, 1, 3),
+    (0, 2, 4),
+    (0, 3, 5),
+    (0, 4, 5),
+    (1, 2, 5),
+    (1, 3, 4),
+    (1, 4, 5),
+    (2, 3, 4),
+    (2, 3, 5),
+)
+
+
+def method_exposure_counts(
+    traces: list[dict[str, Any]] | None,
+    *,
+    pool: list[str] | tuple[str, ...] | None = None,
+    participant_id: str | None = None,
+) -> dict[str, int]:
+    """Cuenta cuántas veces se mostró cada técnica (trazas compare/chat)."""
+    methods = [str(m).strip() for m in (pool or CANONICAL_COMPARE) if m and str(m).strip()]
+    counts = {m: 0 for m in methods}
+    pid = (participant_id or "").strip() or None
+    for row in traces or []:
+        if pid and str(row.get("participant_id") or "") != pid:
+            continue
+        mid = str(row.get("method_id") or "").strip()
+        if mid in counts:
+            counts[mid] += 1
+    return counts
+
+
+def compare_triples_from_traces(
+    traces: list[dict[str, Any]] | None,
+    *,
+    participant_id: str | None = None,
+) -> list[frozenset[str]]:
+    """Ternas ya jugadas: agrupa method_id por (query_id|conversation_id)."""
+    pid = (participant_id or "").strip() or None
+    buckets: dict[str, set[str]] = {}
+    for row in traces or []:
+        if pid and str(row.get("participant_id") or "") != pid:
+            continue
+        mid = str(row.get("method_id") or "").strip()
+        if not mid:
+            continue
+        qid = str(row.get("query_id") or "").strip()
+        cid = str(row.get("conversation_id") or row.get("session_id") or "").strip()
+        key = qid or cid or f"row:{id(row)}"
+        buckets.setdefault(key, set()).add(mid)
+    out: list[frozenset[str]] = []
+    for methods in buckets.values():
+        if len(methods) >= COMPARE_PARALLEL:
+            # Si hubo >3 (reintentos), nos quedamos con las 3 primeras ordenadas
+            # solo como firma de terna; el caller usa frozenset de tamaño 3 si aplica.
+            frozen = frozenset(methods)
+            if len(frozen) == COMPARE_PARALLEL:
+                out.append(frozen)
+            elif len(frozen) > COMPARE_PARALLEL:
+                # firma estable de las 3 lexicográficamente menores (fallback).
+                out.append(frozenset(sorted(frozen)[:COMPARE_PARALLEL]))
+    return out
+
+
+def _spread(counts: dict[str, int], keys: list[str]) -> int:
+    if not keys:
+        return 0
+    vals = [int(counts.get(k) or 0) for k in keys]
+    return max(vals) - min(vals)
+
+
+def _pair_key(a: str, b: str) -> tuple[str, str]:
+    return (a, b) if a <= b else (b, a)
+
+
+def pair_exposure_counts(
+    triples: list[frozenset[str]] | None,
+) -> dict[tuple[str, str], int]:
+    """Cuántas veces ya co-apareció cada par de técnicas."""
+    from itertools import combinations
+
+    counts: dict[tuple[str, str], int] = {}
+    for triple in triples or []:
+        for a, b in combinations(sorted(triple), 2):
+            key = _pair_key(a, b)
+            counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def freeze_six_compare_plan(seed: str) -> list[list[str]]:
+    """Plan de 10 ternas BIBD(6,3,2) permutado por seed.
+
+    - Cada técnica aparece exactamente 5 veces.
+    - Cada par de técnicas co-aparece exactamente 2 veces.
+    - El orden de bloques y el etiquetado de puntos dependen del seed
+      (cada tester ve un orden distinto, misma estructura).
+    """
+    labels = shuffle_methods(list(CANONICAL_COMPARE), f"{seed}|labels")
+    block_ids = shuffle_methods(
+        [str(i) for i in range(len(_BIBD_6_3_2_BLOCKS))],
+        f"{seed}|blocks",
+    )
+    plan: list[list[str]] = []
+    for block_id in block_ids:
+        idxs = _BIBD_6_3_2_BLOCKS[int(block_id)]
+        plan.append([labels[i] for i in idxs])
+    return plan
+
+
+def compare_triple(pool: list[str] | tuple[str, ...], turn: int, seed: str = "") -> list[str]:
+    """Elige hasta 3 técnicas del pool (rotación modular sobre C(n,3)).
+
+    En campaña freeze_six preferí el plan BIBD (`freeze_six_compare_plan`).
     """
     from itertools import combinations
 
@@ -396,20 +510,147 @@ def compare_triple(pool: list[str] | tuple[str, ...], turn: int, seed: str = "")
     return list(combos[idx])
 
 
+def compare_triple_balanced(
+    pool: list[str] | tuple[str, ...],
+    turn: int,
+    seed: str = "",
+    *,
+    user_counts: dict[str, int] | None = None,
+    global_counts: dict[str, int] | None = None,
+    used_triples: list[frozenset[str]] | None = None,
+    user_max_spread: int = USER_EXPOSURE_MAX_SPREAD,
+    global_max_spread: int = GLOBAL_EXPOSURE_MAX_SPREAD,
+) -> list[str]:
+    """Elige terna con comparación cruzada + balance de exposición.
+
+    Fase 1 (primeras 10 compares freeze_six): plan BIBD(6,3,2).
+    Fase 2 (después, indefinida): greedy continuo que:
+      - cubre ternas/pares poco vistos (comparativa general),
+      - mantiene spread de cantidades usuario/global.
+
+    El índice BIBD usa ``len(used_triples)`` si viene historial; si no, ``turn``.
+    """
+    from collections import Counter
+    from itertools import combinations
+
+    methods = [str(item).strip() for item in pool if item and str(item).strip()]
+    unique: list[str] = []
+    for method_id in methods:
+        if method_id not in unique:
+            unique.append(method_id)
+    if len(unique) <= COMPARE_PARALLEL:
+        return unique
+
+    is_freeze = (
+        len(unique) == len(CANONICAL_COMPARE) and set(unique) == set(CANONICAL_COMPARE)
+    )
+    prior_triples = list(used_triples) if used_triples is not None else None
+    if is_freeze:
+        # Progreso = max(trazas ya jugadas, índice gold). Si aún no hay trazas
+        # pero el índice gold avanzó, igual hay que pasar al siguiente bloque.
+        hist_n = len(prior_triples) if prior_triples is not None else 0
+        bibd_idx = max(hist_n, max(0, int(turn)))
+        if bibd_idx < len(_BIBD_6_3_2_BLOCKS):
+            plan = freeze_six_compare_plan(seed or "elm")
+            return list(plan[bibd_idx])
+
+    # Fase continua: historial de ternas (si no hay, sintetizar desde BIBD+vacío).
+    if prior_triples is None:
+        prior_triples = []
+        if is_freeze:
+            prior_triples = [frozenset(t) for t in freeze_six_compare_plan(seed or "elm")]
+
+    base_user = {m: int((user_counts or {}).get(m) or 0) for m in unique}
+    if user_counts is None and prior_triples:
+        # Exposición implícita desde ternas previas.
+        for triple in prior_triples:
+            for mid in triple:
+                if mid in base_user:
+                    base_user[mid] += 1
+    base_global = {m: int((global_counts or {}).get(m) or 0) for m in unique}
+    pair_counts = pair_exposure_counts(prior_triples)
+    triple_counts = Counter(frozenset(t) for t in prior_triples)
+    all_pairs = [_pair_key(a, b) for a, b in combinations(unique, 2)]
+    combos = list(combinations(unique, COMPARE_PARALLEL))
+    ranked: list[tuple[tuple[int, ...], tuple[str, ...]]] = []
+    for combo in combos:
+        frozen = frozenset(combo)
+        u = dict(base_user)
+        g = dict(base_global)
+        for mid in combo:
+            u[mid] = u.get(mid, 0) + 1
+            g[mid] = g.get(mid, 0) + 1
+        user_spread = _spread(u, unique)
+        global_spread = _spread(g, unique)
+        user_sum = sum(base_user[m] for m in combo)
+        global_sum = sum(base_global[m] for m in combo)
+        user_penalty = 0 if user_spread <= max(0, int(user_max_spread)) else user_spread
+        global_penalty = (
+            0 if global_spread <= max(0, int(global_max_spread)) else global_spread
+        )
+        triple_reuse = int(triple_counts.get(frozen, 0))
+        pair_after: list[int] = []
+        for a, b in combinations(sorted(combo), 2):
+            key = _pair_key(a, b)
+            pair_after.append(int(pair_counts.get(key, 0)) + 1)
+        pair_max = max(pair_after) if pair_after else 0
+        pair_sum = sum(pair_after)
+        # Spread de TODOS los pares del pool si aplicáramos esta terna.
+        pair_projected = dict(pair_counts)
+        for a, b in combinations(sorted(combo), 2):
+            key = _pair_key(a, b)
+            pair_projected[key] = int(pair_projected.get(key, 0)) + 1
+        pair_vals = [int(pair_projected.get(p, 0)) for p in all_pairs]
+        pair_spread = (max(pair_vals) - min(pair_vals)) if pair_vals else 0
+        # turn efectivo para desempate: compares ya hechas.
+        step = len(prior_triples) if prior_triples is not None else int(turn)
+        tie = (_hash_seed(f"{seed}|{step}|{'|'.join(combo)}")) & 0xFFFFFFFF
+        score = (
+            triple_reuse,  # primero agotar las 20 ternas posibles
+            pair_max,  # no dejar un par hiper-frecuente
+            pair_spread,  # pares lo más parejos posible
+            pair_sum,
+            user_penalty,
+            user_spread,
+            user_sum,
+            global_penalty,
+            global_spread,
+            global_sum,
+            tie,
+        )
+        ranked.append((score, combo))
+    ranked.sort(key=lambda row: row[0])
+    return list(ranked[0][1])
+
+
 def campaign_methods_for_turn(
     assigned_method_ids: list[str] | tuple[str, ...] | None,
     turn: int,
     seed: str = "",
     cap: int = COMPARE_PARALLEL,
+    *,
+    user_counts: dict[str, int] | None = None,
+    global_counts: dict[str, int] | None = None,
+    used_triples: list[frozenset[str]] | None = None,
 ) -> list[str]:
-    """Terna del turno gold: misma lógica que el front `campaignMethodsForTurn`.
+    """Terna del turno: BIBD (10) y luego rotación continua (espejo front).
 
-    Si el bloque asignado no cubre freeze_six, usa el pool canónico de 6.
+    - Primeras 10 compares freeze_six → plan BIBD (comparación total).
+    - Después → greedy infinito: nuevas ternas/pares + topes de cantidad.
+    ``turn`` solo baraja A/B/C; el progreso BIBD mira ``used_triples``.
     """
     assigned = [str(item).strip() for item in (assigned_method_ids or []) if item and str(item).strip()]
     pool = assigned if covers_freeze_six(assigned) else list(CANONICAL_COMPARE)
-    triple = compare_triple(pool, turn, seed)[: max(1, int(cap))]
-    return shuffle_methods(triple, f"{seed or 'elm'}-{int(turn)}")
+    triple = compare_triple_balanced(
+        pool,
+        turn,
+        seed,
+        user_counts=user_counts,
+        global_counts=global_counts,
+        used_triples=used_triples,
+    )[: max(1, int(cap))]
+    step = len(used_triples) if used_triples is not None else int(turn)
+    return shuffle_methods(triple, f"{seed or 'elm'}-{step}")
 
 CODEBOOK = [
     {"key": "participant_id", "desc": "Identificador interno del tester."},

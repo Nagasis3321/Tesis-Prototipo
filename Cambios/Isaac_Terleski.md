@@ -719,6 +719,26 @@ Append-only. Plantilla: [`_plantilla-entrada.md`](_plantilla-entrada.md).
 
 ---
 
+## 2026-11-26 — Comparación total freeze_six (BIBD + fase continua)
+- Autor: Isaac
+- Ámbito: prototipo/lab | prototipo/web | tests
+- Qué se hizo:
+  - Fase 1: 10 ternas BIBD(6,3,2) — cada técnica 5×; cada par 2×.
+  - Fase 2: tras el plan, greedy infinito (ternas/pares + spread ≤7/≤20).
+  - El progreso post-gold usa `len(used_triples)`, no el índice gold congelado.
+  - Front espeja ambas fases; tests de estabilidad en 20 compares extra.
+- Por qué:
+  - Mantener comparativa general equilibrada también en consultas libres.
+- Archivos tocados:
+  - `prototipo/lab/seed.py`, `prototipo/lab/service.py`
+  - `prototipo/web/src/app/campaign-methods.ts`
+  - `prototipo/tests/test_compare_triple.py`, `freeze_six.yaml`
+- Cómo verificar:
+  - `py -3 -m pytest prototipo/tests/test_compare_triple.py -q`
+- Estado: hecho
+
+---
+
 ## 2026-11-26 — Limpieza del repo + foco app 1.2 + métricas “elegidas”
 - Autor: Isaac
 - Ámbito: repo | prototipo/web | prototipo/lab | docs

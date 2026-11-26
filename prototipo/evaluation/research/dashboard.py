@@ -72,10 +72,14 @@ def _human_index(snapshot: dict[str, Any]) -> dict[tuple[str, str], dict[str, An
         likert = row.get("likert") if isinstance(row.get("likert"), dict) else {}
         if likert:
             bucket["likert"] = likert
+            util = likert.get("utilidad")
+            comp = likert.get("completitud")
+            if isinstance(util, (int, float)):
+                bucket["likert_utilidad"] = float(util)
+            if isinstance(comp, (int, float)):
+                bucket["likert_completitud"] = float(comp)
             overall = likert.get("overall")
             if overall is None:
-                util = likert.get("utilidad")
-                comp = likert.get("completitud")
                 nums = [n for n in (util, comp) if isinstance(n, (int, float))]
                 overall = sum(nums) / len(nums) if nums else None
             bucket["likert_overall"] = overall
@@ -125,6 +129,8 @@ def _enrich_row(
     hum = human.get((qh, technique), {})
     item["likert"] = hum.get("likert")
     item["likert_overall"] = hum.get("likert_overall")
+    item["likert_utilidad"] = hum.get("likert_utilidad")
+    item["likert_completitud"] = hum.get("likert_completitud")
     item["preferred"] = hum.get("preferred")
     if not item.get("query_id"):
         item["query_id"] = hum.get("query_id") or tax.get("gold_id")
@@ -238,15 +244,55 @@ def _technique_rollups(
         tokens_in = _mean(
             [float(r["tokens_pre"] or r.get("tokens_in") or 0) for r in items if r.get("tokens_pre") is not None]
         )
+
+        def _tok_in(r: dict[str, Any]) -> float | None:
+            for key in ("tokens_post", "tokens_in", "tokens_pre"):
+                if r.get(key) is not None:
+                    try:
+                        return float(r[key])
+                    except (TypeError, ValueError):
+                        return None
+            return None
+
+        def _tok_out(r: dict[str, Any]) -> float | None:
+            if r.get("tokens_out") is None:
+                return None
+            try:
+                return float(r["tokens_out"])
+            except (TypeError, ValueError):
+                return None
+
+        tokens_in_vals = [v for v in (_tok_in(r) for r in items) if v is not None]
+        tokens_out_vals = [v for v in (_tok_out(r) for r in items) if v is not None]
+        cost_vals = [
+            float(r["cost_claude_usd"])
+            for r in items
+            if r.get("cost_claude_usd") is not None
+        ]
         faith = _mean([float(r["faithfulness"]) for r in items if r.get("faithfulness") is not None])
         relev = _mean(
             [float(r["answer_relevancy"]) for r in items if r.get("answer_relevancy") is not None]
         )
-        likert = stats.get("likert_mean")
-        if likert is None:
-            likert = _mean(
-                [float(r["likert_overall"]) for r in items if r.get("likert_overall") is not None]
-            )
+        # Media del corte filtrado (todas las puntuaciones de la técnica), no el stats global.
+        overall_vals = [
+            float(r["likert_overall"]) for r in items if r.get("likert_overall") is not None
+        ]
+        util_vals = [
+            float(r["likert_utilidad"]) for r in items if r.get("likert_utilidad") is not None
+        ]
+        comp_vals = [
+            float(r["likert_completitud"]) for r in items if r.get("likert_completitud") is not None
+        ]
+        likert = _mean(overall_vals)
+        if likert is None and stats.get("likert_mean") is not None:
+            likert = float(stats["likert_mean"])
+        likert_util = _mean(util_vals)
+        if likert_util is None and stats.get("likert_utilidad_mean") is not None:
+            likert_util = float(stats["likert_utilidad_mean"])
+        likert_comp = _mean(comp_vals)
+        if likert_comp is None and stats.get("likert_completitud_mean") is not None:
+            likert_comp = float(stats["likert_completitud_mean"])
+        n_likert = len(overall_vals) or int(stats.get("n_likert") or 0)
         win = stats.get("win_rate")
         t_comp_s = _ms_to_s(t_comp)
         t_inf_s = _ms_to_s(t_inf)
@@ -267,6 +313,8 @@ def _technique_rollups(
                 "pipeline": tid,
                 "n": len(items),
                 "tokens_in_mean": _round(tokens_in, 1),
+                "tokens_in_sum": int(round(sum(tokens_in_vals))) if tokens_in_vals else 0,
+                "tokens_out_sum": int(round(sum(tokens_out_vals))) if tokens_out_vals else 0,
                 "cr_pct": _round(cr, 2),
                 "t_comp_s": t_comp_s,
                 "t_inf_s": t_inf_s,
@@ -283,6 +331,7 @@ def _technique_rollups(
                     6,
                 ),
                 "cost_claude_usd": _round(cost, 6),
+                "cost_sum_usd": _round(sum(cost_vals), 6) if cost_vals else None,
                 "cost_1k_usd": _round((cost or 0) * 1000, 4) if cost is not None else None,
                 "faithfulness": _round(faith, 4),
                 "answer_relevancy": _round(relev, 4),
@@ -291,12 +340,69 @@ def _technique_rollups(
                     4,
                 ),
                 "likert_mean": _round(float(likert), 3) if isinstance(likert, (int, float)) else None,
+                "likert_utilidad_mean": (
+                    _round(float(likert_util), 3) if isinstance(likert_util, (int, float)) else None
+                ),
+                "likert_completitud_mean": (
+                    _round(float(likert_comp), 3) if isinstance(likert_comp, (int, float)) else None
+                ),
+                "n_likert": n_likert,
                 "win_rate": _round(float(win), 4) if isinstance(win, (int, float)) else None,
                 "efficiency_usd_per_s": _round(efficiency, 6),
                 "speed": _speed_score(t_total_s),
             }
         )
     return out
+
+
+def _view_likert(rows: list[dict[str, Any]], rollups: list[dict[str, Any]]) -> dict[str, Any]:
+    """Análisis humano Likert: KPIs, ranking y series por técnica."""
+    scored = [r for r in rows if r.get("likert_overall") is not None]
+    overall_vals = [float(r["likert_overall"]) for r in scored]
+    util_vals = [float(r["likert_utilidad"]) for r in scored if r.get("likert_utilidad") is not None]
+    comp_vals = [
+        float(r["likert_completitud"]) for r in scored if r.get("likert_completitud") is not None
+    ]
+    dist = {str(star): 0 for star in range(1, 6)}
+    for value in overall_vals:
+        star = max(1, min(5, int(round(value))))
+        dist[str(star)] += 1
+
+    techniques = []
+    for row in rollups:
+        techniques.append(
+            {
+                "technique_id": row["technique_id"],
+                "n": row.get("n") or 0,
+                "n_likert": row.get("n_likert") or 0,
+                "likert_mean": row.get("likert_mean"),
+                "likert_utilidad_mean": row.get("likert_utilidad_mean"),
+                "likert_completitud_mean": row.get("likert_completitud_mean"),
+                "win_rate": row.get("win_rate"),
+            }
+        )
+    ranking = sorted(
+        [t for t in techniques if t.get("likert_mean") is not None],
+        key=lambda item: float(item["likert_mean"]),
+        reverse=True,
+    )
+    best = ranking[0] if ranking else None
+    worst = ranking[-1] if ranking else None
+    return {
+        "kpis": {
+            "n_likert": len(scored),
+            "mean_overall": _round(_mean(overall_vals), 3),
+            "mean_utilidad": _round(_mean(util_vals), 3),
+            "mean_completitud": _round(_mean(comp_vals), 3),
+            "best_technique_id": best["technique_id"] if best else None,
+            "best_likert_mean": best["likert_mean"] if best else None,
+            "worst_technique_id": worst["technique_id"] if worst else None,
+            "worst_likert_mean": worst["likert_mean"] if worst else None,
+        },
+        "distribution": [{"score": int(k), "n": v} for k, v in dist.items()],
+        "techniques": techniques,
+        "ranking": ranking,
+    }
 
 
 def _view1(rollups: list[dict[str, Any]]) -> dict[str, Any]:
@@ -690,6 +796,7 @@ def dashboard(
         "n_total": len(enriched),
         "view1": _view1(rollups),
         "view2": _view2(filtered, rollups),
+        "view_likert": _view_likert(filtered, rollups),
         "view3": _view3(filtered, rollups),
         "view4": _view4(filtered, tech_filter or tech_ids),
         "view5": _view5(filtered, rollups, monthly_volume=monthly_volume),

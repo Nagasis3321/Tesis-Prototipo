@@ -3,7 +3,7 @@
   <app-page-frame
     kicker="Paso 3"
     title="Resumen de chats"
-    lead="En esta vista podrás ver el detalle de las técnicas que se utilizaron para crear cada respuesta a tus consultas, incluyendo qué técnica actuó mejor en tiempo, recorte de información, costo y métricas RAGAS."
+    lead="Detalle de las técnicas por respuesta (tiempo, recorte, costo, RAGAS). Posate sobre rótulos y cifras para ver qué significan."
     [wide]="true"
     [fill]="true"
     [collapsibleHeader]="true"
@@ -162,8 +162,8 @@
                         </div>
                         <dl class="ficha">
                           <div [class.best]="isBest(opt, 'compressionPct')">
-                            <dt>Compresión</dt>
-                            <dd>
+                            <dt><app-tip [text]="tips.compresionPct" label="Compresión">Compresión</app-tip></dt>
+                            <dd [attr.title]="tips.compresionPct">
                               {{ compressionLine(opt) }}
                               @if (isBest(opt, "compressionPct")) {
                                 <span class="best-tag">mejor</span>
@@ -171,8 +171,13 @@
                             </dd>
                           </div>
                           <div [class.best]="isBest(opt, 'tokensReducedTo') || isBest(opt, 'tokensCut')">
-                            <dt>Contexto</dt>
-                            <dd>
+                            <dt>
+                              <app-tip
+                                text="Tokens de contexto antes → después de comprimir, y cuántos se cortaron."
+                                label="Contexto"
+                              >Contexto</app-tip>
+                            </dt>
+                            <dd title="Tokens de contexto antes → después de comprimir, y cuántos se cortaron.">
                               {{ tokensLine(opt) }}
                               @if (isBest(opt, "tokensReducedTo") || isBest(opt, "tokensCut")) {
                                 <span class="best-tag">mejor</span>
@@ -180,8 +185,8 @@
                             </dd>
                           </div>
                           <div [class.best]="isBest(opt, 'reduceMs')">
-                            <dt>T_comp</dt>
-                            <dd>
+                            <dt><app-tip [text]="tips.tComp" label="T_comp">T_comp</app-tip></dt>
+                            <dd [attr.title]="tips.tComp">
                               {{ fmtMs(opt.reduceMs) }}
                               @if (isBest(opt, "reduceMs")) {
                                 <span class="best-tag">mejor</span>
@@ -189,8 +194,8 @@
                             </dd>
                           </div>
                           <div [class.best]="isBest(opt, 'llmMs')">
-                            <dt>T_inf</dt>
-                            <dd>
+                            <dt><app-tip [text]="tips.tInf" label="T_inf">T_inf</app-tip></dt>
+                            <dd [attr.title]="tips.tInf">
                               {{ fmtMs(opt.llmMs ?? opt.latencyMs) }}
                               @if (isBest(opt, "llmMs")) {
                                 <span class="best-tag">mejor</span>
@@ -198,8 +203,8 @@
                             </dd>
                           </div>
                           <div [class.best]="isBest(opt, 'tokensIn')">
-                            <dt>Tokens LLM</dt>
-                            <dd>
+                            <dt><app-tip [text]="tips.tokensInOut" label="Tokens LLM">Tokens LLM</app-tip></dt>
+                            <dd [attr.title]="tips.tokensInOut">
                               {{ fmtNum(opt.tokensIn) }} in · {{ fmtNum(opt.tokensOut) }} out
                               @if (isBest(opt, "tokensIn")) {
                                 <span class="best-tag">mejor</span>
@@ -207,8 +212,13 @@
                             </dd>
                           </div>
                           <div [class.best]="isBest(opt, 'ragas')">
-                            <dt>RAGAS</dt>
-                            <dd>
+                            <dt>
+                              <app-tip
+                                text="Scores automáticos RAGAS (p. ej. Faithfulness / Relevancy). 0–1; más alto suele ser mejor anclaje al contexto."
+                                label="RAGAS"
+                              >RAGAS</app-tip>
+                            </dt>
+                            <dd title="Scores automáticos RAGAS (Faithfulness / Relevancy), escala 0–1.">
                               {{ ragasLine(opt) }}
                               @if (isBest(opt, "ragas")) {
                                 <span class="best-tag">mejor</span>
@@ -216,8 +226,8 @@
                             </dd>
                           </div>
                           <div [class.best]="isBest(opt, 'costClaudeUsd') || isBest(opt, 'costGroqUsd')">
-                            <dt>Costo est.</dt>
-                            <dd>
+                            <dt><app-tip [text]="tips.usdConsulta" label="Costo est.">Costo est.</app-tip></dt>
+                            <dd [attr.title]="tips.usdConsulta">
                               Claude {{ fmtUsd(opt.costClaudeUsd) }} · Groq {{ fmtUsd(opt.costGroqUsd) }}
                               @if (isBest(opt, "costClaudeUsd") || isBest(opt, "costGroqUsd")) {
                                 <span class="best-tag">mejor</span>
@@ -245,7 +255,12 @@
             >
               <header class="panel-head">
                 <div>
-                  <p class="panel-kicker">Gráfico e información</p>
+                  <p class="panel-kicker">
+                    <app-tip
+                      text="Radar comparativo de las opciones A/B/C: ejes de RAGAS y compresión. Expandí para ver el contraste entre técnicas de esta pregunta."
+                      label="Gráfico e información"
+                    >Gráfico e información</app-tip>
+                  </p>
                   <p class="chart-hint">Comparativa RAGAS y compresión de las opciones</p>
                 </div>
                 <button

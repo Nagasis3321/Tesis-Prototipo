@@ -6,6 +6,8 @@ import { AnswerRichTextComponent } from "../../components/answer-rich-text/answe
 import { AuditStatsModalComponent } from "../../components/audit-stats-modal/audit-stats-modal.component";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
 import { ParticipantProgressComponent } from "../../components/participant-progress/participant-progress.component";
+import { TipComponent } from "../../components/tip/tip.component";
+import { TIPS } from "../../metric-tips";
 import {
   RagasRadarComponent,
   RagasRadarSeries,
@@ -45,11 +47,13 @@ interface QueryEntry {
     AnswerRichTextComponent,
     RagasRadarComponent,
     AuditStatsModalComponent,
+    TipComponent,
   ],
   templateUrl: "./resumen.view.html",
   styleUrl: "./resumen.view.css",
 })
 export class ResumenViewComponent implements OnInit, OnDestroy {
+  protected readonly tips = TIPS;
   protected readonly lab = inject(LabStore);
   protected readonly session = inject(ParticipantSessionStore);
   private readonly chatApi = inject(ChatService);

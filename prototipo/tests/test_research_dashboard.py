@@ -248,6 +248,11 @@ def test_dashboard_five_views_and_filters():
     heat = {row["doc_typology"]: row["values"] for row in payload["view4"]["heatmap"]}
     assert heat["listas_requisitos"]["identity"] is not None
     assert heat["fechas_calendarios"]["truncate_chars"] is not None
+    likert_view = payload["view_likert"]
+    assert likert_view["kpis"]["n_likert"] >= 1
+    assert likert_view["techniques"]
+    assert sum(item["n"] for item in likert_view["distribution"]) == likert_view["kpis"]["n_likert"]
+    assert likert_view["ranking"]
     assert payload["view3"]["divergences"]
     confusion = payload["view3"]["confusion"]
     assert "high_high" in confusion

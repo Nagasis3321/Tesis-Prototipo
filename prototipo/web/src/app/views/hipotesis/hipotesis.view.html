@@ -1,7 +1,7 @@
 <app-page-frame
   kicker="Admin · 09"
   title="Auditoría y Business Intelligence"
-  lead="Tablero tesista: trade-off de las políticas de compresión, latencia del hardware base, correlación Likert–RAGAS, tipología documental y reglas para producción de ElMisio."
+  lead="Tablero tesista: cada pestaña responde una pregunta. Posate sobre cifras y rótulos (p. ej. Resumen, T_comp, ΔC) para ver qué significan."
   [chips]="chips()"
   [wide]="true"
   [fill]="true"
@@ -20,8 +20,12 @@
     <section class="block control" [class.collapsed]="!filtersOpen()" aria-label="Filtros globales">
       <header class="block-head">
         <div>
-          <h2>Barra de control</h2>
-          <p>Segmentan las {{ nLabel() }}. Quedan en esta sesión del navegador y aplican a las cinco vistas.</p>
+          <h2>
+            <app-tip [text]="'Filtran las ' + nLabel() + '. Se guardan en esta sesión y aplican a todas las pestañas.'" label="Barra de control">
+              Barra de control
+            </app-tip>
+          </h2>
+          <p>Segmentan las {{ nLabel() }}. Quedan en esta sesión del navegador y aplican a todas las vistas.</p>
         </div>
         <button type="button" class="btn" (click)="toggleFilters()">
           {{ filtersOpen() ? "Comprimir filtros" : "Mostrar filtros" }}
@@ -33,7 +37,7 @@
         <div class="control-body">
         <div class="filter-grid">
           <label class="field">
-            <span>Organismo público</span>
+            <span title="Filtra por organismo de la consulta gold.">Organismo público</span>
             <select name="organismo" [(ngModel)]="organismo" (ngModelChange)="onOrganismo()">
               <option value="">Todos</option>
               @for (org of organismos(); track org) {
@@ -42,7 +46,7 @@
             </select>
           </label>
           <label class="field">
-            <span>Satisfacción Likert</span>
+            <span title="Recorta instancias según la valoración Likert del tester.">Satisfacción Likert</span>
             <select name="likert" [(ngModel)]="likertPreset" (ngModelChange)="onLikert()">
               <option value="all">Todas las valoraciones</option>
               <option value="lt3">Solo &lt; 3 estrellas</option>
@@ -51,7 +55,7 @@
             </select>
           </label>
           <label class="field">
-            <span>Volumen mensual (vista 5)</span>
+            <span title="Solo afecta la proyección mensual de la pestaña Producción.">Volumen mensual (Producción)</span>
             <input
               type="number"
               name="volume"
@@ -63,7 +67,7 @@
           </label>
         </div>
         <div class="filter-row">
-          <p class="filter-label">Complejidad de consulta</p>
+          <p class="filter-label" title="Complejidad anotada de la consulta gold.">Complejidad de consulta</p>
           <div class="chips">
             @for (item of complexityFacets(); track item.id) {
               <button type="button" class="chip" [class.on]="isOn(complexities, item.id)" (click)="toggleComplexity(item.id)">
@@ -73,7 +77,9 @@
           </div>
         </div>
         <div class="filter-row">
-          <p class="filter-label">Políticas a comparar (2 a 6)</p>
+          <p class="filter-label" title="Elegí 2 a 6 políticas. Los gráficos y el resumen solo comparan las seleccionadas.">
+            Políticas a comparar (2 a 6)
+          </p>
           <div class="chips scroller">
             @for (id of techniqueFacets(); track id) {
               <button type="button" class="chip" [class.on]="isOn(techniques, id)" (click)="toggleTechnique(id)">
@@ -89,8 +95,16 @@
 
     <nav class="tabs" aria-label="Vistas del tablero">
       @for (item of tabs; track item.id) {
-        <button type="button" class="tab" [class.on]="tab() === item.id" (click)="setTab(item.id)">
-          <b>{{ item.label }}</b>
+        <button
+          type="button"
+          class="tab"
+          [class.on]="tab() === item.id"
+          [attr.title]="item.hint"
+          (click)="setTab(item.id)"
+        >
+          <b>
+            <app-tip [text]="item.hint" [label]="item.label">{{ item.label }}</app-tip>
+          </b>
           <span>{{ item.hint }}</span>
         </button>
       }
@@ -101,75 +115,176 @@
       <section class="block">
         <header class="block-head">
           <div>
-            <h2>Resumen ejecutivo: matriz de trade-off (costo vs. latencia vs. fidelidad)</h2>
-            <p>Cuadrante buscado: alta fidelidad, baja latencia y burbuja grande (%CR).</p>
+            <h2>
+              <app-tip [text]="tips.ejecutivo" label="Ejecutivo">Ejecutivo · lectura horizontal</app-tip>
+            </h2>
+            <p>
+              Cada <strong>fila</strong> es una técnica, siempre en el mismo orden.
+              Leé de izquierda a derecha: tiempo → compr. → USD → fidelidad RAGAS → selecciones.
+              <strong>Verde = mejor</strong> en esa columna; <strong>rojo = peor</strong>.
+              Fidelidad no es “gusto”: es anclaje al contexto (Faithfulness).
+            </p>
           </div>
         </header>
+
+        <div class="legend-traffic" aria-label="Leyenda de colores">
+          <span class="traffic good">Verde · mejor</span>
+          <span class="traffic mid">Ámbar · intermedio</span>
+          <span class="traffic bad">Rojo · peor</span>
+          <span class="traffic note-inline">Tiempo/USD: barra corta = mejor. Compr./fidelidad/selec.: barra larga = mejor.</span>
+        </div>
+
         <div class="kpis">
           <article class="kpi">
-            <span>Ahorro acumulado ΣΔC</span>
-            <b>{{ money(kpis().savingsUsd) }}</b>
+            <app-tip [text]="tips.ahorroDeltaC" label="Ahorro acumulado ΣΔC" [block]="true">
+              <span>Ahorro ΣΔC (suma del corte)</span>
+              <b>{{ money(kpis().savingsUsd) }}</b>
+              <small>USD ahorrados vs identity en el filtro actual</small>
+            </app-tip>
           </article>
           <article class="kpi">
-            <span>Compresión promedio %CR</span>
-            <b>{{ kpiCr() }}</b>
+            <app-tip [text]="tips.compresionPct" label="Compresión promedio %CR" [block]="true">
+              <span>%CR medio (solo políticas que comprimen)</span>
+              <b>{{ kpiCr() }}</b>
+              <small>No incluye identity; no mide calidad</small>
+            </app-tip>
           </article>
           <article class="kpi">
-            <span>Faithfulness RAGAS</span>
-            <b>{{ num(kpis().meanFaithfulness, 3) }}</b>
+            <app-tip [text]="tips.faithfulness" label="Faithfulness RAGAS" [block]="true">
+              <span>Faithfulness medio</span>
+              <b>{{ num(kpis().meanFaithfulness, 3) }}</b>
+              <small>0–1 · anclaje al contexto (detalle en Cuali)</small>
+            </app-tip>
           </article>
           <article class="kpi">
-            <span>Win-rate humano</span>
-            <b>{{ pct(kpis().meanWinRate) }}</b>
+            <app-tip [text]="tips.winRate" label="Win-rate humano" [block]="true">
+              <span>Win-rate humano medio</span>
+              <b>{{ pct(kpis().meanWinRate) }}</b>
+              <small>% de veces elegida en compare (detalle en Likert)</small>
+            </app-tip>
           </article>
         </div>
-        <div class="charts-2">
-          <div class="chart-box">
-            <h3>Burbujas · fidelidad vs overhead temporal</h3>
-            <svg viewBox="0 0 420 260" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dispersión de trade-off">
-              <line class="axis" x1="36" y1="214" x2="384" y2="214" />
-              <line class="axis" x1="36" y1="36" x2="36" y2="214" />
-              <text class="axis-label" x="210" y="242">T_total (s)</text>
-              <text class="axis-label" x="8" y="22">Faithfulness</text>
-              @for (dot of bubbles(); track $index) {
-                <circle [attr.cx]="dot.cx" [attr.cy]="dot.cy" [attr.r]="dot.r" [attr.fill]="dot.color" fill-opacity="0.85">
-                  <title>{{ dot.title }}</title>
-                </circle>
-              }
-            </svg>
-          </div>
-          <div class="chart-box">
-            <h3>Radar · balance de técnicas</h3>
-            <svg viewBox="0 0 420 400" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Radar comparativo">
-              @for (ring of radarGuides(); track $index) {
-                <polygon class="radar-guide" [attr.points]="ring" />
-              }
-              @for (poly of radarPolys(); track poly.id) {
-                <polygon class="radar-poly" [attr.points]="poly.points" [attr.stroke]="poly.color" [attr.fill]="poly.color" />
-              }
-              @for (lab of radarLabels(); track lab.label) {
-                <text
-                  class="axis-label"
-                  [attr.x]="lab.x"
-                  [attr.y]="lab.y"
-                  [attr.text-anchor]="lab.anchor"
-                  [attr.dy]="lab.dy"
-                >{{ lab.label }}</text>
-              }
-            </svg>
+
+        <div class="explain findings-compact">
+          <h3>
+            <app-tip [text]="tips.resumen" label="Hallazgos del corte">Hallazgos del corte</app-tip>
+          </h3>
+          <p class="chart-caption">
+            Velocidad · Compresión · Fidelidad RAGAS · Likert (media 1–5 por técnica) · Selección.
+          </p>
+          <div class="highlight-sections compact">
+            @for (sec of executiveHighlightSections(); track sec.id) {
+              <section class="highlight-section" [attr.data-axis]="sec.id">
+                <header class="highlight-section-head">
+                  <h4>{{ sec.title }} <span>{{ sec.caption }}</span></h4>
+                </header>
+                <div class="highlight-grid pair">
+                  @for (h of sec.items; track h.id) {
+                    <article class="highlight" [attr.data-tone]="h.tone" [attr.title]="h.note + ' · ' + h.technique">
+                      <span class="highlight-title">{{ h.title }}</span>
+                      <strong class="highlight-tech">{{ h.technique }}</strong>
+                      <b class="highlight-value">{{ h.value }}</b>
+                    </article>
+                  }
+                </div>
+              </section>
+            }
           </div>
         </div>
-        <ul class="legend inline">
-          @for (item of legend(); track item.id) {
-            <li><span class="swatch" [style.background]="item.color"></span>{{ item.label }}</li>
+
+        <div class="matrix-wrap">
+          <h3>
+            <app-tip
+              text="Misma fila = misma técnica. Columnas compactas: tiempo, compresión, USD, fidelidad RAGAS (anclaje al contexto) y selecciones (win-rate). Verde = mejor en esa métrica; rojo = peor."
+              label="Matriz por técnica"
+            >
+              Matriz · una fila por técnica
+            </app-tip>
+          </h3>
+          <p class="chart-caption">
+            Orden fijo (identity → freeze_six). n = instancias. Selecciones = % elegida en compare. Fidelidad = Faithfulness RAGAS (0–1): fracción de afirmaciones respaldadas por el contexto; más alto = más anclado al contexto, no es Likert humano.
+          </p>
+          @if (!executiveMatrix().length) {
+            <p class="note">Sin métricas todavía. Corré comparaciones con las políticas filtradas.</p>
+          } @else {
+            <div class="exec-matrix" role="table" aria-label="Matriz tiempo tokens costo calidad selecciones">
+              <div class="exec-head" role="row">
+                <span role="columnheader">Técnica</span>
+                <div class="exec-metrics" role="presentation">
+                  <span role="columnheader" title="T_total = T_comp + T_inf. Verde = más rápida.">Tiempo</span>
+                  <span role="columnheader" title="% de tokens de contexto recortados. Verde = más recorte.">Compr.</span>
+                  <span role="columnheader" title="USD estimado por consulta. Verde = más barata.">USD</span>
+                  <span role="columnheader" title="Faithfulness RAGAS 0–1: proporción de afirmaciones de la respuesta respaldadas por el contexto. Más alto = más anclada; no es Likert. Barra = valor absoluto.">Fidelidad</span>
+                  <span role="columnheader" title="Win-rate: % de veces elegida en compare. Verde = más elegida.">Selec.</span>
+                </div>
+                <span role="columnheader" title="Comparación breve frente a no comprimir.">vs identity</span>
+              </div>
+              @for (row of executiveMatrix(); track row.id) {
+                <div class="exec-row" role="row" [attr.title]="row.hint">
+                  <div class="exec-name" role="cell">
+                    <strong>{{ row.label }}</strong>
+                    <small>{{ row.nLabel }}</small>
+                  </div>
+                  <div class="exec-metrics" role="group">
+                    <div class="exec-metric" role="cell" data-label="Tiempo">
+                      <span class="exec-metric-label">Tiempo</span>
+                      <div class="exec-metric-bar">
+                        <div class="contrast-track">
+                          <span class="contrast-fill" [style.width.%]="row.timePct" [style.background]="row.timeColor"></span>
+                        </div>
+                        <b>{{ row.timeLabel }}</b>
+                      </div>
+                    </div>
+                    <div class="exec-metric" role="cell" data-label="Compr.">
+                      <span class="exec-metric-label">Compr.</span>
+                      <div class="exec-metric-bar">
+                        <div class="contrast-track">
+                          <span class="contrast-fill" [style.width.%]="row.crPct" [style.background]="row.crColor"></span>
+                        </div>
+                        <b>{{ row.crLabel }}</b>
+                      </div>
+                    </div>
+                    <div class="exec-metric" role="cell" data-label="USD">
+                      <span class="exec-metric-label">USD</span>
+                      <div class="exec-metric-bar">
+                        <div class="contrast-track">
+                          <span class="contrast-fill" [style.width.%]="row.costPct" [style.background]="row.costColor"></span>
+                        </div>
+                        <b>{{ row.costLabel }}</b>
+                      </div>
+                    </div>
+                    <div class="exec-metric" role="cell" data-label="Fidelidad">
+                      <span class="exec-metric-label">Fidelidad</span>
+                      <div class="exec-metric-bar">
+                        <div class="contrast-track">
+                          <span class="contrast-fill" [style.width.%]="row.qualityPct" [style.background]="row.qualityColor"></span>
+                        </div>
+                        <b>{{ row.qualityLabel }}</b>
+                      </div>
+                    </div>
+                    <div class="exec-metric" role="cell" data-label="Selec.">
+                      <span class="exec-metric-label">Selec.</span>
+                      <div class="exec-metric-bar">
+                        <div class="contrast-track">
+                          <span class="contrast-fill" [style.width.%]="row.selectPct" [style.background]="row.selectColor"></span>
+                        </div>
+                        <b>{{ row.selectLabel }}</b>
+                      </div>
+                    </div>
+                  </div>
+                  <span class="exec-vs" role="cell">{{ row.vsIdentity }}</span>
+                </div>
+              }
+            </div>
           }
-        </ul>
+        </div>
+
         <app-data-table
-          title="Tabla general de desempate"
-          description="Una fila por técnica: tokens, compresión, tiempos, RAGAS, Likert, win-rate y costo estimado. El cursor sobre cada encabezado explica la métrica."
+          title="Tabla de desempate (números exactos)"
+          description="Misma muestra que la matriz. Posate sobre cada encabezado. Para desglose de tiempos o USD usá Latencia / Costo."
           exportName="bi-tradeoff"
           [columns]="v1Columns"
-          [rows]="tradeRows()"
+          [rows]="orderedTradeRowsPublic()"
           [trackBy]="trackTrade"
           emptyNote="Todavía no hay métricas acumuladas. Corré comparaciones y esperá RAGAS."
         />
@@ -180,68 +295,401 @@
       <section class="block">
         <header class="block-head">
           <div>
-            <h2>Auditoría de descomposición de latencias y costo de compresión local</h2>
-            <p>Hardware base: {{ hardware() }}</p>
+            <h2>
+              <app-tip [text]="tips.latencia" label="Latencia">Latencia · solo tiempos</app-tip>
+            </h2>
+            <p>Hardware base: {{ hardware() }}. Esta pestaña no muestra USD: solo descompone y compara tiempos entre técnicas.</p>
           </div>
         </header>
-        <h3>Barras apiladas · T_comp (local) + T_inf (API)</h3>
+
+        <div class="explain glossary">
+          <h3>Cómo leer este gráfico</h3>
+          <dl class="gloss">
+            <div>
+              <dt><app-tip [text]="tips.tComp" label="T_comp">T_comp</app-tip></dt>
+              <dd>{{ tips.tComp }}</dd>
+            </div>
+            <div>
+              <dt><app-tip [text]="tips.tInf" label="T_inf">T_inf</app-tip></dt>
+              <dd>{{ tips.tInf }}</dd>
+            </div>
+            <div>
+              <dt><app-tip [text]="tips.tTotal" label="T_total">T_total</app-tip></dt>
+              <dd>{{ tips.tTotal }}</dd>
+            </div>
+            <div>
+              <dt><app-tip [text]="tips.overhead" label="Overhead %">Overhead %</app-tip></dt>
+              <dd>{{ tips.overhead }}</dd>
+            </div>
+          </dl>
+          <p class="note">
+            En la barra apilada: tramo azul = T_comp (CPU local); tramo verde = T_inf (API).
+            El número a la derecha es T_total. Si el azul crece más de lo que achica el verde, comprimir no conviene en este hardware.
+          </p>
+        </div>
+
+        <h3>
+          <app-tip text="Cada fila es una técnica. El largo relativo muestra quién tarda más. Azul = comprimir; verde = LLM." label="Barras apiladas">
+            Barras apiladas · T_comp + T_inf
+          </app-tip>
+        </h3>
         <div class="stacked">
           @for (row of stacked(); track row.techniqueId) {
-            <div class="stacked-row">
+            <div class="stacked-row" [attr.title]="'T_total ' + num(row.tTotalS, 3) + ' s = T_comp ' + num(row.tCompS, 3) + ' + T_inf ' + num(row.tInfS, 3)">
               <span class="stacked-label">{{ methodLabel(row.techniqueId) }}</span>
-              <div class="stacked-bar" [title]="'Total ' + num(row.tTotalS, 3) + 's'">
-                <span class="seg tcomp" [style.width.%]="stackedWidth(row.tCompS)">T_comp {{ num(row.tCompS, 3) }}s</span>
-                <span class="seg tinf" [style.width.%]="stackedWidth(row.tInfS)">T_inf {{ num(row.tInfS, 3) }}s</span>
+              <div class="stacked-bar">
+                <span
+                  class="seg tcomp"
+                  [style.width.%]="stackedWidth(row.tCompS)"
+                  [attr.title]="tips.tComp + ' Valor: ' + num(row.tCompS, 3) + ' s'"
+                >T_comp {{ num(row.tCompS, 3) }}s</span>
+                <span
+                  class="seg tinf"
+                  [style.width.%]="stackedWidth(row.tInfS)"
+                  [attr.title]="tips.tInf + ' Valor: ' + num(row.tInfS, 3) + ' s'"
+                >T_inf {{ num(row.tInfS, 3) }}s</span>
               </div>
-              <b>{{ num(row.tTotalS, 3) }}s</b>
+              <b [attr.title]="tips.tTotal">{{ num(row.tTotalS, 3) }}s</b>
             </div>
+          } @empty {
+            <p class="note">Sin mediciones de latencia todavía.</p>
           }
         </div>
-        <div class="charts-2">
+        <ul class="legend inline">
+          <li><span class="swatch tcomp-swatch"></span><app-tip [text]="tips.tComp" label="T_comp">T_comp (local)</app-tip></li>
+          <li><span class="swatch tinf-swatch"></span><app-tip [text]="tips.tInf" label="T_inf">T_inf (API)</app-tip></li>
+        </ul>
+
+        <div class="contrast-grid two">
           <div class="chart-box">
-            <h3>Tendencia · T_comp vs tokens recuperados</h3>
-            <svg viewBox="0 0 420 220" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Latencia versus tamaño">
-              <line class="axis" x1="36" y1="184" x2="384" y2="184" />
-              <line class="axis" x1="36" y1="28" x2="36" y2="184" />
-              <text class="axis-label" x="210" y="212">Tokens recuperados</text>
-              <text class="axis-label" x="8" y="18">T_comp (s)</text>
-              @for (line of trendLines(); track line.id) {
-                <polyline class="trend-line" [attr.points]="line.points" [attr.stroke]="line.color" />
+            <h3>
+              <app-tip [text]="tips.deltaT" label="ΔT vs identity">
+                ΔT vs identity · segundos ganados o perdidos
+              </app-tip>
+            </h3>
+            <p class="chart-caption">
+              Verde = más rápida que no comprimir. Rojo = más lenta. Mide si el overhead local se paga con menos espera al LLM.
+            </p>
+            <div class="contrast">
+              @for (bar of latencyDeltaBars(); track bar.id) {
+                <div class="contrast-row" [attr.title]="bar.hint">
+                  <span class="contrast-label">{{ bar.label }}</span>
+                  <div class="contrast-track">
+                    <span class="contrast-fill" [style.width.%]="bar.pct" [style.background]="bar.color"></span>
+                  </div>
+                  <b [style.color]="bar.color">{{ bar.valueLabel }}</b>
+                </div>
+              } @empty {
+                <p class="note">Sin ΔT (hace falta identity en el set).</p>
               }
-              @for (dot of trendDots(); track $index) {
-                <circle [attr.cx]="dot.cx" [attr.cy]="dot.cy" r="4.5" [attr.fill]="dot.color">
-                  <title>{{ dot.title }}</title>
-                </circle>
-              }
-            </svg>
+            </div>
           </div>
           <div class="chart-box">
-            <h3>Matriz de rentabilidad tiempo / dinero</h3>
-            @if (!profitRows().length) {
-              <p class="note">Sin filas de latencia todavía.</p>
-            }
-            <ul class="profit-cards">
-              @for (row of profitRows(); track trackTrade(row)) {
-                <li>
-                  <b>{{ methodLabel(row.pipeline || row.techniqueId) }}</b>
-                  <span>Overhead {{ num(row.overheadPct, 1) }}%</span>
-                  <span>ΔT {{ num(row.deltaTNetoS, 3) }} s</span>
-                  <span>ΔC {{ num(row.deltaCUsd, 5) }} USD</span>
-                  <span>USD / s CPU {{ num(row.efficiencyUsdPerS, 5) }}</span>
-                </li>
+            <h3>
+              <app-tip [text]="tips.overhead" label="Overhead de hardware">
+                Overhead de hardware · % del tiempo en T_comp
+              </app-tip>
+            </h3>
+            <p class="chart-caption">
+              Cuánto de T_total se gasta en CPU local ({{ hardware() }}). Barra alta = la política carga más el hardware frente a la API.
+            </p>
+            <div class="contrast">
+              @for (bar of latencyOverheadBars(); track bar.id) {
+                <div class="contrast-row" [attr.title]="bar.hint">
+                  <span class="contrast-label">{{ bar.label }}</span>
+                  <div class="contrast-track">
+                    <span class="contrast-fill" [style.width.%]="bar.pct" [style.background]="bar.color"></span>
+                  </div>
+                  <b [style.color]="bar.color">{{ bar.valueLabel }}</b>
+                </div>
+              } @empty {
+                <p class="note">Sin overhead calculado todavía.</p>
               }
-            </ul>
-            <p class="note">Azul: T_comp local. Verde: T_inf API. Si el overhead local crece más de lo que baja la inferencia, el pipeline no conviene en este hardware.</p>
+            </div>
           </div>
         </div>
+
         <app-data-table
-          title="Matriz de rentabilidad ΔT / ΔC"
-          description="Compara el overhead local de comprimir contra el ahorro de inferencia y de USD. Valores negativos de ΔT indican que la compresión no conviene en este hardware."
+          title="Tabla de latencia"
+          description="Solo columnas de tiempo. Posate sobre cada encabezado: T_comp, T_inf, T_total, overhead y ΔT vs identity."
           exportName="bi-latencia"
-          [columns]="profitColumns"
-          [rows]="profitRows()"
+          [columns]="latencyColumns"
+          [rows]="latencyRows()"
           [trackBy]="trackTrade"
           emptyNote="Sin filas de latencia."
+        />
+      </section>
+    }
+
+    @if (tab() === "vcost") {
+      <section class="block">
+        <header class="block-head">
+          <div>
+            <h2>
+              <app-tip [text]="tips.costo" label="Costo">Costo · solo USD entre técnicas</app-tip>
+            </h2>
+            <p>
+              Acá no se mezclan tiempos. Se compara el gasto estimado de tokens de modelo
+              y el ahorro ΔC frente a identity.
+            </p>
+          </div>
+        </header>
+
+        <div class="explain glossary">
+          <h3>Cómo leer estos números</h3>
+          <dl class="gloss">
+            <div>
+              <dt><app-tip text="Consultas / respuestas acumuladas de esa técnica en el corte filtrado." label="Preguntas">Preguntas</app-tip></dt>
+              <dd>Cantidad de turnos medidos por política.</dd>
+            </div>
+            <div>
+              <dt><app-tip text="Suma de tokens de completion (salida) y de prompt (entrada) en el corte." label="Tokens Σ">Tokens out / in Σ</app-tip></dt>
+              <dd>Acumulado de salida y entrada al modelo; no es el promedio por consulta.</dd>
+            </div>
+            <div>
+              <dt><app-tip [text]="tips.usdConsulta" label="USD / consulta">USD / consulta</app-tip></dt>
+              <dd>{{ tips.usdConsulta }}</dd>
+            </div>
+            <div>
+              <dt><app-tip [text]="tips.deltaC" label="ΔC">ΔC vs identity</app-tip></dt>
+              <dd>{{ tips.deltaC }}</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="contrast-grid two">
+          <div class="chart-box">
+            <h3>
+              <app-tip [text]="tips.usdConsulta" label="Gasto por consulta">
+                Gasto estimado por consulta
+              </app-tip>
+            </h3>
+            <p class="chart-caption">Barra más larga = política más cara en USD de modelo. Compará solo entre las técnicas filtradas.</p>
+            <div class="contrast">
+              @for (bar of costContrastBars(); track bar.id) {
+                <div class="contrast-row" [attr.title]="bar.hint">
+                  <span class="contrast-label">{{ bar.label }}</span>
+                  <div class="contrast-track">
+                    <span class="contrast-fill" [style.width.%]="bar.pct" [style.background]="bar.color"></span>
+                  </div>
+                  <b>{{ bar.valueLabel }}</b>
+                </div>
+              } @empty {
+                <p class="note">Sin costos estimados todavía.</p>
+              }
+            </div>
+          </div>
+          <div class="chart-box">
+            <h3>
+              <app-tip [text]="tips.deltaC" label="Ahorro ΔC">
+                Ahorro ΔC vs identity
+              </app-tip>
+            </h3>
+            <p class="chart-caption">Verde = ahorra respecto de no comprimir. Rojo = sale más cara que identity.</p>
+            <div class="contrast">
+              @for (bar of costDeltaBars(); track bar.id) {
+                <div class="contrast-row" [attr.title]="bar.hint">
+                  <span class="contrast-label">{{ bar.label }}</span>
+                  <div class="contrast-track">
+                    <span class="contrast-fill" [style.width.%]="bar.pct" [style.background]="bar.color"></span>
+                  </div>
+                  <b>{{ bar.valueLabel }}</b>
+                </div>
+              } @empty {
+                <p class="note">Sin ΔC (hace falta identity en el set o costos calculados).</p>
+              }
+            </div>
+          </div>
+        </div>
+
+        <app-data-table
+          title="Tabla acumulada de costos"
+          description="Preguntas, tokens in/out acumulados y USD (por consulta y suma). Sin USD/1k. Posate sobre cada encabezado para la definición."
+          exportName="bi-costo"
+          [columns]="costColumns"
+          [rows]="costRows()"
+          [trackBy]="trackTrade"
+          emptyNote="Sin filas de costo."
+        />
+      </section>
+    }
+
+    @if (tab() === "vlikert") {
+      <section class="block">
+        <header class="block-head">
+          <div>
+            <h2>
+              <app-tip [text]="tips.likertAnalisis" label="Análisis Likert">Análisis Likert entre técnicas</app-tip>
+            </h2>
+            <p>
+              Valoración humana 1–5 sobre la muestra filtrada. Compará utilidad, completitud y overall
+              por política; el histograma muestra la distribución de estrellas.
+            </p>
+          </div>
+        </header>
+
+        <div class="kpis">
+          <article class="kpi">
+            <app-tip [text]="tips.likertN" label="n Likert" [block]="true">
+              <span>n Likert</span>
+              <b>{{ likertKpis().nLikert ?? 0 }}</b>
+            </app-tip>
+          </article>
+          <article class="kpi">
+            <app-tip [text]="tips.likertOverall" label="Overall medio" [block]="true">
+              <span>Overall medio</span>
+              <b>{{ num(likertKpis().meanOverall, 2) }}</b>
+            </app-tip>
+          </article>
+          <article class="kpi">
+            <app-tip [text]="tips.likertUtilidad" label="Utilidad media" [block]="true">
+              <span>Utilidad media</span>
+              <b>{{ num(likertKpis().meanUtilidad, 2) }}</b>
+            </app-tip>
+          </article>
+          <article class="kpi">
+            <app-tip [text]="tips.likertCompletitud" label="Completitud media" [block]="true">
+              <span>Completitud media</span>
+              <b>{{ num(likertKpis().meanCompletitud, 2) }}</b>
+            </app-tip>
+          </article>
+          <article class="kpi">
+            <span title="Política con mayor overall Likert en el corte.">Mejor técnica</span>
+            <b>{{ methodLabel(likertKpis().bestTechniqueId) }}</b>
+            <small>{{ num(likertKpis().bestLikertMean, 2) }}</small>
+          </article>
+          <article class="kpi">
+            <span title="Política con menor overall Likert en el corte.">Peor técnica</span>
+            <b>{{ methodLabel(likertKpis().worstTechniqueId) }}</b>
+            <small>{{ num(likertKpis().worstLikertMean, 2) }}</small>
+          </article>
+        </div>
+
+        <div class="charts-2">
+          <div class="chart-box">
+            <h3 title="Barras agrupadas: utilidad (sólida) y completitud (rayada) por política.">
+              Utilidad vs completitud por técnica
+            </h3>
+            <svg viewBox="0 0 520 250" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Utilidad y completitud por técnica">
+              <line class="axis" x1="36" y1="200" x2="500" y2="200" />
+              <text class="axis-label" x="8" y="24">Likert 1–5</text>
+              @for (bar of likertGroupedBars(); track bar.id) {
+                <rect
+                  [attr.x]="bar.xUtil"
+                  [attr.y]="200 - bar.hUtil"
+                  [attr.width]="bar.w"
+                  [attr.height]="bar.hUtil"
+                  [attr.fill]="bar.color"
+                  fill-opacity="0.9"
+                >
+                  <title>{{ methodLabel(bar.id) }} · utilidad {{ bar.utilLabel }}</title>
+                </rect>
+                <rect
+                  [attr.x]="bar.xComp"
+                  [attr.y]="200 - bar.hComp"
+                  [attr.width]="bar.w"
+                  [attr.height]="bar.hComp"
+                  [attr.fill]="bar.color"
+                  fill-opacity="0.45"
+                  stroke="currentColor"
+                  stroke-opacity="0.35"
+                >
+                  <title>{{ methodLabel(bar.id) }} · completitud {{ bar.compLabel }}</title>
+                </rect>
+                <text class="axis-label" [attr.x]="(bar.xUtil + bar.xComp + bar.w) / 2" y="228" text-anchor="middle">
+                  {{ bar.label }}
+                </text>
+              }
+            </svg>
+            <p class="chart-caption">
+              Barra llena = utilidad · barra suave = completitud. Ideal: ambas altas y parejas.
+            </p>
+            <p class="legend-row">
+              <span class="legend-swatch solid"></span> Utilidad
+              <span class="legend-swatch soft"></span> Completitud
+            </p>
+          </div>
+
+          <div class="chart-box">
+            <h3 title="Overall Likert medio (1–5) por política filtrada.">Overall por técnica</h3>
+            <svg viewBox="0 0 520 250" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Overall Likert por técnica">
+              <line class="axis" x1="36" y1="200" x2="500" y2="200" />
+              <text class="axis-label" x="8" y="24">Overall 1–5</text>
+              @for (bar of likertOverallBars(); track bar.id) {
+                <rect
+                  [attr.x]="bar.x"
+                  [attr.y]="200 - bar.h"
+                  [attr.width]="bar.w"
+                  [attr.height]="bar.h"
+                  [attr.fill]="bar.color"
+                  fill-opacity="0.8"
+                >
+                  <title>{{ methodLabel(bar.id) }} · overall {{ bar.value }}</title>
+                </rect>
+                <text class="axis-label" [attr.x]="bar.x + bar.w / 2" y="188" text-anchor="middle">{{ bar.value }}</text>
+                <text class="axis-label" [attr.x]="bar.x + bar.w / 2" y="228" text-anchor="middle">{{ bar.label }}</text>
+              }
+            </svg>
+            <p class="chart-caption">Compará el overall entre políticas. Ideal: barra alta sin sacrificar win-rate.</p>
+          </div>
+        </div>
+
+        <div class="charts-2">
+          <div class="chart-box">
+            <h3>
+              <app-tip [text]="tips.likertDist" label="Distribución de estrellas">Distribución de estrellas</app-tip>
+            </h3>
+            <svg viewBox="0 0 420 230" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Histograma Likert 1 a 5">
+              <line class="axis" x1="36" y1="180" x2="384" y2="180" />
+              <text class="axis-label" x="8" y="24">n</text>
+              @for (bar of likertDistBars(); track bar.score) {
+                <rect
+                  [attr.x]="bar.x"
+                  [attr.y]="180 - bar.h"
+                  [attr.width]="bar.w"
+                  [attr.height]="bar.h"
+                  fill="#10a37f"
+                  fill-opacity="0.8"
+                >
+                  <title>{{ bar.label }} · {{ bar.n }} valoraciones</title>
+                </rect>
+                <text class="axis-label" [attr.x]="bar.x + bar.w / 2" y="168" text-anchor="middle">{{ bar.n }}</text>
+                <text class="axis-label" [attr.x]="bar.x + bar.w / 2" y="208" text-anchor="middle">{{ bar.label }}</text>
+              }
+            </svg>
+            <p class="chart-caption">Overall redondeado a 1–5 sobre todas las valoraciones del corte filtrado.</p>
+          </div>
+
+          <div class="chart-box">
+            <h3 title="Ordenadas de mayor a menor overall Likert.">Ranking humano</h3>
+            <ol class="rules likert-rank">
+              @for (row of likertRanking(); track row.techniqueId; let i = $index) {
+                <li>
+                  <p>
+                    <strong>#{{ i + 1 }} {{ methodLabel(row.techniqueId) }}</strong>
+                  </p>
+                  <p>
+                    overall {{ num(row.likertMean, 2) }} · utilidad {{ num(row.likertUtilidadMean, 2) }} ·
+                    completitud {{ num(row.likertCompletitudMean, 2) }} · n={{ row.nLikert ?? 0 }} ·
+                    win {{ pct(row.winRate) }}
+                  </p>
+                </li>
+              }
+            </ol>
+            @if (!likertRanking().length) {
+              <p class="note">Todavía no hay valoraciones Likert en este corte.</p>
+            }
+          </div>
+        </div>
+
+        <app-data-table
+          title="Comparativa Likert por técnica"
+          description="Una fila por política: n Likert, overall, utilidad, completitud y win-rate. Posate sobre encabezados para la definición."
+          exportName="bi-likert-tecnicas"
+          [columns]="likertColumns"
+          [rows]="likertTechniques()"
+          [trackBy]="trackLikert"
+          emptyNote="Sin métricas Likert para las políticas filtradas."
         />
       </section>
     }
@@ -251,38 +699,44 @@
         <header class="block-head">
           <div>
             <h2>Matriz de correlación: validación cualitativa vs. RAGAS</h2>
-            <p>Pregunta 3: ¿coincide la percepción de testers con Faithfulness y Relevancy?</p>
+            <p>¿Coincide la percepción de testers con Faithfulness y Relevancy?</p>
           </div>
         </header>
         <div class="kpis">
           <article class="kpi">
-            <span>Spearman ρ</span>
-            <b>{{ rho() == null ? "—" : num(rho(), 3) }}</b>
-            <small>{{ rhoLabel() }}</small>
+            <app-tip [text]="tips.spearman" label="Spearman ρ" [block]="true">
+              <span>Spearman ρ</span>
+              <b>{{ rho() == null ? "—" : num(rho(), 3) }}</b>
+              <small>{{ rhoLabel() }}</small>
+            </app-tip>
           </article>
           <article class="kpi">
-            <span>Acuerdo (alto/alto o bajo/bajo)</span>
-            <b>{{ confusion().agree }}</b>
+            <app-tip [text]="tips.acuerdo" label="Acuerdo" [block]="true">
+              <span>Acuerdo (alto/alto o bajo/bajo)</span>
+              <b>{{ confusion().agree }}</b>
+            </app-tip>
           </article>
           <article class="kpi">
-            <span>Desacuerdo</span>
-            <b>{{ confusion().disagree }}</b>
+            <app-tip [text]="tips.desacuerdo" label="Desacuerdo" [block]="true">
+              <span>Desacuerdo</span>
+              <b>{{ confusion().disagree }}</b>
+            </app-tip>
           </article>
         </div>
         <div class="confusion-wrap">
         <div class="confusion" aria-label="Matriz de confusión Likert vs RAGAS">
           <div class="confusion-head"></div>
-          <div class="confusion-head">RAGAS alto (≥ 0,70)</div>
-          <div class="confusion-head">RAGAS bajo (&lt; 0,70)</div>
-          <div class="confusion-head">Humano alto (≥ 3,5)</div>
-          <div class="confusion-cell agree">{{ confusion().highHigh }}</div>
-          <div class="confusion-cell warn">{{ confusion().highLow }}</div>
-          <div class="confusion-head">Humano bajo (&lt; 3,5)</div>
-          <div class="confusion-cell warn">{{ confusion().lowHigh }}</div>
-          <div class="confusion-cell agree">{{ confusion().lowLow }}</div>
+          <div class="confusion-head" title="RAGAS combo ≥ 0,70">RAGAS alto (≥ 0,70)</div>
+          <div class="confusion-head" title="RAGAS combo &lt; 0,70">RAGAS bajo (&lt; 0,70)</div>
+          <div class="confusion-head" title="Likert humano ≥ 3,5">Humano alto (≥ 3,5)</div>
+          <div class="confusion-cell agree" title="Acuerdo: humano y RAGAS altos">{{ confusion().highHigh }}</div>
+          <div class="confusion-cell warn" title="Desacuerdo: humano alto, RAGAS bajo">{{ confusion().highLow }}</div>
+          <div class="confusion-head" title="Likert humano &lt; 3,5">Humano bajo (&lt; 3,5)</div>
+          <div class="confusion-cell warn" title="Desacuerdo: humano bajo, RAGAS alto">{{ confusion().lowHigh }}</div>
+          <div class="confusion-cell agree" title="Acuerdo: humano y RAGAS bajos">{{ confusion().lowLow }}</div>
         </div>
         </div>
-        <h3>Doble eje por técnica</h3>
+        <h3 title="Barras = Likert medio; línea = combo RAGAS. Sirve para ver si suben juntos por técnica.">Doble eje por técnica</h3>
         <div class="chart-box">
         <svg viewBox="0 0 420 270" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Likert versus RAGAS">
           <line class="axis" x1="36" y1="200" x2="384" y2="200" />
@@ -297,7 +751,7 @@
         </div>
         <app-data-table
           title="Casos divergentes (puntos ciegos de RAGAS)"
-          description="Filas donde Likert humano y RAGAS no coinciden (|Δ| ≥ 0.35). Sirven para auditar falsos positivos/negativos del juez automático."
+          description="Filas donde Likert humano y RAGAS no coinciden (|Δ| ≥ 0.35). Posate sobre cada columna para el significado."
           exportName="bi-divergencias"
           [columns]="divColumns"
           [rows]="divergences()"
@@ -312,8 +766,10 @@
       <section class="block">
         <header class="block-head">
           <div>
-            <h2>Rendimiento de compresión según la estructura documental</h2>
-            <p>Rojo: pérdida crítica (Faithfulness &lt; 0.5). Verde: retención alta (&gt; 0.9).</p>
+            <h2 title="Faithfulness medio por tipología documental × técnica. Rojo = pérdida crítica; verde = retención alta.">
+              Rendimiento de compresión según la estructura documental
+            </h2>
+            <p>Rojo: pérdida crítica (Faithfulness &lt; 0.5). Verde: retención alta (&gt; 0.9). Posate sobre cada celda para el valor.</p>
           </div>
         </header>
         <div class="heat-wrap">
@@ -329,9 +785,12 @@
             <tbody>
               @for (row of heatmap(); track row.docTypology) {
                 <tr>
-                  <th>{{ row.label }}</th>
+                  <th [title]="'Consultas gold clasificadas como: ' + row.label">{{ row.label }}</th>
                   @for (tid of heatTechniques(); track tid) {
-                    <td [style.background]="heatColor(heatValue(row, tid))">{{ heatText(heatValue(row, tid)) }}</td>
+                    <td
+                      [style.background]="heatColor(heatValue(row, tid))"
+                      [attr.title]="methodLabel(tid) + ' · ' + row.label + ' · Faithfulness ' + heatText(heatValue(row, tid))"
+                    >{{ heatText(heatValue(row, tid)) }}</td>
                   }
                 </tr>
               }
@@ -340,7 +799,7 @@
         </div>
         <section class="query-picker" aria-label="Selector de consulta">
           <label class="field">
-            <span>Buscar consulta</span>
+            <span title="Busca por texto de pregunta, organismo o tipología.">Buscar consulta</span>
             <input
               name="qsearch"
               [(ngModel)]="querySearch"
@@ -364,7 +823,7 @@
             }
           </div>
         </section>
-        <p class="filter-label">Hasta 3 técnicas en paralelo</p>
+        <p class="filter-label" title="Máximo 3 políticas en el panel lado a lado de una misma pregunta.">Hasta 3 técnicas en paralelo</p>
         <div class="chips">
           @for (id of heatTechniques(); track id) {
             <button type="button" class="chip" [class.on]="isOn(compareTechs, id)" (click)="toggleCompareTech(id)">
@@ -379,12 +838,30 @@
               <article class="side-col">
                 <h3>{{ methodLabel(col.techniqueId) }}</h3>
                 <dl class="mini ficha">
-                  <div><dt>Tks in</dt><dd>{{ col.tokensPre ?? "—" }} → {{ col.tokensPost ?? "—" }}</dd></div>
-                  <div><dt>%CR</dt><dd>{{ num(col.crPct, 1) }}</dd></div>
-                  <div><dt>T_comp</dt><dd>{{ col.tCompMs ?? "—" }} ms</dd></div>
-                  <div><dt>T_inf</dt><dd>{{ col.tInfMs ?? "—" }} ms</dd></div>
-                  <div><dt>Faithfulness</dt><dd>{{ num(col.faithfulness, 2) }}</dd></div>
-                  <div><dt>Likert</dt><dd>{{ num(col.likertOverall, 2) }}</dd></div>
+                  <div>
+                    <dt title="Tokens de contexto antes → después de comprimir.">Tks in</dt>
+                    <dd [attr.title]="'Antes ' + (col.tokensPre ?? '—') + ' → después ' + (col.tokensPost ?? '—')">{{ col.tokensPre ?? "—" }} → {{ col.tokensPost ?? "—" }}</dd>
+                  </div>
+                  <div>
+                    <dt><app-tip [text]="tips.compresionPct" label="%CR">%CR</app-tip></dt>
+                    <dd [attr.title]="tips.compresionPct">{{ num(col.crPct, 1) }}</dd>
+                  </div>
+                  <div>
+                    <dt><app-tip [text]="tips.tComp" label="T_comp">T_comp</app-tip></dt>
+                    <dd [attr.title]="tips.tComp">{{ col.tCompMs ?? "—" }} ms</dd>
+                  </div>
+                  <div>
+                    <dt><app-tip [text]="tips.tInf" label="T_inf">T_inf</app-tip></dt>
+                    <dd [attr.title]="tips.tInf">{{ col.tInfMs ?? "—" }} ms</dd>
+                  </div>
+                  <div>
+                    <dt><app-tip [text]="tips.faithfulness" label="Faithfulness">Faithfulness</app-tip></dt>
+                    <dd [attr.title]="tips.faithfulness">{{ num(col.faithfulness, 2) }}</dd>
+                  </div>
+                  <div>
+                    <dt title="Valoración humana 1–5 de esta respuesta.">Likert</dt>
+                    <dd title="Valoración humana 1–5 de esta respuesta.">{{ num(col.likertOverall, 2) }}</dd>
+                  </div>
                 </dl>
                 <p class="tiny">1. Fragmento recuperado (C_ret)</p>
                 <p class="ctx plain">{{ col.retrievedContext || "—" }}</p>
@@ -407,13 +884,103 @@
       <section class="block">
         <header class="block-head">
           <div>
-            <h2>Motor de reglas y recomendador de configuración para producción</h2>
+            <h2 title="Traduce resultados del laboratorio a reglas de enrutamiento y proyección de costo mensual.">
+              Motor de reglas y recomendador de configuración para producción
+            </h2>
             <p>Traduce el empirismo del laboratorio a un pipeline Adaptive-RAG para ElMisio.</p>
           </div>
         </header>
+
+        <div class="matrix-wrap">
+          <h3>
+            <app-tip
+              text="Misma matriz del Ejecutivo. Columnas compactas: tiempo, compresión, USD, fidelidad RAGAS (anclaje al contexto) y selecciones (win-rate). Verde = mejor en esa métrica; rojo = peor."
+              label="Matriz producción"
+            >
+              Matriz · trade-off con fidelidad RAGAS
+            </app-tip>
+          </h3>
+          <p class="chart-caption">
+            Orden fijo (identity → freeze_six). n = instancias. Selecciones = % elegida en compare. Fidelidad = Faithfulness RAGAS (0–1): fracción de afirmaciones respaldadas por el contexto; más alto = más anclado al contexto, no es Likert humano.
+          </p>
+          @if (!executiveMatrix().length) {
+            <p class="note">Sin métricas todavía. Corré comparaciones con las políticas filtradas.</p>
+          } @else {
+            <div class="exec-matrix" role="table" aria-label="Matriz tiempo tokens costo calidad selecciones">
+              <div class="exec-head" role="row">
+                <span role="columnheader">Técnica</span>
+                <div class="exec-metrics" role="presentation">
+                  <span role="columnheader" title="T_total = T_comp + T_inf. Verde = más rápida.">Tiempo</span>
+                  <span role="columnheader" title="% de tokens de contexto recortados. Verde = más recorte.">Compr.</span>
+                  <span role="columnheader" title="USD estimado por consulta. Verde = más barata.">USD</span>
+                  <span role="columnheader" title="Faithfulness RAGAS 0–1: proporción de afirmaciones de la respuesta respaldadas por el contexto. Más alto = más anclada; no es Likert. Barra = valor absoluto.">Fidelidad</span>
+                  <span role="columnheader" title="Win-rate: % de veces elegida en compare. Verde = más elegida.">Selec.</span>
+                </div>
+                <span role="columnheader" title="Comparación breve frente a no comprimir.">vs identity</span>
+              </div>
+              @for (row of executiveMatrix(); track row.id) {
+                <div class="exec-row" role="row" [attr.title]="row.hint">
+                  <div class="exec-name" role="cell">
+                    <strong>{{ row.label }}</strong>
+                    <small>{{ row.nLabel }}</small>
+                  </div>
+                  <div class="exec-metrics" role="group">
+                    <div class="exec-metric" role="cell" data-label="Tiempo">
+                      <span class="exec-metric-label">Tiempo</span>
+                      <div class="exec-metric-bar">
+                        <div class="contrast-track">
+                          <span class="contrast-fill" [style.width.%]="row.timePct" [style.background]="row.timeColor"></span>
+                        </div>
+                        <b>{{ row.timeLabel }}</b>
+                      </div>
+                    </div>
+                    <div class="exec-metric" role="cell" data-label="Compr.">
+                      <span class="exec-metric-label">Compr.</span>
+                      <div class="exec-metric-bar">
+                        <div class="contrast-track">
+                          <span class="contrast-fill" [style.width.%]="row.crPct" [style.background]="row.crColor"></span>
+                        </div>
+                        <b>{{ row.crLabel }}</b>
+                      </div>
+                    </div>
+                    <div class="exec-metric" role="cell" data-label="USD">
+                      <span class="exec-metric-label">USD</span>
+                      <div class="exec-metric-bar">
+                        <div class="contrast-track">
+                          <span class="contrast-fill" [style.width.%]="row.costPct" [style.background]="row.costColor"></span>
+                        </div>
+                        <b>{{ row.costLabel }}</b>
+                      </div>
+                    </div>
+                    <div class="exec-metric" role="cell" data-label="Fidelidad">
+                      <span class="exec-metric-label">Fidelidad</span>
+                      <div class="exec-metric-bar">
+                        <div class="contrast-track">
+                          <span class="contrast-fill" [style.width.%]="row.qualityPct" [style.background]="row.qualityColor"></span>
+                        </div>
+                        <b>{{ row.qualityLabel }}</b>
+                      </div>
+                    </div>
+                    <div class="exec-metric" role="cell" data-label="Selec.">
+                      <span class="exec-metric-label">Selec.</span>
+                      <div class="exec-metric-bar">
+                        <div class="contrast-track">
+                          <span class="contrast-fill" [style.width.%]="row.selectPct" [style.background]="row.selectColor"></span>
+                        </div>
+                        <b>{{ row.selectLabel }}</b>
+                      </div>
+                    </div>
+                  </div>
+                  <span class="exec-vs" role="cell">{{ row.vsIdentity }}</span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
         <div class="charts-2">
           <div class="chart-box">
-            <h3>Reglas de enrutamiento</h3>
+            <h3 title="Para cada tipología, la técnica con mejor Faithfulness en la muestra filtrada.">Reglas de enrutamiento</h3>
             <ol class="rules">
               @for (rule of rules(); track rule.when?.docTypology) {
                 <li>
@@ -427,26 +994,26 @@
             }
           </div>
           <div class="chart-box">
-            <h3>Proyección mensual</h3>
+            <h3 title="Extrapolación de costo mensual con el volumen del filtro, comparando identity vs pipeline óptimo.">Proyección mensual</h3>
             <dl class="proj">
               <div>
-                <dt>Volumen estimado</dt>
+                <dt title="Consultas/mes usadas para la proyección (filtro Volumen mensual).">Volumen estimado</dt>
                 <dd>{{ projection().monthlyVolume ?? "—" }} req/mes</dd>
               </div>
               <div>
-                <dt>Costo con línea base (Identity)</dt>
+                <dt title="Costo mensual si todas las consultas usaran identity (sin comprimir).">Costo con línea base (Identity)</dt>
                 <dd>{{ money(projection().costIdentityUsd) }}</dd>
               </div>
               <div>
-                <dt>Costo con pipeline óptimo</dt>
+                <dt title="Costo mensual aplicando las reglas de enrutamiento óptimas.">Costo con pipeline óptimo</dt>
                 <dd>{{ money(projection().costOptimizedUsd) }}</dd>
               </div>
               <div>
-                <dt>Ahorro neto mensual</dt>
+                <dt title="Diferencia identity − óptimo. Positivo = ahorro estimado al mes.">Ahorro neto mensual</dt>
                 <dd>{{ money(projection().savingsUsd) }} ({{ num(projection().savingsPct, 1) }}%)</dd>
               </div>
               <div>
-                <dt>Overhead CPU estimado</dt>
+                <dt title="Overhead medio de T_comp por consulta al usar el pipeline óptimo.">Overhead CPU estimado</dt>
                 <dd>+{{ num(projection().overheadS, 3) }} s por consulta</dd>
               </div>
             </dl>
@@ -493,11 +1060,11 @@
           <p><strong>C_ret.</strong> {{ retrievedText(card) || "—" }}</p>
           <p><strong>C_comp.</strong> {{ card.compressedContext || "—" }}</p>
           <dl class="mini">
-            <div><dt>Faithfulness</dt><dd>{{ num(card.faithfulness, 3) }}</dd></div>
-            <div><dt>Relevancy</dt><dd>{{ num(card.answerRelevancy, 3) }}</dd></div>
-            <div><dt>Likert</dt><dd>{{ num(card.likertOverall, 2) }}</dd></div>
-            <div><dt>%CR</dt><dd>{{ num(card.crPct, 1) }}</dd></div>
-            <div><dt>T_comp / T_inf</dt><dd>{{ card.tCompMs ?? "—" }} / {{ card.tInfMs ?? "—" }} ms</dd></div>
+            <div><dt title="{{ tips.faithfulness }}">Faithfulness</dt><dd>{{ num(card.faithfulness, 3) }}</dd></div>
+            <div><dt title="Relevancia automática 0–1 de la respuesta a la consulta.">Relevancy</dt><dd>{{ num(card.answerRelevancy, 3) }}</dd></div>
+            <div><dt title="Valoración humana 1–5.">Likert</dt><dd>{{ num(card.likertOverall, 2) }}</dd></div>
+            <div><dt title="{{ tips.compresionPct }}">%CR</dt><dd>{{ num(card.crPct, 1) }}</dd></div>
+            <div><dt title="{{ tips.tComp }} / {{ tips.tInf }}">T_comp / T_inf</dt><dd>{{ card.tCompMs ?? "—" }} / {{ card.tInfMs ?? "—" }} ms</dd></div>
           </dl>
         </article>
       }

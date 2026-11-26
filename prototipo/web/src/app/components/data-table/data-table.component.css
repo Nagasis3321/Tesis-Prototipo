@@ -169,6 +169,64 @@
   border-radius: var(--radius);
 }
 
+.table-wrap:has(.col-tip:hover),
+.table-wrap:has(.col-tip:focus),
+.table-wrap:has(.col-tip:focus-visible) {
+  overflow: visible;
+}
+
+.dt table.data th.col-tip {
+  position: relative;
+  cursor: help;
+}
+
+.dt table.data th.col-tip:hover,
+.dt table.data th.col-tip:focus,
+.dt table.data th.col-tip:focus-visible {
+  color: var(--accent-text);
+  outline: none;
+}
+
+.dt table.data th.col-tip .col-tip-pop {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(100% + 0.35rem);
+  z-index: 20;
+  width: min(18rem, 70vw);
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  background: var(--accent-mid);
+  border: 1px solid var(--accent-line);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: normal;
+  line-height: 1.4;
+  box-shadow: 0 10px 24px #04101866;
+  pointer-events: none;
+}
+
+.dt table.data th.col-tip .col-tip-pop strong {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-size: 0.8rem;
+  color: var(--accent-text);
+}
+
+.dt table.data th.col-tip:nth-last-child(-n + 3) .col-tip-pop {
+  left: auto;
+  right: 0;
+}
+
+.dt table.data th.col-tip:hover .col-tip-pop,
+.dt table.data th.col-tip:focus .col-tip-pop,
+.dt table.data th.col-tip:focus-visible .col-tip-pop {
+  display: block;
+}
+
 .dt table.data {
   margin: 0;
 }
@@ -185,9 +243,26 @@
 
 .dt table.data thead th {
   position: sticky;
-  top: 0;
   background: var(--bg-card);
-  z-index: 1;
+  z-index: 2;
+  box-shadow: 0 1px 0 var(--line);
+}
+
+/* Una sola fila de encabezado */
+.dt table.data thead tr:only-child th,
+.dt table.data thead tr:first-child:last-child th {
+  top: 0;
+}
+
+/* Dos filas (grupos + hojas): la 2ª se pega debajo de la 1ª */
+.dt table.data thead tr:first-child:not(:last-child) th {
+  top: 0;
+  z-index: 3;
+}
+
+.dt table.data thead tr:nth-child(2) th {
+  top: 2.15rem;
+  z-index: 2;
 }
 
 .dt table.data th.sortable {

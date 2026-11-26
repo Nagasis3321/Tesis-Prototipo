@@ -5,6 +5,19 @@
 schema: tesis.s5.freeze.v1
 n: 6
 retrieval: kb_pdf_pages
+balance_exposicion:
+  diseno: BIBD(6,3,2)
+  turnos_plan: 10
+  apariciones_por_tecnica: 5
+  coapariciones_por_par: 2
+  user_max_spread: 7
+  global_max_spread: 20
+  fase_continua: true
+  nota: >
+    Fase 1 (10 gold): plan BIBD — comparación total, sin bandos fijos.
+    Fase 2 (consultas libres / extra): greedy infinito indexado por
+    ternas ya jugadas — prioriza ternas/pares poco vistos y mantiene
+    spread de cantidades (usuario ≤7, global ≤20).
 nota: >
   No se apila truncate_chars encima de un compressor que ya tiene presupuesto
   de tokens: en la campaña el cap de 1200 chars bajó digit_recall (p. ej.

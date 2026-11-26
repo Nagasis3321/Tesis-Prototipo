@@ -1,7 +1,7 @@
 <app-page-frame
   kicker="Admin · 05"
   title="Resultados"
-  lead="Técnicas del laboratorio: respuestas, selecciones, win-rate, Likert (utilidad y completitud), tokens reducidos y latencia."
+  lead="Técnicas del laboratorio: respuestas, selecciones, win-rate, Likert, tokens y latencia. Posate sobre cada cifra o encabezado para ver qué significa."
   [chips]="chips()"
   [wide]="true"
 >
@@ -14,26 +14,71 @@
     <section class="block">
       <header class="block-head">
         <div>
-          <h2>Muestra</h2>
+          <h2>
+            <app-tip
+              text="Cobertura del protocolo y volumen de respuestas válidas (sin excluidos ni eliminados)."
+              label="Muestra"
+            >Muestra</app-tip>
+          </h2>
           <p>Cobertura del protocolo y volumen de respuestas válidas (sin excluidos ni eliminados).</p>
         </div>
       </header>
       <div class="kpis">
-        <div class="kpi"><span>Completos</span><b>{{ totals().nComplete }} / {{ totals().nTarget }}</b></div>
-        <div class="kpi"><span>Cobertura</span><b>{{ coverage() }}</b></div>
-        <div class="kpi"><span>Registrados</span><b>{{ totals().nRegistered }}</b></div>
-        <div class="kpi"><span>Usuarios</span><b>{{ totals().nUsers }}</b></div>
-        <div class="kpi"><span>Respuestas</span><b>{{ totals().nResponses }}</b></div>
-        <div class="kpi"><span>Likert</span><b>{{ totals().nLikert }}</b></div>
-        <div class="kpi"><span>Comparaciones</span><b>{{ totals().nCompare }}</b></div>
-        <div class="kpi"><span>Tokens (in / out)</span><b>{{ totals().tokensInTotal }} / {{ totals().tokensOutTotal }}</b></div>
+        <div class="kpi">
+          <app-tip [text]="tips.completos" label="Completos" [block]="true">
+            <span>Completos</span>
+            <b>{{ totals().nComplete }} / {{ totals().nTarget }}</b>
+          </app-tip>
+        </div>
+        <div class="kpi">
+          <app-tip [text]="tips.cobertura" label="Cobertura" [block]="true">
+            <span>Cobertura</span>
+            <b>{{ coverage() }}</b>
+          </app-tip>
+        </div>
+        <div class="kpi">
+          <app-tip [text]="tips.registrados" label="Registrados" [block]="true">
+            <span>Registrados</span>
+            <b>{{ totals().nRegistered }}</b>
+          </app-tip>
+        </div>
+        <div class="kpi">
+          <app-tip [text]="tips.usuarios" label="Usuarios" [block]="true">
+            <span>Usuarios</span>
+            <b>{{ totals().nUsers }}</b>
+          </app-tip>
+        </div>
+        <div class="kpi">
+          <app-tip [text]="tips.respuestas" label="Respuestas" [block]="true">
+            <span>Respuestas</span>
+            <b>{{ totals().nResponses }}</b>
+          </app-tip>
+        </div>
+        <div class="kpi">
+          <app-tip [text]="tips.likertCount" label="Likert" [block]="true">
+            <span>Likert</span>
+            <b>{{ totals().nLikert }}</b>
+          </app-tip>
+        </div>
+        <div class="kpi">
+          <app-tip [text]="tips.comparaciones" label="Comparaciones" [block]="true">
+            <span>Comparaciones</span>
+            <b>{{ totals().nCompare }}</b>
+          </app-tip>
+        </div>
+        <div class="kpi">
+          <app-tip [text]="tips.tokensInOut" label="Tokens (in / out)" [block]="true">
+            <span>Tokens (in / out)</span>
+            <b>{{ totals().tokensInTotal }} / {{ totals().tokensOutTotal }}</b>
+          </app-tip>
+        </div>
       </div>
     </section>
 
     <section class="block">
       <app-data-table
         title="Técnicas"
-        description="Cada fila es una política de reducción. Respuestas = usos; selecciones = veces ganadora; win-rate = % de elección; Likert = promedio de utilidad y completitud sobre las veces seleccionada."
+        description="Cada fila es una política de reducción. Posate sobre cada encabezado: Respuestas, selecciones, win-rate, Likert, tokens y latencia."
         exportName="resultados-tecnicas"
         [columns]="methodColumns"
         [rows]="methods()"

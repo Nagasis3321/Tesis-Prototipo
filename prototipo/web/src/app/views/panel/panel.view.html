@@ -1,7 +1,7 @@
 <app-page-frame
   kicker="Admin · 01"
   title="Panel del experimento"
-  lead="Instrumento unificado: elección ciega, Likert de utilidad/completitud, tokens, tiempos y costos por técnica."
+  lead="Estado general del laboratorio. Posate sobre cada cifra o rótulo para ver qué significa."
   [chips]="chips()"
   [wide]="true"
 >
@@ -13,37 +13,58 @@
 
   <div class="stack">
     <div class="kpis">
-      <div class="kpi"><span>Usuarios registrados</span><b>{{ totals().nRegistered }}</b></div>
-      <div class="kpi"><span>Respuestas</span><b>{{ totals().nResponses }}</b></div>
-      <div class="kpi"><span>Tokens in / out</span><b>{{ totals().tokensInTotal }} / {{ totals().tokensOutTotal }}</b></div>
-      <div class="kpi"><span>Selecciones</span><b>{{ totals().nSelections }}</b></div>
+      <div class="kpi">
+        <app-tip [text]="tips.registrados" label="Usuarios registrados" [block]="true">
+          <span>Usuarios registrados</span>
+          <b>{{ totals().nRegistered }}</b>
+        </app-tip>
+      </div>
+      <div class="kpi">
+        <app-tip [text]="tips.respuestas" label="Respuestas" [block]="true">
+          <span>Respuestas</span>
+          <b>{{ totals().nResponses }}</b>
+        </app-tip>
+      </div>
+      <div class="kpi">
+        <app-tip [text]="tips.tokensInOut" label="Tokens in / out" [block]="true">
+          <span>Tokens in / out</span>
+          <b>{{ totals().tokensInTotal }} / {{ totals().tokensOutTotal }}</b>
+        </app-tip>
+      </div>
+      <div class="kpi">
+        <app-tip [text]="tips.selecciones" label="Selecciones" [block]="true">
+          <span>Selecciones</span>
+          <b>{{ totals().nSelections }}</b>
+        </app-tip>
+      </div>
     </div>
 
     <section class="block">
       <app-data-table
         title="Generales por técnica"
-        description="Medias de S5 (reducción, recorte de tokens, costo estimado) sobre las trazas válidas. Pasá el cursor por cada encabezado para ver la unidad y el significado."
+        description="Resumen por política. Posate sobre cada encabezado de columna para la definición de la métrica."
         exportName="panel-tecnicas"
         [columns]="columns"
         [rows]="methods()"
         [trackBy]="trackMethod"
-        emptyNote="Todavía no hay métricas de técnicas."
+        emptyNote="Todavía no hay respuestas por técnica."
       />
     </section>
 
-    <section class="panel">
-      <p>
-        El tablero de <a routerLink="/administracion/hipotesis">Auditoría BI</a>
-        cruza las instancias con trade-off, latencia, Likert vs RAGAS, tipología documental y reglas de producción.
-      </p>
-    </section>
-
     @if (alerts().length) {
-      <div class="panel">
-        @for (item of alerts(); track item) {
-          <p class="note">{{ item }}</p>
-        }
-      </div>
+      <section class="block">
+        <header class="block-head">
+          <div>
+            <h2 title="Avisos automáticos sobre cobertura de muestra o técnicas con pocas respuestas.">Alertas</h2>
+            <p>El tablero de <a routerLink="/administracion/hipotesis">Auditoría BI</a> profundiza trade-offs y divergencias.</p>
+          </div>
+        </header>
+        <ul class="note-list">
+          @for (a of alerts(); track a) {
+            <li class="note">{{ a }}</li>
+          }
+        </ul>
+      </section>
     }
   </div>
 </app-page-frame>
