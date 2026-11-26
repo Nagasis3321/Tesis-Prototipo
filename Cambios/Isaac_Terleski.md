@@ -716,3 +716,27 @@ Append-only. Plantilla: [`_plantilla-entrada.md`](_plantilla-entrada.md).
   - Mandar `¿Cómo tramito el DNI en RENAPER?`: tres opciones y puntuación.
   - `py -3 -m pytest prototipo/tests -q --tb=short` (cwd `d:\Tesis`)
 - Estado: hecho
+
+---
+
+## 2026-11-26 — Limpieza del repo + foco app 1.2 + métricas “elegidas”
+- Autor: Isaac
+- Ámbito: repo | prototipo/web | prototipo/lab | docs
+- Qué se hizo:
+  - Se borró basura local (imágenes, borradores PDF, portafolio, probes JSON, caches pytest).
+  - Se eliminaron del git las carpetas de presentación duplicadas y dumps de evaluation.
+  - README raíz reescrito con prioridad en backend/frontend del prototipo y técnicas S5.
+  - Lab: totales/stats solo sobre la técnica elegida del compare; UI feedback ampliada.
+  - `shared/state/current.yaml` actualizado al corte 1.2 en producción.
+- Por qué:
+  - OK para comenzar: workspace limpio centrado en la app desplegable.
+- Archivos tocados:
+  - `README.md`, `.gitignore`, `shared/state/current.yaml`
+  - `Bibliografia/Anteproyecto/Versiones/` (solo Original + README)
+  - `prototipo/lab/stats.py`, `prototipo/web/src/app/lab.*`, `feedback.view.*`
+  - `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - Raíz sin PDFs/imágenes sueltos de basura.
+  - `git status` limpio tras el commit.
+  - Health prod: https://tesis.ibstudiosoluciones.cloud/api/v1/health
+- Estado: hecho

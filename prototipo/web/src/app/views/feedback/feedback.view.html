@@ -3,7 +3,7 @@
   <app-page-frame
     kicker="Paso 4"
     title="Cierre de la sesión"
-    lead="Acá ves cómo se compara tu sesión con el resto, actualizado al momento."
+    lead="Acá ves tu sesión y el pantallazo del corte completo, actualizado al momento."
     [wide]="true"
     [collapsibleHeader]="true"
   >
@@ -58,220 +58,369 @@
 
       <section class="block">
         <header class="block-head">
-          <h2>Frente al resto</h2>
-          <p>Pantallazo unificado, con los números actualizados de todos los participantes válidos.</p>
-        </header>
-
-        @if (topGroup(); as winner) {
-          <article class="winner" aria-label="Técnica más elegida del grupo">
-            <div class="winner-lead">
-              <span>Más elegida del grupo</span>
-              <b>{{ methodLabel(winner.methodId) }}</b>
-              <p>
-                {{ winner.group }}
-                {{ winner.group === 1 ? "selección" : "selecciones" }}
-                · {{ pct(winner.groupPct) }}
-              </p>
-            </div>
-            <div class="winner-stat">
-              <span>Tiempo de respuesta</span>
-              <b>{{ fmtMs(winner.latencyMean) }}</b>
-            </div>
-            <div class="winner-stat">
-              <span>Lo acortado</span>
-              <b>{{ fmtTok(winner.tokensCutMean) }}</b>
-            </div>
-            <div class="winner-stat">
-              <span>Costo</span>
-              <b>{{ fmtUsdLabel(winner.costClaudeUsdMean) }}</b>
-            </div>
-          </article>
-        }
-
-        <div class="kpis">
-          <div class="kpi"><span>Participantes</span><b>{{ lab.totals().nRegistered }}</b></div>
-          <div class="kpi"><span>Completos</span><b>{{ lab.totals().nComplete }}</b></div>
-          <div class="kpi"><span>Respuestas del corte</span><b>{{ lab.totals().nResponses }}</b></div>
-          <div class="kpi"><span>Selecciones</span><b>{{ lab.totals().nSelections }}</b></div>
-        </div>
-
-        <p class="note highlight">{{ vsLine() }}</p>
-
-        @if (!compareRows().length) {
-          <p class="note">Aún no hay estadísticas de técnicas para mostrar.</p>
-        } @else {
-          <div class="table-wrap">
-            <table class="data metrics">
-              <thead>
-                <tr>
-                  @for (col of compareColTips; track col.id) {
-                    <th class="col-tip" tabindex="0">
-                      {{ col.label }}
-                      <span class="col-tip-pop" role="tooltip">
-                        <strong>{{ col.label }}</strong>
-                        {{ col.text }}
-                      </span>
-                    </th>
-                  }
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of compareRows(); track row.methodId) {
-                  <tr [class.mine]="row.youPicked">
-                    <td>
-                      {{ methodLabel(row.methodId) }}
-                      <span class="id">{{ row.methodId }}</span>
-                    </td>
-                    <td>{{ row.yours }}</td>
-                    <td>
-                      <div class="meter">
-                        <span [style.width]="bar(row.yoursPct)"></span>
-                      </div>
-                      {{ pct(row.yoursPct) }}
-                    </td>
-                    <td>
-                      <div class="meter group">
-                        <span [style.width]="bar(row.groupPct)"></span>
-                      </div>
-                      {{ row.group }}
-                    </td>
-                    <td>{{ pct(row.groupPct) }}</td>
-                    <td>{{ row.likert ?? "—" }}</td>
-                    <td class="num">
-                      @if (row.reduceMsMean == null) {
-                        —
-                      } @else {
-                        {{ fmt(row.reduceMsMean) }} <span class="unit">ms</span>
-                      }
-                    </td>
-                    <td class="num">
-                      @if (row.tokensCutMean == null) {
-                        —
-                      } @else {
-                        {{ fmt(row.tokensCutMean) }} <span class="unit">tok</span>
-                      }
-                    </td>
-                    <td class="num" [class.save]="cheaper(row.costClaudeUsdMean, groupCostFull(row))">
-                      @if (row.costClaudeUsdMean == null) {
-                        —
-                      } @else {
-                        {{ fmtUsd(row.costClaudeUsdMean) }} <span class="unit">USD</span>
-                      }
-                    </td>
-                    <td class="num">
-                      @if (groupCostFull(row) == null) {
-                        —
-                      } @else {
-                        {{ fmtUsd(groupCostFull(row)) }} <span class="unit">USD</span>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        }
-      </section>
-
-      <section class="block">
-        <header class="block-head">
-          <h2>Tus métricas de reducción</h2>
+          <h2>Resultados del corte</h2>
           <p>
-            Lo que midió S5 en tus propias respuestas. Las técnicas de una misma pregunta van
-            juntas; en cada grupo se marca la que mejor actuó en tiempo, recorte y costo.
+            Primero el pantallazo de todos los participantes válidos; después tu sesión en
+            particular.
           </p>
         </header>
-        @if (!particularGroups().length) {
-          <p class="note">Todavía no hay trazas propias con métricas.</p>
-        } @else {
-          <div class="table-wrap">
-            <table class="data metrics grouped">
-              <thead>
-                <tr>
-                  @for (col of metricColTips; track col.id) {
-                    <th class="col-tip" tabindex="0">
-                      {{ col.label }}
-                      <span class="col-tip-pop" role="tooltip">
-                        <strong>{{ col.label }}</strong>
-                        {{ col.text }}
-                      </span>
-                    </th>
+
+        <div class="scope-tabs" role="tablist" aria-label="Alcance de resultados">
+          <button
+            type="button"
+            role="tab"
+            class="scope-tab"
+            [class.on]="scope === 'global'"
+            [attr.aria-selected]="scope === 'global'"
+            (click)="setScope('global')"
+          >
+            Resultados globales
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="scope-tab"
+            [class.on]="scope === 'individual'"
+            [attr.aria-selected]="scope === 'individual'"
+            (click)="setScope('individual')"
+          >
+            Resultados individuales
+          </button>
+        </div>
+
+        @if (scope === 'global') {
+          @if (globalSavings(); as g) {
+            <div class="kpis global-kpis" aria-label="Resumen global del corte">
+              <div class="kpi"><span>Participantes</span><b>{{ g.participants }}</b></div>
+              <div class="kpi"><span>Completos</span><b>{{ g.complete }}</b></div>
+              <div class="kpi"><span>Selecciones</span><b>{{ g.selections }}</b></div>
+              <div class="kpi"><span>Respuestas trazadas</span><b>{{ g.responses }}</b></div>
+            </div>
+
+            <article class="savings" aria-label="Ahorro global del corte">
+              <div class="savings-lead">
+                <span>Corte unificado</span>
+                <b>
+                  @if (g.selections > 0) {
+                    {{ g.selections }}
+                    {{ g.selections === 1 ? "selección" : "selecciones" }}
+                    de participantes válidos
+                  } @else {
+                    Todavía no hay selecciones en el corte
                   }
-                </tr>
-              </thead>
-              @for (group of particularGroups(); track group.key) {
-                <tbody class="q-group">
-                  <tr class="q-head">
-                    <td colspan="7">
-                      <span class="q-comment">
-                        /* misma pregunta · {{ group.rows.length }} {{ group.rows.length === 1 ? "técnica" : "técnicas" }} */
-                      </span>
-                      <strong>{{ group.query }}</strong>
-                    </td>
+                </b>
+                <p>
+                  Sin recortar el contexto hubiese costado
+                  <strong>{{ fmtUsdLabel(g.costFull) }}</strong>;
+                  con las técnicas elegidas quedó en
+                  <strong>{{ fmtUsdLabel(g.costWith) }}</strong>.
+                  @if (g.costSaved != null && g.costSaved > 0) {
+                    Ahorro estimado: <strong>{{ fmtUsdLabel(g.costSaved) }}</strong>.
+                  }
+                </p>
+              </div>
+              <div class="winner-stat">
+                <span>Tokens sin recortar</span>
+                <b>{{ fmtTok(g.tokensReceived) }}</b>
+              </div>
+              <div class="winner-stat">
+                <span>Tokens recortados</span>
+                <b>{{ fmtTok(g.tokensCut) }}</b>
+              </div>
+              <div class="winner-stat">
+                <span>Tokens finales</span>
+                <b>{{ fmtTok(g.tokensReducedTo) }}</b>
+              </div>
+            </article>
+          }
+
+          @if (topGroup(); as winner) {
+            <article class="winner" aria-label="Técnica más elegida del grupo">
+              <div class="winner-lead">
+                <span>Más elegida del grupo</span>
+                <b>{{ methodLabel(winner.methodId) }}</b>
+                <p>
+                  {{ winner.group }}
+                  {{ winner.group === 1 ? "selección" : "selecciones" }}
+                  · {{ pct(winner.groupPct) }} del corte
+                </p>
+              </div>
+              <div class="winner-stat">
+                <span>Tiempo medio</span>
+                <b>{{ fmtMs(winner.latencySelectedMean ?? winner.latencyMean) }}</b>
+              </div>
+              <div class="winner-stat">
+                <span>Tokens recortados</span>
+                <b>{{ fmtTok(winner.tokensCutSelectedTotal) }}</b>
+              </div>
+              <div class="winner-stat">
+                <span>USD con ese método</span>
+                <b>{{ fmtUsdLabel(winner.costClaudeUsdSelectedTotal) }}</b>
+              </div>
+              <div class="winner-stat">
+                <span>Hubiese sido (sin recortar)</span>
+                <b>{{ fmtTok(winner.tokensReceivedSelectedTotal) }}</b>
+              </div>
+              <div class="winner-stat">
+                <span>Quedaron</span>
+                <b>{{ fmtTok(winner.tokensReducedToSelectedTotal) }}</b>
+              </div>
+              <div class="winner-stat">
+                <span>USD sin recortar</span>
+                <b>{{ fmtUsdLabel(winner.costFullUsdSelectedTotal) }}</b>
+              </div>
+            </article>
+          }
+
+          <p class="note highlight">{{ vsLine() }}</p>
+
+          @if (!globalRows().length) {
+            <p class="note">Aún no hay estadísticas de técnicas para mostrar.</p>
+          } @else {
+            <div class="table-wrap">
+              <table class="data metrics">
+                <thead>
+                  <tr>
+                    @for (col of globalColTips; track col.id) {
+                      <th class="col-tip" tabindex="0">
+                        {{ col.label }}
+                        <span class="col-tip-pop" role="tooltip">
+                          <strong>{{ col.label }}</strong>
+                          {{ col.text }}
+                        </span>
+                      </th>
+                    }
                   </tr>
-                  @for (row of group.rows; track row.id; let last = $last) {
-                    <tr class="q-member" [class.q-last]="last">
-                      <td>{{ methodLabel(row.methodId) }}</td>
-                      <td class="num">
-                        @if (row.tokensReceived == null) {
-                          —
-                        } @else {
-                          {{ fmtInt(row.tokensReceived) }} <span class="unit">tok</span>
-                        }
+                </thead>
+                <tbody>
+                  @for (row of globalRows(); track row.methodId) {
+                    <tr>
+                      <td>
+                        {{ methodLabel(row.methodId) }}
+                        <span class="id">{{ row.methodId }}</span>
                       </td>
-                      <td class="num" [class.best]="row.best.tokensCut">
-                        @if (row.tokensCut == null) {
-                          —
-                        } @else {
-                          {{ fmtInt(row.tokensCut) }} <span class="unit">tok</span>
-                        }
-                        @if (row.best.tokensCut) {
-                          <span class="best-tag">mejor</span>
-                        }
+                      <td class="num">{{ row.selections }}</td>
+                      <td>
+                        <div class="meter group">
+                          <span [style.width]="bar(row.winPct)"></span>
+                        </div>
+                        {{ pct(row.winPct) }}
                       </td>
-                      <td class="num" [class.best]="row.best.reduceMs">
-                        @if (row.reduceMs == null) {
-                          —
-                        } @else {
-                          {{ fmtInt(row.reduceMs) }} <span class="unit">ms</span>
-                        }
-                        @if (row.best.reduceMs) {
-                          <span class="best-tag">mejor</span>
-                        }
-                      </td>
-                      <td class="num" [class.best]="row.best.latencyMs">
-                        {{ fmtInt(row.latencyMs) }} <span class="unit">ms</span>
-                        @if (row.best.latencyMs) {
-                          <span class="best-tag">mejor</span>
-                        }
-                      </td>
-                      <td
-                        class="num"
-                        [class.save]="cheaper(row.costClaudeUsd, row.costFull)"
-                        [class.best]="row.best.costClaudeUsd"
-                      >
-                        @if (row.costClaudeUsd == null) {
-                          —
-                        } @else {
-                          {{ fmtUsd(row.costClaudeUsd) }} <span class="unit">USD</span>
-                        }
-                        @if (row.best.costClaudeUsd) {
-                          <span class="best-tag">mejor</span>
-                        }
+                      <td class="num">{{ fmtTok(row.tokensReceived) }}</td>
+                      <td class="num">{{ fmtTok(row.tokensCut) }}</td>
+                      <td class="num">{{ fmtTok(row.tokensReducedTo) }}</td>
+                      <td class="num" [class.save]="cheaper(row.costWith, row.costFull)">
+                        {{ fmtUsd(row.costWith) }}
+                        <span class="unit">USD</span>
                       </td>
                       <td class="num">
-                        @if (row.costFull == null) {
+                        {{ fmtUsd(row.costFull) }}
+                        <span class="unit">USD</span>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        } @else {
+          <div class="kpis" aria-label="Resumen de tu sesión">
+            <div class="kpi">
+              <span>Tus selecciones</span>
+              <b>{{ yourSelectionTotal() }}</b>
+            </div>
+            <div class="kpi">
+              <span>Técnicas distintas</span>
+              <b>{{ yourCounts().length }}</b>
+            </div>
+            @if (topYours(); as mine) {
+              <div class="kpi">
+                <span>Tu más elegida</span>
+                <b>{{ methodLabel(mine.methodId) }}</b>
+              </div>
+              <div class="kpi">
+                <span>Veces</span>
+                <b>{{ mine.n }}</b>
+              </div>
+            }
+          </div>
+
+          <p class="note highlight">{{ vsLine() }}</p>
+
+          @if (!compareRows().length) {
+            <p class="note">Aún no hay estadísticas de técnicas para mostrar.</p>
+          } @else {
+            <div class="table-wrap">
+              <table class="data metrics">
+                <thead>
+                  <tr>
+                    @for (col of compareColTips; track col.id) {
+                      <th class="col-tip" tabindex="0">
+                        {{ col.label }}
+                        <span class="col-tip-pop" role="tooltip">
+                          <strong>{{ col.label }}</strong>
+                          {{ col.text }}
+                        </span>
+                      </th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of compareRows(); track row.methodId) {
+                    <tr [class.mine]="row.youPicked">
+                      <td>
+                        {{ methodLabel(row.methodId) }}
+                        <span class="id">{{ row.methodId }}</span>
+                      </td>
+                      <td>{{ row.yours }}</td>
+                      <td>
+                        <div class="meter">
+                          <span [style.width]="bar(row.yoursPct)"></span>
+                        </div>
+                        {{ pct(row.yoursPct) }}
+                      </td>
+                      <td>
+                        <div class="meter group">
+                          <span [style.width]="bar(row.groupPct)"></span>
+                        </div>
+                        {{ row.group }}
+                      </td>
+                      <td>{{ pct(row.groupPct) }}</td>
+                      <td>{{ row.likert ?? "—" }}</td>
+                      <td class="num">
+                        @if (row.reduceMsMean == null) {
                           —
                         } @else {
-                          {{ fmtUsd(row.costFull) }} <span class="unit">USD</span>
+                          {{ fmt(row.reduceMsMean) }} <span class="unit">ms</span>
+                        }
+                      </td>
+                      <td class="num">
+                        @if (row.tokensCutMean == null) {
+                          —
+                        } @else {
+                          {{ fmt(row.tokensCutMean) }} <span class="unit">tok</span>
+                        }
+                      </td>
+                      <td class="num" [class.save]="cheaper(row.costClaudeUsdMean, groupCostFull(row))">
+                        @if (row.costClaudeUsdMean == null) {
+                          —
+                        } @else {
+                          {{ fmtUsd(row.costClaudeUsdMean) }} <span class="unit">USD</span>
+                        }
+                      </td>
+                      <td class="num">
+                        @if (groupCostFull(row) == null) {
+                          —
+                        } @else {
+                          {{ fmtUsd(groupCostFull(row)) }} <span class="unit">USD</span>
                         }
                       </td>
                     </tr>
                   }
                 </tbody>
-              }
-            </table>
-          </div>
+              </table>
+            </div>
+          }
+
+          <header class="block-head nested">
+            <h2>Tus métricas de reducción</h2>
+            <p>
+              Lo que midió S5 en tus propias respuestas. Las técnicas de una misma pregunta van
+              juntas; en cada grupo se marca la que mejor actuó en tiempo, recorte y costo.
+            </p>
+          </header>
+          @if (!particularGroups().length) {
+            <p class="note">Todavía no hay trazas propias con métricas.</p>
+          } @else {
+            <div class="table-wrap">
+              <table class="data metrics grouped">
+                <thead>
+                  <tr>
+                    @for (col of metricColTips; track col.id) {
+                      <th class="col-tip" tabindex="0">
+                        {{ col.label }}
+                        <span class="col-tip-pop" role="tooltip">
+                          <strong>{{ col.label }}</strong>
+                          {{ col.text }}
+                        </span>
+                      </th>
+                    }
+                  </tr>
+                </thead>
+                @for (group of particularGroups(); track group.key) {
+                  <tbody class="q-group">
+                    <tr class="q-head">
+                      <td colspan="7">
+                        <span class="q-comment">
+                          /* misma pregunta · {{ group.rows.length }} {{ group.rows.length === 1 ? "técnica" : "técnicas" }} */
+                        </span>
+                        <strong>{{ group.query }}</strong>
+                      </td>
+                    </tr>
+                    @for (row of group.rows; track row.id; let last = $last) {
+                      <tr class="q-member" [class.q-last]="last">
+                        <td>{{ methodLabel(row.methodId) }}</td>
+                        <td class="num">
+                          @if (row.tokensReceived == null) {
+                            —
+                          } @else {
+                            {{ fmtInt(row.tokensReceived) }} <span class="unit">tok</span>
+                          }
+                        </td>
+                        <td class="num" [class.best]="row.best.tokensCut">
+                          @if (row.tokensCut == null) {
+                            —
+                          } @else {
+                            {{ fmtInt(row.tokensCut) }} <span class="unit">tok</span>
+                          }
+                          @if (row.best.tokensCut) {
+                            <span class="best-tag">mejor</span>
+                          }
+                        </td>
+                        <td class="num" [class.best]="row.best.reduceMs">
+                          @if (row.reduceMs == null) {
+                            —
+                          } @else {
+                            {{ fmtInt(row.reduceMs) }} <span class="unit">ms</span>
+                          }
+                          @if (row.best.reduceMs) {
+                            <span class="best-tag">mejor</span>
+                          }
+                        </td>
+                        <td class="num" [class.best]="row.best.latencyMs">
+                          {{ fmtInt(row.latencyMs) }} <span class="unit">ms</span>
+                          @if (row.best.latencyMs) {
+                            <span class="best-tag">mejor</span>
+                          }
+                        </td>
+                        <td
+                          class="num"
+                          [class.save]="cheaper(row.costClaudeUsd, row.costFull)"
+                          [class.best]="row.best.costClaudeUsd"
+                        >
+                          @if (row.costClaudeUsd == null) {
+                            —
+                          } @else {
+                            {{ fmtUsd(row.costClaudeUsd) }} <span class="unit">USD</span>
+                          }
+                          @if (row.best.costClaudeUsd) {
+                            <span class="best-tag">mejor</span>
+                          }
+                        </td>
+                        <td class="num">
+                          @if (row.costFull == null) {
+                            —
+                          } @else {
+                            {{ fmtUsd(row.costFull) }} <span class="unit">USD</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                }
+              </table>
+            </div>
+          }
         }
       </section>
     </div>

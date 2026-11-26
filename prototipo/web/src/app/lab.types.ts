@@ -171,6 +171,13 @@ export interface MethodStat {
   costFullUsdMean?: number | null;
   costFullUsdTotal?: number | null;
   costGroqUsdMean?: number | null;
+  /** Totales solo cuando esta técnica fue la elegida del compare. */
+  tokensReceivedSelectedTotal?: number | null;
+  tokensReducedToSelectedTotal?: number | null;
+  tokensCutSelectedTotal?: number | null;
+  costClaudeUsdSelectedTotal?: number | null;
+  costFullUsdSelectedTotal?: number | null;
+  latencySelectedMean?: number | null;
 }
 
 export interface UserStat {
@@ -205,6 +212,11 @@ export interface LabTotals {
   coveragePct: number | null;
   tokensInTotal: number;
   tokensOutTotal: number;
+  tokensReceivedSelectedTotal?: number | null;
+  tokensReducedToSelectedTotal?: number | null;
+  tokensCutSelectedTotal?: number | null;
+  costClaudeUsdSelectedTotal?: number | null;
+  costFullUsdSelectedTotal?: number | null;
 }
 
 export interface AuditRow {

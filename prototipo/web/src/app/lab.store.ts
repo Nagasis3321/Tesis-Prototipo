@@ -67,6 +67,7 @@ export class LabStore {
       const likert = rows.filter((r) => r.likert);
       const compare = rows.filter((r) => r.evalKind === "compare" || r.compareChoice);
       const selections = compareWins.filter((t) => t.compareWinnerId === methodId).length;
+      const selected = rows.filter((r) => r.compareWinnerId === methodId);
       const tokensIn = rows.map((r) => r.tokensIn).filter((n): n is number => n != null);
       const tokensOut = rows.map((r) => r.tokensOut).filter((n): n is number => n != null);
       stats.push({
@@ -96,6 +97,20 @@ export class LabStore {
         costClaudeUsdTotal: roundMoney(rows.map((r) => r.costClaudeUsd)),
         costFullUsdMean: meanOrNull(rows.map((r) => estimateFullUsd(r))),
         costFullUsdTotal: roundMoney(rows.map((r) => estimateFullUsd(r))),
+        tokensReceivedSelectedTotal: sum(
+          selected.map((r) => r.tokensReceived).filter((n): n is number => n != null),
+        ),
+        tokensReducedToSelectedTotal: sum(
+          selected.map((r) => r.tokensReducedTo).filter((n): n is number => n != null),
+        ),
+        tokensCutSelectedTotal: sum(
+          selected.map((r) => r.tokensCut).filter((n): n is number => n != null),
+        ),
+        costClaudeUsdSelectedTotal: roundMoney(selected.map((r) => r.costClaudeUsd)),
+        costFullUsdSelectedTotal: roundMoney(selected.map((r) => estimateFullUsd(r))),
+        latencySelectedMean: selected.length
+          ? Math.round(mean(selected.map((r) => r.latencyMs)))
+          : null,
       });
     }
     return stats.sort((a, b) => a.methodId.localeCompare(b.methodId));
@@ -141,12 +156,30 @@ export class LabStore {
   );
 
   readonly totals = computed((): LabTotals => {
+    const remote = this.remoteTotals();
+    if (remote) {
+      return remote;
+    }
     const s = this.state();
     const traces = this.validTraces();
     const tokensIn = traces.map((r) => r.tokensIn).filter((n): n is number => n != null);
     const tokensOut = traces.map((r) => r.tokensOut).filter((n): n is number => n != null);
+    const selected = traces.filter((t) => t.compareWinnerId);
     const nComplete = s.participants.filter((p) => p.status === "complete").length;
     const nTarget = s.protocol.nTarget || 0;
+    const cut = selected.map((t) => t.tokensCut).filter((n): n is number => n != null);
+    const received = selected
+      .map((t) => t.tokensReceived)
+      .filter((n): n is number => n != null);
+    const reduced = selected
+      .map((t) => t.tokensReducedTo)
+      .filter((n): n is number => n != null);
+    const cost = selected
+      .map((t) => t.costClaudeUsd)
+      .filter((n): n is number => n != null);
+    const full = selected
+      .map((t) => estimateFullUsd(t))
+      .filter((n): n is number => n != null);
     return {
       nUsers: s.participants.length,
       nRegistered: s.participants.filter((p) => p.consentAt).length,
@@ -159,6 +192,11 @@ export class LabStore {
       coveragePct: nTarget ? Math.round((1000 * nComplete) / nTarget) / 10 : null,
       tokensInTotal: sum(tokensIn),
       tokensOutTotal: sum(tokensOut),
+      tokensReceivedSelectedTotal: sum(received),
+      tokensReducedToSelectedTotal: sum(reduced),
+      tokensCutSelectedTotal: sum(cut),
+      costClaudeUsdSelectedTotal: cost.length ? roundMoney(cost) : null,
+      costFullUsdSelectedTotal: full.length ? roundMoney(full) : null,
     };
   });
 

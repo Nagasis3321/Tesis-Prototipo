@@ -48,6 +48,14 @@ Desktop.ini
 *.fls
 *.fdb_latexmk
 
+# --- Basura local / dumps ---
+debug-*.log
+portafolio/
+Anteproyecto__Borrador*.pdf
+**/probe_*.json
+**/speed_probe_*.json
+**/five_personas_*.json
+
 # --- Backend ElMisio ruido ---
 ChatBot_ElMisio-GitLab/backend/logs/
 ChatBot_ElMisio-GitLab/backend/reports/

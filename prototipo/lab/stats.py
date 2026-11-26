@@ -135,6 +135,18 @@ def method_stats(state: dict[str, Any]) -> list[dict[str, Any]]:
         low, high = _ci(overall)
         ragas_block = _ragas_means(rows)
         full_costs = [v for v in (_estimate_full_cost_usd(r) for r in rows) if v is not None]
+        # Solo cuando esta técnica fue la elegida del compare (no todos los brazos A/B/C).
+        selected_rows = [
+            r for r in rows if str(r.get("compare_winner_id") or "") == str(method_id)
+        ]
+        sel_cut = _nums(selected_rows, "tokens_cut")
+        sel_received = _nums(selected_rows, "tokens_received")
+        sel_reduced = _nums(selected_rows, "tokens_reduced_to")
+        sel_cost = _nums(selected_rows, "cost_claude_usd")
+        sel_full = [
+            v for v in (_estimate_full_cost_usd(r) for r in selected_rows) if v is not None
+        ]
+        sel_latency = _nums(selected_rows, "latency_ms")
         stats.append(
             {
                 "method_id": method_id,
@@ -169,6 +181,14 @@ def method_stats(state: dict[str, Any]) -> list[dict[str, Any]]:
                 "cost_full_usd_total": round(sum(full_costs), 6) if full_costs else None,
                 "cost_groq_usd_mean": _mean(cost_groq),
                 "fallback_rate": round(fallback_n / len(rows), 4) if rows else None,
+                "tokens_received_selected_total": int(sum(sel_received)) if sel_received else 0,
+                "tokens_reduced_to_selected_total": int(sum(sel_reduced)) if sel_reduced else 0,
+                "tokens_cut_selected_total": int(sum(sel_cut)) if sel_cut else 0,
+                "cost_claude_usd_selected_total": round(sum(sel_cost), 6) if sel_cost else None,
+                "cost_full_usd_selected_total": round(sum(sel_full), 6) if sel_full else None,
+                "latency_selected_mean": (
+                    round(sum(sel_latency) / len(sel_latency)) if sel_latency else None
+                ),
                 **ragas_block,
             }
         )
@@ -227,6 +247,13 @@ def totals(state: dict[str, Any]) -> dict[str, Any]:
     n_target = int(protocol.get("n_target") or 0)
     n_likert = sum(1 for t in traces if t.get("likert"))
     n_compare = sum(1 for t in traces if t.get("compare_choice"))
+    # Totales del corte sobre respuestas elegidas (una por compare ganado).
+    selected = [t for t in traces if t.get("compare_winner_id")]
+    sel_cut = _nums(selected, "tokens_cut")
+    sel_received = _nums(selected, "tokens_received")
+    sel_reduced = _nums(selected, "tokens_reduced_to")
+    sel_cost = _nums(selected, "cost_claude_usd")
+    sel_full = [v for v in (_estimate_full_cost_usd(r) for r in selected) if v is not None]
     return {
         "n_users": len(people),
         "n_registered": sum(1 for p in people if p.get("consent_at")),
@@ -244,6 +271,11 @@ def totals(state: dict[str, Any]) -> dict[str, Any]:
         "tokens_out_total": int(sum(_nums(traces, "tokens_out"))),
         "n_target": n_target,
         "coverage_pct": round(100 * n_complete / n_target, 1) if n_target else None,
+        "tokens_received_selected_total": int(sum(sel_received)) if sel_received else 0,
+        "tokens_reduced_to_selected_total": int(sum(sel_reduced)) if sel_reduced else 0,
+        "tokens_cut_selected_total": int(sum(sel_cut)) if sel_cut else 0,
+        "cost_claude_usd_selected_total": round(sum(sel_cost), 6) if sel_cost else None,
+        "cost_full_usd_selected_total": round(sum(sel_full), 6) if sel_full else None,
     }
 
 

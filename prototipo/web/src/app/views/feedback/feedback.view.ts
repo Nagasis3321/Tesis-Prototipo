@@ -26,6 +26,8 @@ export interface RecapQuery {
   options: RecapOption[];
 }
 
+export type FeedbackScope = "individual" | "global";
+
 export interface MethodCompareRow {
   methodId: string;
   yours: number;
@@ -40,6 +42,24 @@ export interface MethodCompareRow {
   tokensReceivedMean: number | null;
   tokensOutMean: number | null;
   costClaudeUsdMean: number | null;
+  tokensReceivedSelectedTotal: number | null;
+  tokensReducedToSelectedTotal: number | null;
+  tokensCutSelectedTotal: number | null;
+  costClaudeUsdSelectedTotal: number | null;
+  costFullUsdSelectedTotal: number | null;
+  latencySelectedMean: number | null;
+}
+
+export interface GlobalMethodRow {
+  methodId: string;
+  selections: number;
+  winPct: number | null;
+  tokensReceived: number | null;
+  tokensReducedTo: number | null;
+  tokensCut: number | null;
+  costWith: number | null;
+  costFull: number | null;
+  latencyMean: number | null;
 }
 
 export interface ColTip {
@@ -88,10 +108,54 @@ export class FeedbackViewComponent implements OnInit {
   missing = "";
   comment = "";
   saved = false;
+  scope: FeedbackScope = "global";
 
   private readonly claudeUsdPerMIn = 3;
   private readonly claudeUsdPerMOut = 15;
   private readonly defaultCompletionTok = 180;
+
+  protected readonly globalColTips: ColTip[] = [
+    {
+      id: "g-method",
+      label: "Técnica",
+      text: "Método de reducción elegido en al menos una comparación ciega del corte.",
+    },
+    {
+      id: "g-n",
+      label: "Selecciones",
+      text: "Cuántas veces el grupo eligió esa técnica como respuesta final.",
+    },
+    {
+      id: "g-pct",
+      label: "Win-rate",
+      text: "Porcentaje de comparaciones ganadas por esa técnica sobre el total de selecciones del corte.",
+    },
+    {
+      id: "g-recv",
+      label: "Tokens sin recortar",
+      text: "Suma del contexto recuperado en las veces que esa técnica fue elegida.",
+    },
+    {
+      id: "g-cut",
+      label: "Tokens recortados",
+      text: "Suma de tokens que esa técnica sacó del contexto en esas selecciones.",
+    },
+    {
+      id: "g-left",
+      label: "Tokens finales",
+      text: "Suma del contexto ya reducido que entró al LLM cuando esa técnica ganó.",
+    },
+    {
+      id: "g-usd",
+      label: "USD con recorte",
+      text: "Costo estimado acumulado (prompt recortado + respuesta) de esas selecciones.",
+    },
+    {
+      id: "g-full",
+      label: "USD sin recortar",
+      text: "Qué habría costado el mismo conjunto de selecciones sin reducir el contexto.",
+    },
+  ];
 
   protected readonly compareColTips: ColTip[] = [
     {
@@ -202,6 +266,10 @@ export class FeedbackViewComponent implements OnInit {
 
   protected readonly topYours = computed(() => this.yourCounts()[0] ?? null);
 
+  protected readonly yourSelectionTotal = computed(() =>
+    this.yourCounts().reduce((a, b) => a + b.n, 0),
+  );
+
   protected readonly compareRows = computed((): MethodCompareRow[] => {
     const yours = this.yourCounts();
     const yourTotal = yours.reduce((a, b) => a + b.n, 0);
@@ -228,6 +296,12 @@ export class FeedbackViewComponent implements OnInit {
           tokensReceivedMean: g?.tokensReceivedMean ?? null,
           tokensOutMean: g?.tokensOutMean ?? null,
           costClaudeUsdMean: g?.costClaudeUsdMean ?? null,
+          tokensReceivedSelectedTotal: g?.tokensReceivedSelectedTotal ?? null,
+          tokensReducedToSelectedTotal: g?.tokensReducedToSelectedTotal ?? null,
+          tokensCutSelectedTotal: g?.tokensCutSelectedTotal ?? null,
+          costClaudeUsdSelectedTotal: g?.costClaudeUsdSelectedTotal ?? null,
+          costFullUsdSelectedTotal: g?.costFullUsdSelectedTotal ?? null,
+          latencySelectedMean: g?.latencySelectedMean ?? null,
         };
       })
       .sort((a, b) => b.group - a.group || b.yours - a.yours || a.methodId.localeCompare(b.methodId));
@@ -237,6 +311,46 @@ export class FeedbackViewComponent implements OnInit {
     const rows = this.compareRows().filter((row) => row.group > 0);
     return rows[0] ?? null;
   });
+
+  protected readonly globalRows = computed((): GlobalMethodRow[] =>
+    this.compareRows()
+      .filter((row) => row.group > 0)
+      .map((row) => ({
+        methodId: row.methodId,
+        selections: row.group,
+        winPct: row.groupPct,
+        tokensReceived: row.tokensReceivedSelectedTotal,
+        tokensReducedTo: row.tokensReducedToSelectedTotal,
+        tokensCut: row.tokensCutSelectedTotal,
+        costWith: row.costClaudeUsdSelectedTotal,
+        costFull: row.costFullUsdSelectedTotal ?? this.groupCostFull(row),
+        latencyMean: row.latencySelectedMean ?? row.latencyMean,
+      })),
+  );
+
+  protected readonly globalSavings = computed(() => {
+    const t = this.lab.totals();
+    const withCut = t.costClaudeUsdSelectedTotal ?? null;
+    const full = t.costFullUsdSelectedTotal ?? null;
+    const saved =
+      withCut != null && full != null ? Math.max(0, full - withCut) : null;
+    return {
+      participants: t.nRegistered,
+      complete: t.nComplete,
+      responses: t.nResponses,
+      selections: t.nSelections,
+      tokensReceived: t.tokensReceivedSelectedTotal ?? null,
+      tokensReducedTo: t.tokensReducedToSelectedTotal ?? null,
+      tokensCut: t.tokensCutSelectedTotal ?? null,
+      costWith: withCut,
+      costFull: full,
+      costSaved: saved,
+    };
+  });
+
+  setScope(scope: FeedbackScope): void {
+    this.scope = scope;
+  }
 
   protected readonly vsLine = computed(() => {
     const yours = this.topYours();
