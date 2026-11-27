@@ -5,10 +5,20 @@ export const TIPS = {
     "Hallazgos del corte: velocidad, compresión, fidelidad RAGAS (anclaje al contexto, no Likert) y preferencia humana. El detalle está en la matriz.",
   ejecutivo:
     "Compará políticas en la misma fila: tiempo, % de tokens recortados, USD, fidelidad RAGAS (anclaje al contexto) y selecciones. Verde = mejor en esa columna; rojo = peor.",
+  fichaTecnica:
+    "Ficha por técnica del corte filtrado: selecciones (usos / elegidas / %), promedios RAGAS (fidelidad, relevancia, precisión), tiempos (T_comp / T_inf / total) y tokens (compresión y pre→post).",
   latencia:
     "Solo tiempos. Compara T_comp (comprimir en el VPS) y T_inf (esperar al LLM). No mezcla costos en USD.",
   costo:
-    "Solo gasto estimado en USD de tokens de modelo. Compara políticas entre sí y el ahorro ΔC frente a no comprimir (identity).",
+    "Compará técnicas por tokens de entrada/salida y por costo estimado (promedio por consulta y total acumulado). El total depende de cuántas preguntas tuvo cada técnica.",
+  tokensInAvg:
+    "Promedio de tokens de entrada al modelo por consulta: incluye la plantilla/sistema, la pregunta y el contexto recuperado (ya reducido por la técnica). Más alto = prompt más largo.",
+  tokensOutAvg:
+    "Promedio de tokens de salida (completion) por consulta: lo que el modelo genera como respuesta. No es el tamaño del contexto comprimido.",
+  costAvgQuery:
+    "Costo estimado medio por consulta en USD. Se calcula con la tarifa del proveedor sobre tokens de entrada + tokens de salida del turno. Sirve para comparar políticas; no es la factura real.",
+  costTotalTech:
+    "Costo total estimado de la técnica en el corte = costo medio por consulta × cantidad de preguntas (n) de esa técnica. Ojo: una técnica puede gastar más en total solo porque salió más veces en el compare, no porque sea más cara por consulta.",
   usuarios: "Cantidad de testers listados en la pestaña activa (incluidos, excluidos o eliminados).",
   conConsentimiento: "Testers que ya aceptaron el consentimiento informado.",
   completos: "Participantes que terminaron el protocolo (chat + valoraciones) y entran al análisis final.",
@@ -42,14 +52,24 @@ export const TIPS = {
   usd1k: "Mismo costo unitario × 1.000 consultas. Facilita leer magnitudes entre técnicas.",
   deltaC:
     "ΔC vs identity: USD ahorrados (+) o de más (−) por consulta al comprimir. Solo precio de tokens de modelo, no CPU de S5.",
+  cualiAnalisis:
+    "Compará la opinión de los testers (Likert 1–5) con el juez automático RAGAS (0–1). Si coinciden, podés confiar más en el juez para escalar sin tanto humano.",
   spearman:
-    "Correlación de Spearman entre Likert humano y el combo RAGAS. Cerca de 1 = el juez automático alinea con el tester.",
+    "Qué tan alineados van el ranking humano y el automático entre técnicas (−1 a 1). Cerca de 1 = mismo orden; cerca de 0 = poco acuerdo.",
   acuerdo:
-    "Casos en que humano y RAGAS coinciden en alto/alto o bajo/bajo (umbrales Likert ≥ 3,5 y RAGAS ≥ 0,70).",
+    "Cantidad de respuestas donde tester y RAGAS van en el mismo sentido (ambos altos o ambos bajos).",
   desacuerdo:
-    "Casos en que humano y RAGAS no coinciden. Útiles para auditar falsos positivos/negativos del juez.",
+    "Cantidad de respuestas donde tester y RAGAS no coinciden. Son los casos a auditar a mano.",
+  cualiPorTecnica:
+    "Promedio Likert (humano) y promedio RAGAS (automático) por técnica en el corte filtrado. Ordenadas por Likert de mayor a menor.",
+  cualiCoincidencias:
+    "Conteo de respuestas según si tester y RAGAS quedaron altos o bajos. Umbrales: Likert ≥ 3,5 y RAGAS ≥ 0,70.",
+  cualiDivergencias:
+    "Respuestas concretas donde humano y RAGAS se alejan (|Δ| ≥ 0,35). Usá Inspeccionar para ver el texto.",
   likertAnalisis:
-    "Vista centrada en la valoración humana Likert (1–5). Compara utilidad, completitud y overall entre políticas filtradas.",
+    "Valoraciones humanas Likert (1–5) de los testers. Hay una tabla por criterio: overall, utilidad y completitud. Cada fila es el promedio que obtuvo esa técnica.",
+  likertPromedioTabla:
+    "Promedio 1–5 de esa dimensión sobre las valoraciones asociadas a la técnica en el corte filtrado. Filas ordenadas de mayor a menor promedio.",
   likertOverall:
     "Promedio Likert overall (1–5) de las respuestas asociadas a esa técnica en la muestra filtrada.",
   likertUtilidad:

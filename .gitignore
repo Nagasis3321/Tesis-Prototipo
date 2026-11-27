@@ -12,6 +12,11 @@
 **/credentials*.json
 **/serviceAccount*.json
 prototipo/deploy/scripts/orquestador_v1_last_report.json
+prototipo/deploy/scripts/vps_prepublic/last_report.json
+prototipo/deploy/scripts/vps_prepublic/last_stress_report.json
+prototipo/deploy/scripts/vps_prepublic/last_integrity_report.json
+prototipo/deploy/scripts/vps_prepublic/last_front_report.json
+prototipo/deploy/scripts/vps_prepublic/vps_admin.env
 prototipo/lab/data/lab_state.json
 prototipo/data/runs/**/*.jsonl
 

@@ -1,5 +1,5 @@
 <app-page-frame
-  kicker="Admin · 08"
+  kicker="Admin · 07"
   title="Auditoría y Business Intelligence"
   lead="Tablero tesista: cada pestaña responde una pregunta. Posate sobre cifras y rótulos (p. ej. Resumen, T_comp, ΔC) para ver qué significan."
   [chips]="chips()"
@@ -291,6 +291,106 @@
       </section>
     }
 
+    @if (tab() === "vficha") {
+      <section class="block">
+        <header class="block-head">
+          <div>
+            <h2>
+              <app-tip [text]="tips.fichaTecnica" label="Ficha técnica">Promedios por técnica</app-tip>
+            </h2>
+            <p>
+              Una ficha por política del corte filtrado. A la izquierda: selecciones y calidad RAGAS.
+              A la derecha: tiempos y tokens.
+            </p>
+          </div>
+        </header>
+
+        @if (!techniqueFichas().length) {
+          <p class="note">Todavía no hay métricas por técnica en este corte.</p>
+        } @else {
+          <div class="tech-ficha-grid">
+            @for (card of techniqueFichas(); track trackFicha(card)) {
+              <article class="tech-ficha">
+                <header class="tech-ficha-head">
+                  <h3>{{ card.label }}</h3>
+                </header>
+                <div class="tech-ficha-cols">
+                  <div class="tech-ficha-col">
+                    <section class="tech-ficha-block">
+                      <h4>Selecciones</h4>
+                      <dl>
+                        <div>
+                          <dt>Veces utilizada</dt>
+                          <dd>{{ card.used }}</dd>
+                        </div>
+                        <div>
+                          <dt>Veces seleccionada</dt>
+                          <dd>{{ card.selected }}</dd>
+                        </div>
+                        <div>
+                          <dt>Porcentaje</dt>
+                          <dd>{{ card.selectPct }}</dd>
+                        </div>
+                      </dl>
+                    </section>
+                    <section class="tech-ficha-block">
+                      <h4>Calidad RAGAS</h4>
+                      <dl>
+                        <div>
+                          <dt>Fidelidad promedio</dt>
+                          <dd>{{ card.faithfulness }}</dd>
+                        </div>
+                        <div>
+                          <dt>Relevancia promedio</dt>
+                          <dd>{{ card.relevancy }}</dd>
+                        </div>
+                        <div>
+                          <dt>Precisión promedio</dt>
+                          <dd>{{ card.precision }}</dd>
+                        </div>
+                      </dl>
+                    </section>
+                  </div>
+                  <div class="tech-ficha-col">
+                    <section class="tech-ficha-block">
+                      <h4>Velocidad promedio</h4>
+                      <dl>
+                        <div>
+                          <dt>T_comp</dt>
+                          <dd>{{ card.tComp }}</dd>
+                        </div>
+                        <div>
+                          <dt>T_inf</dt>
+                          <dd>{{ card.tInf }}</dd>
+                        </div>
+                        <div>
+                          <dt>Total</dt>
+                          <dd>{{ card.tTotal }}</dd>
+                        </div>
+                      </dl>
+                    </section>
+                    <section class="tech-ficha-block">
+                      <h4>Tokens</h4>
+                      <dl>
+                        <div>
+                          <dt>Compresión promedio</dt>
+                          <dd>{{ card.compression }}</dd>
+                        </div>
+                        <div>
+                          <dt>Tokens promedio</dt>
+                          <dd>{{ card.tokens }}</dd>
+                        </div>
+                      </dl>
+                    </section>
+                  </div>
+                </div>
+              </article>
+            }
+          </div>
+        }
+      </section>
+    }
+
     @if (tab() === "v2") {
       <section class="block">
         <header class="block-head">
@@ -426,47 +526,76 @@
         <header class="block-head">
           <div>
             <h2>
-              <app-tip [text]="tips.costo" label="Costo">Costo · solo USD entre técnicas</app-tip>
+              <app-tip [text]="tips.costo" label="Costo">Costo · tokens y USD entre técnicas</app-tip>
             </h2>
             <p>
-              Acá no se mezclan tiempos. Se compara el gasto estimado de tokens de modelo
-              y el ahorro ΔC frente a identity.
+              Cuatro lecturas del mismo corte: cuántos tokens entran y salen en promedio,
+              cuánto cuesta cada consulta y cuánto se gastó en total (ojo con el <b>n</b> de preguntas).
+              Posate sobre cada título para la definición.
             </p>
           </div>
         </header>
 
-        <div class="explain glossary">
-          <h3>Cómo leer estos números</h3>
-          <dl class="gloss">
-            <div>
-              <dt><app-tip text="Consultas / respuestas acumuladas de esa técnica en el corte filtrado." label="Preguntas">Preguntas</app-tip></dt>
-              <dd>Cantidad de turnos medidos por política.</dd>
-            </div>
-            <div>
-              <dt><app-tip text="Suma de tokens de completion (salida) y de prompt (entrada) en el corte." label="Tokens Σ">Tokens out / in Σ</app-tip></dt>
-              <dd>Acumulado de salida y entrada al modelo; no es el promedio por consulta.</dd>
-            </div>
-            <div>
-              <dt><app-tip [text]="tips.usdConsulta" label="USD / consulta">USD / consulta</app-tip></dt>
-              <dd>{{ tips.usdConsulta }}</dd>
-            </div>
-            <div>
-              <dt><app-tip [text]="tips.deltaC" label="ΔC">ΔC vs identity</app-tip></dt>
-              <dd>{{ tips.deltaC }}</dd>
-            </div>
-          </dl>
-        </div>
-
         <div class="contrast-grid two">
           <div class="chart-box">
             <h3>
-              <app-tip [text]="tips.usdConsulta" label="Gasto por consulta">
-                Gasto estimado por consulta
+              <app-tip [text]="tips.tokensInAvg" label="Tokens de entrada">
+                Cantidad promedio de tokens de entrada
               </app-tip>
             </h3>
-            <p class="chart-caption">Barra más larga = política más cara en USD de modelo. Compará solo entre las técnicas filtradas.</p>
+            <p class="chart-caption">
+              Barra más larga = prompt más largo (plantilla + pregunta + contexto). Verde = menos tokens de entrada.
+            </p>
             <div class="contrast">
-              @for (bar of costContrastBars(); track bar.id) {
+              @for (bar of costTokensInBars(); track bar.id) {
+                <div class="contrast-row" [attr.title]="bar.hint">
+                  <span class="contrast-label">{{ bar.label }}</span>
+                  <div class="contrast-track">
+                    <span class="contrast-fill" [style.width.%]="bar.pct" [style.background]="bar.color"></span>
+                  </div>
+                  <b>{{ bar.valueLabel }}</b>
+                </div>
+              } @empty {
+                <p class="note">Sin tokens de entrada todavía.</p>
+              }
+            </div>
+          </div>
+
+          <div class="chart-box">
+            <h3>
+              <app-tip [text]="tips.tokensOutAvg" label="Tokens de salida">
+                Cantidad promedio de tokens de salida
+              </app-tip>
+            </h3>
+            <p class="chart-caption">
+              Barra más larga = respuestas más largas (completion). No es el tamaño del contexto comprimido.
+            </p>
+            <div class="contrast">
+              @for (bar of costTokensOutBars(); track bar.id) {
+                <div class="contrast-row" [attr.title]="bar.hint">
+                  <span class="contrast-label">{{ bar.label }}</span>
+                  <div class="contrast-track">
+                    <span class="contrast-fill" [style.width.%]="bar.pct" [style.background]="bar.color"></span>
+                  </div>
+                  <b>{{ bar.valueLabel }}</b>
+                </div>
+              } @empty {
+                <p class="note">Sin tokens de salida todavía.</p>
+              }
+            </div>
+          </div>
+
+          <div class="chart-box">
+            <h3>
+              <app-tip [text]="tips.costAvgQuery" label="Costo por consulta">
+                Costo promedio estimado por consulta
+              </app-tip>
+            </h3>
+            <p class="chart-caption">
+              Barra más larga = turno más caro. Se estima con la tarifa del modelo sobre tokens de entrada + salida.
+            </p>
+            <div class="contrast">
+              @for (bar of costAvgQueryBars(); track bar.id) {
                 <div class="contrast-row" [attr.title]="bar.hint">
                   <span class="contrast-label">{{ bar.label }}</span>
                   <div class="contrast-track">
@@ -479,15 +608,18 @@
               }
             </div>
           </div>
+
           <div class="chart-box">
             <h3>
-              <app-tip [text]="tips.deltaC" label="Ahorro ΔC">
-                Ahorro ΔC vs identity
+              <app-tip [text]="tips.costTotalTech" label="Costo total">
+                Costo total por técnica
               </app-tip>
             </h3>
-            <p class="chart-caption">Verde = ahorra respecto de no comprimir. Rojo = sale más cara que identity.</p>
+            <p class="chart-caption">
+              Total = costo/consulta × preguntas (n). Una barra alta puede ser por precio unitario o porque esa técnica salió más veces.
+            </p>
             <div class="contrast">
-              @for (bar of costDeltaBars(); track bar.id) {
+              @for (bar of costTotalTechBars(); track bar.id) {
                 <div class="contrast-row" [attr.title]="bar.hint">
                   <span class="contrast-label">{{ bar.label }}</span>
                   <div class="contrast-track">
@@ -496,18 +628,18 @@
                   <b>{{ bar.valueLabel }}</b>
                 </div>
               } @empty {
-                <p class="note">Sin ΔC (hace falta identity en el set o costos calculados).</p>
+                <p class="note">Sin costo total todavía.</p>
               }
             </div>
           </div>
         </div>
 
         <app-data-table
-          title="Tabla acumulada de costos"
-          description="Preguntas, tokens in/out acumulados y USD (por consulta y suma). Sin USD/1k. Posate sobre cada encabezado para la definición."
+          title="Detalle por técnica"
+          description="Misma lectura en tabla: n de preguntas, promedios de tokens y costos. Posate sobre cada encabezado."
           exportName="bi-costo"
           [columns]="costColumns"
-          [rows]="costRows()"
+          [rows]="orderedTradeRowsPublic()"
           [trackBy]="trackTrade"
           emptyNote="Sin filas de costo."
         />
@@ -519,11 +651,11 @@
         <header class="block-head">
           <div>
             <h2>
-              <app-tip [text]="tips.likertAnalisis" label="Análisis Likert">Análisis Likert entre técnicas</app-tip>
+              <app-tip [text]="tips.likertAnalisis" label="Análisis Likert">Promedios Likert por técnica</app-tip>
             </h2>
             <p>
-              Valoración humana 1–5 sobre la muestra filtrada. Compará utilidad, completitud y overall
-              por política; el histograma muestra la distribución de estrellas.
+              Valoraciones humanas 1–5 del corte filtrado. Una tabla por criterio: cada fila muestra el
+              promedio que obtuvo esa técnica.
             </p>
           </div>
         </header>
@@ -537,159 +669,52 @@
           </article>
           <article class="kpi">
             <app-tip [text]="tips.likertOverall" label="Overall medio" [block]="true">
-              <span>Overall medio</span>
+              <span>Overall medio (corte)</span>
               <b>{{ num(likertKpis().meanOverall, 2) }}</b>
             </app-tip>
           </article>
           <article class="kpi">
             <app-tip [text]="tips.likertUtilidad" label="Utilidad media" [block]="true">
-              <span>Utilidad media</span>
+              <span>Utilidad media (corte)</span>
               <b>{{ num(likertKpis().meanUtilidad, 2) }}</b>
             </app-tip>
           </article>
           <article class="kpi">
             <app-tip [text]="tips.likertCompletitud" label="Completitud media" [block]="true">
-              <span>Completitud media</span>
+              <span>Completitud media (corte)</span>
               <b>{{ num(likertKpis().meanCompletitud, 2) }}</b>
             </app-tip>
           </article>
-          <article class="kpi">
-            <span title="Política con mayor overall Likert en el corte.">Mejor técnica</span>
-            <b>{{ methodLabel(likertKpis().bestTechniqueId) }}</b>
-            <small>{{ num(likertKpis().bestLikertMean, 2) }}</small>
-          </article>
-          <article class="kpi">
-            <span title="Política con menor overall Likert en el corte.">Peor técnica</span>
-            <b>{{ methodLabel(likertKpis().worstTechniqueId) }}</b>
-            <small>{{ num(likertKpis().worstLikertMean, 2) }}</small>
-          </article>
-        </div>
-
-        <div class="charts-2">
-          <div class="chart-box">
-            <h3 title="Barras agrupadas: utilidad (sólida) y completitud (rayada) por política.">
-              Utilidad vs completitud por técnica
-            </h3>
-            <svg viewBox="0 0 520 250" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Utilidad y completitud por técnica">
-              <line class="axis" x1="36" y1="200" x2="500" y2="200" />
-              <text class="axis-label" x="8" y="24">Likert 1–5</text>
-              @for (bar of likertGroupedBars(); track bar.id) {
-                <rect
-                  [attr.x]="bar.xUtil"
-                  [attr.y]="200 - bar.hUtil"
-                  [attr.width]="bar.w"
-                  [attr.height]="bar.hUtil"
-                  [attr.fill]="bar.color"
-                  fill-opacity="0.9"
-                >
-                  <title>{{ methodLabel(bar.id) }} · utilidad {{ bar.utilLabel }}</title>
-                </rect>
-                <rect
-                  [attr.x]="bar.xComp"
-                  [attr.y]="200 - bar.hComp"
-                  [attr.width]="bar.w"
-                  [attr.height]="bar.hComp"
-                  [attr.fill]="bar.color"
-                  fill-opacity="0.45"
-                  stroke="currentColor"
-                  stroke-opacity="0.35"
-                >
-                  <title>{{ methodLabel(bar.id) }} · completitud {{ bar.compLabel }}</title>
-                </rect>
-                <text class="axis-label" [attr.x]="(bar.xUtil + bar.xComp + bar.w) / 2" y="228" text-anchor="middle">
-                  {{ bar.label }}
-                </text>
-              }
-            </svg>
-            <p class="chart-caption">
-              Barra llena = utilidad · barra suave = completitud. Ideal: ambas altas y parejas.
-            </p>
-            <p class="legend-row">
-              <span class="legend-swatch solid"></span> Utilidad
-              <span class="legend-swatch soft"></span> Completitud
-            </p>
-          </div>
-
-          <div class="chart-box">
-            <h3 title="Overall Likert medio (1–5) por política filtrada.">Overall por técnica</h3>
-            <svg viewBox="0 0 520 250" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Overall Likert por técnica">
-              <line class="axis" x1="36" y1="200" x2="500" y2="200" />
-              <text class="axis-label" x="8" y="24">Overall 1–5</text>
-              @for (bar of likertOverallBars(); track bar.id) {
-                <rect
-                  [attr.x]="bar.x"
-                  [attr.y]="200 - bar.h"
-                  [attr.width]="bar.w"
-                  [attr.height]="bar.h"
-                  [attr.fill]="bar.color"
-                  fill-opacity="0.8"
-                >
-                  <title>{{ methodLabel(bar.id) }} · overall {{ bar.value }}</title>
-                </rect>
-                <text class="axis-label" [attr.x]="bar.x + bar.w / 2" y="188" text-anchor="middle">{{ bar.value }}</text>
-                <text class="axis-label" [attr.x]="bar.x + bar.w / 2" y="228" text-anchor="middle">{{ bar.label }}</text>
-              }
-            </svg>
-            <p class="chart-caption">Compará el overall entre políticas. Ideal: barra alta sin sacrificar win-rate.</p>
-          </div>
-        </div>
-
-        <div class="charts-2">
-          <div class="chart-box">
-            <h3>
-              <app-tip [text]="tips.likertDist" label="Distribución de estrellas">Distribución de estrellas</app-tip>
-            </h3>
-            <svg viewBox="0 0 420 230" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Histograma Likert 1 a 5">
-              <line class="axis" x1="36" y1="180" x2="384" y2="180" />
-              <text class="axis-label" x="8" y="24">n</text>
-              @for (bar of likertDistBars(); track bar.score) {
-                <rect
-                  [attr.x]="bar.x"
-                  [attr.y]="180 - bar.h"
-                  [attr.width]="bar.w"
-                  [attr.height]="bar.h"
-                  fill="#10a37f"
-                  fill-opacity="0.8"
-                >
-                  <title>{{ bar.label }} · {{ bar.n }} valoraciones</title>
-                </rect>
-                <text class="axis-label" [attr.x]="bar.x + bar.w / 2" y="168" text-anchor="middle">{{ bar.n }}</text>
-                <text class="axis-label" [attr.x]="bar.x + bar.w / 2" y="208" text-anchor="middle">{{ bar.label }}</text>
-              }
-            </svg>
-            <p class="chart-caption">Overall redondeado a 1–5 sobre todas las valoraciones del corte filtrado.</p>
-          </div>
-
-          <div class="chart-box">
-            <h3 title="Ordenadas de mayor a menor overall Likert.">Ranking humano</h3>
-            <ol class="rules likert-rank">
-              @for (row of likertRanking(); track row.techniqueId; let i = $index) {
-                <li>
-                  <p>
-                    <strong>#{{ i + 1 }} {{ methodLabel(row.techniqueId) }}</strong>
-                  </p>
-                  <p>
-                    overall {{ num(row.likertMean, 2) }} · utilidad {{ num(row.likertUtilidadMean, 2) }} ·
-                    completitud {{ num(row.likertCompletitudMean, 2) }} · n={{ row.nLikert ?? 0 }} ·
-                    win {{ pct(row.winRate) }}
-                  </p>
-                </li>
-              }
-            </ol>
-            @if (!likertRanking().length) {
-              <p class="note">Todavía no hay valoraciones Likert en este corte.</p>
-            }
-          </div>
         </div>
 
         <app-data-table
-          title="Comparativa Likert por técnica"
-          description="Una fila por política: n Likert, overall, utilidad, completitud y win-rate. Posate sobre encabezados para la definición."
-          exportName="bi-likert-tecnicas"
-          [columns]="likertColumns"
-          [rows]="likertTechniques()"
+          title="Overall — promedio por técnica"
+          [description]="tips.likertPromedioTabla"
+          exportName="bi-likert-overall"
+          [columns]="likertOverallColumns"
+          [rows]="likertRowsByOverall()"
           [trackBy]="trackLikert"
-          emptyNote="Sin métricas Likert para las políticas filtradas."
+          emptyNote="Sin valoraciones overall para las políticas filtradas."
+        />
+
+        <app-data-table
+          title="Utilidad — promedio por técnica"
+          [description]="tips.likertPromedioTabla"
+          exportName="bi-likert-utilidad"
+          [columns]="likertUtilidadColumns"
+          [rows]="likertRowsByUtilidad()"
+          [trackBy]="trackLikert"
+          emptyNote="Sin valoraciones de utilidad para las políticas filtradas."
+        />
+
+        <app-data-table
+          title="Completitud — promedio por técnica"
+          [description]="tips.likertPromedioTabla"
+          exportName="bi-likert-completitud"
+          [columns]="likertCompletitudColumns"
+          [rows]="likertRowsByCompletitud()"
+          [trackBy]="trackLikert"
+          emptyNote="Sin valoraciones de completitud para las políticas filtradas."
         />
       </section>
     }
@@ -698,66 +723,67 @@
       <section class="block">
         <header class="block-head">
           <div>
-            <h2>Matriz de correlación: validación cualitativa vs. RAGAS</h2>
-            <p>¿Coincide la percepción de testers con Faithfulness y Relevancy?</p>
+            <h2>
+              <app-tip [text]="tips.cualiAnalisis" label="Humano vs RAGAS">¿Coincide el tester con el juez automático?</app-tip>
+            </h2>
+            <p>
+              A la izquierda: lo que dijeron las personas (Likert 1–5). A la derecha: lo que midió RAGAS (0–1).
+              Si van juntos, el juez sirve para escalar; si no, hay que mirar los casos a mano.
+            </p>
           </div>
         </header>
+
         <div class="kpis">
           <article class="kpi">
-            <app-tip [text]="tips.spearman" label="Spearman ρ" [block]="true">
-              <span>Spearman ρ</span>
+            <app-tip [text]="tips.spearman" label="Alineación" [block]="true">
+              <span>Alineación (Spearman)</span>
               <b>{{ rho() == null ? "—" : num(rho(), 3) }}</b>
               <small>{{ rhoLabel() }}</small>
             </app-tip>
           </article>
           <article class="kpi">
-            <app-tip [text]="tips.acuerdo" label="Acuerdo" [block]="true">
-              <span>Acuerdo (alto/alto o bajo/bajo)</span>
+            <app-tip [text]="tips.acuerdo" label="Coinciden" [block]="true">
+              <span>Casos que coinciden</span>
               <b>{{ confusion().agree }}</b>
             </app-tip>
           </article>
           <article class="kpi">
-            <app-tip [text]="tips.desacuerdo" label="Desacuerdo" [block]="true">
-              <span>Desacuerdo</span>
+            <app-tip [text]="tips.desacuerdo" label="No coinciden" [block]="true">
+              <span>Casos que no coinciden</span>
               <b>{{ confusion().disagree }}</b>
             </app-tip>
           </article>
         </div>
-        <div class="confusion-wrap">
-        <div class="confusion" aria-label="Matriz de confusión Likert vs RAGAS">
-          <div class="confusion-head"></div>
-          <div class="confusion-head" title="RAGAS combo ≥ 0,70">RAGAS alto (≥ 0,70)</div>
-          <div class="confusion-head" title="RAGAS combo &lt; 0,70">RAGAS bajo (&lt; 0,70)</div>
-          <div class="confusion-head" title="Likert humano ≥ 3,5">Humano alto (≥ 3,5)</div>
-          <div class="confusion-cell agree" title="Acuerdo: humano y RAGAS altos">{{ confusion().highHigh }}</div>
-          <div class="confusion-cell warn" title="Desacuerdo: humano alto, RAGAS bajo">{{ confusion().highLow }}</div>
-          <div class="confusion-head" title="Likert humano &lt; 3,5">Humano bajo (&lt; 3,5)</div>
-          <div class="confusion-cell warn" title="Desacuerdo: humano bajo, RAGAS alto">{{ confusion().lowHigh }}</div>
-          <div class="confusion-cell agree" title="Acuerdo: humano y RAGAS bajos">{{ confusion().lowLow }}</div>
-        </div>
-        </div>
-        <h3 title="Barras = Likert medio; línea = combo RAGAS. Sirve para ver si suben juntos por técnica.">Doble eje por técnica</h3>
-        <div class="chart-box">
-        <svg viewBox="0 0 420 270" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Likert versus RAGAS">
-          <line class="axis" x1="36" y1="200" x2="384" y2="200" />
-          <text class="axis-label" x="8" y="24">Likert 1–5</text>
-          <text class="axis-label" x="330" y="24">RAGAS 0–1</text>
-          @for (bar of dualBars(); track $index) {
-            <rect [attr.x]="bar.x" [attr.y]="200 - bar.h" [attr.width]="bar.w" [attr.height]="bar.h" [attr.fill]="bar.color" fill-opacity="0.75" />
-            <text class="axis-label" [attr.x]="bar.x + bar.w / 2" y="248" text-anchor="middle">{{ bar.label }}</text>
-          }
-          <polyline class="dual-line" [attr.points]="dualLine()" />
-        </svg>
-        </div>
+
         <app-data-table
-          title="Casos divergentes (puntos ciegos de RAGAS)"
-          description="Filas donde Likert humano y RAGAS no coinciden (|Δ| ≥ 0.35). Posate sobre cada columna para el significado."
+          title="Promedio por técnica — humano vs automático"
+          [description]="tips.cualiPorTecnica"
+          exportName="bi-cuali-por-tecnica"
+          [columns]="dualCompareColumns"
+          [rows]="dualCompareRows()"
+          [trackBy]="trackDual"
+          emptyNote="Sin pares Likert/RAGAS para las políticas filtradas."
+        />
+
+        <app-data-table
+          title="Resumen de coincidencias"
+          [description]="tips.cualiCoincidencias"
+          exportName="bi-cuali-coincidencias"
+          [columns]="coincidenceColumns"
+          [rows]="coincidenceRows()"
+          [trackBy]="trackCoincidence"
+          emptyNote="Sin pares suficientes para armar el resumen."
+        />
+
+        <app-data-table
+          title="Casos donde no coinciden"
+          [description]="tips.cualiDivergencias"
           exportName="bi-divergencias"
           [columns]="divColumns"
           [rows]="divergences()"
           [trackBy]="trackDiv"
           [actions]="divActions"
-          emptyNote="No hay casos con |Δ| ≥ 0.35. Eso es bueno: Likert y RAGAS coinciden."
+          emptyNote="Ningún caso con diferencia grande (≥ 0,35). Tester y RAGAS van alineados."
         />
       </section>
     }

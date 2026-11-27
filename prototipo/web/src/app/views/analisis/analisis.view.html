@@ -1,5 +1,5 @@
 <app-page-frame
-  kicker="Admin · 06"
+  kicker="Admin · 05"
   title="Análisis de datos"
   lead="Estudio paso a paso para decidir qué técnica recomendar: primero fidelidad, después humanos, después ahorro y facilidad de operación. Al final, la síntesis explica en qué escenario caemos."
   [chips]="chips()"
@@ -8,7 +8,6 @@
 >
   <div actions>
     <button type="button" class="btn" (click)="reload()" [disabled]="loading()">Recargar</button>
-    <a class="btn" routerLink="/administracion/resultados">Resultados</a>
     <a class="btn btn-accent" routerLink="/administracion/hipotesis">Auditoría BI</a>
   </div>
 

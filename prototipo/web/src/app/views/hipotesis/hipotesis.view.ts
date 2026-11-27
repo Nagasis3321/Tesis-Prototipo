@@ -10,7 +10,7 @@ import { methodLabel } from "../../method-label";
 import { clientError, formatErrorForUi } from "../../error-report";
 import { TIPS } from "../../metric-tips";
 
-type TabId = "v1" | "v2" | "vcost" | "vlikert" | "v3" | "v4" | "v5";
+type TabId = "v1" | "vficha" | "v2" | "vcost" | "vlikert" | "v3" | "v4" | "v5";
 type LikertPreset = "all" | "lt3" | "ge4" | "mid";
 
 interface SummaryLine {
@@ -117,6 +117,8 @@ interface TradeRow {
   techniqueId: string;
   pipeline?: string;
   tokensInMean?: number | null;
+  tokensPreMean?: number | null;
+  tokensPostMean?: number | null;
   tokensInSum?: number | null;
   tokensOutSum?: number | null;
   crPct?: number | null;
@@ -125,9 +127,12 @@ interface TradeRow {
   tTotalS?: number | null;
   faithfulness?: number | null;
   answerRelevancy?: number | null;
+  contextPrecision?: number | null;
   likertMean?: number | null;
   nLikert?: number | null;
   winRate?: number | null;
+  nSelected?: number | null;
+  selectRate?: number | null;
   cost1kUsd?: number | null;
   costClaudeUsd?: number | null;
   costSumUsd?: number | null;
@@ -137,6 +142,23 @@ interface TradeRow {
   deltaCSumUsd?: number | null;
   efficiencyUsdPerS?: number | null;
   n?: number;
+}
+
+/** Ficha promedio por técnica (layout 2 columnas). */
+interface TechniqueFicha {
+  id: string;
+  label: string;
+  used: number;
+  selected: number;
+  selectPct: string;
+  faithfulness: string;
+  relevancy: string;
+  precision: string;
+  tComp: string;
+  tInf: string;
+  tTotal: string;
+  compression: string;
+  tokens: string;
 }
 
 interface StackedBar {
@@ -158,6 +180,13 @@ interface DualPoint {
   ragasCombo: number | null;
 }
 
+interface CoincidenceRow {
+  id: string;
+  situation: string;
+  n: number;
+  meaning: string;
+}
+
 interface LikertTechRow {
   techniqueId: string;
   n?: number;
@@ -166,6 +195,8 @@ interface LikertTechRow {
   likertUtilidadMean?: number | null;
   likertCompletitudMean?: number | null;
   winRate?: number | null;
+  /** Posición 1..n al ordenar por una dimensión Likert. */
+  rank?: number;
 }
 
 interface Confusion {
@@ -351,10 +382,11 @@ export class HipotesisViewComponent implements OnInit {
 
   protected readonly tabs: Array<{ id: TabId; label: string; hint: string }> = [
     { id: "v1", label: "Ejecutivo", hint: "Resumen: tokens, tiempo, costo y calidad entre técnicas" },
+    { id: "vficha", label: "Ficha", hint: "Promedios RAGAS + compresión + tiempos por técnica" },
     { id: "v2", label: "Latencia", hint: "Solo tiempos: T_comp, T_inf y total" },
-    { id: "vcost", label: "Costo", hint: "Solo USD: gasto y ahorro entre técnicas" },
-    { id: "vlikert", label: "Likert", hint: "Análisis humano: utilidad, completitud y ranking" },
-    { id: "v3", label: "Cuali vs cuanti", hint: "Likert humano vs RAGAS" },
+    { id: "vcost", label: "Costo", hint: "Tokens in/out y costo estimado (promedio y total)" },
+    { id: "vlikert", label: "Likert", hint: "Promedios humanos por técnica: overall, utilidad, completitud" },
+    { id: "v3", label: "Cuali vs cuanti", hint: "¿Coincide el tester con el juez RAGAS?" },
     { id: "v4", label: "Tipología", hint: "Heatmap por estructura documental" },
     { id: "v5", label: "Producción", hint: "Matriz con calidad, reglas Adaptive-RAG y proyección" },
   ];
@@ -493,139 +525,196 @@ export class HipotesisViewComponent implements OnInit {
     {
       id: "pipeline",
       label: "Técnica",
-      hint: "Política cuyo gasto de tokens de modelo se estima abajo.",
+      hint: "Política de reducción en el corte filtrado.",
       get: (r) => methodLabel(r.pipeline || r.techniqueId),
     },
     {
       id: "n",
-      label: "Preguntas",
-      hint: "Cantidad de respuestas / consultas acumuladas de esa técnica en el corte filtrado.",
+      label: "Preguntas (n)",
+      hint: "Cuántas consultas tuvo esta técnica en el corte. El costo total depende de n: más apariciones ⇒ más gasto acumulado aunque el costo por consulta sea bajo.",
       get: (r) => r.n ?? 0,
       align: "right",
     },
     {
-      id: "tokensOutSum",
-      label: "Tokens out Σ",
-      hint: "Suma de tokens de salida (completion) de todas las consultas de esa técnica.",
-      get: (r) => r.tokensOutSum ?? null,
+      id: "tokensInMean",
+      label: "Tok. entrada (prom.)",
+      hint: this.tips.tokensInAvg,
+      get: (r) => this.tokensInMeanOf(r),
       align: "right",
       format: (v) => this.num(v as number | null, 0),
     },
     {
-      id: "tokensInSum",
-      label: "Tokens in Σ",
-      hint: "Suma de tokens de entrada al modelo (prompt / contexto ya reducido) en el corte.",
-      get: (r) =>
-        r.tokensInSum ??
-        (r.tokensInMean != null && r.n
-          ? Math.round(Number(r.tokensInMean) * Number(r.n))
-          : null),
+      id: "tokensOutMean",
+      label: "Tok. salida (prom.)",
+      hint: this.tips.tokensOutAvg,
+      get: (r) => this.tokensOutMeanOf(r),
       align: "right",
       format: (v) => this.num(v as number | null, 0),
     },
     {
       id: "costClaudeUsd",
-      label: "USD / consulta",
-      hint: "Costo estimado medio del turno (prompt + completion) con la tarifa Claude del compare.",
-      get: (r) => r.costClaudeUsd ?? (r.cost1kUsd != null ? Number(r.cost1kUsd) / 1000 : null),
+      label: "Costo / consulta",
+      hint: this.tips.costAvgQuery,
+      get: (r) => this.costOfRow(r),
       align: "right",
       format: (v) => this.num(v as number | null, 5),
     },
     {
       id: "costSumUsd",
-      label: "USD Σ",
-      hint: "Gasto estimado acumulado de todas las consultas de esa técnica en el corte.",
-      get: (r) => {
-        if (r.costSumUsd != null) {
-          return r.costSumUsd;
-        }
-        const unit =
-          r.costClaudeUsd ?? (r.cost1kUsd != null ? Number(r.cost1kUsd) / 1000 : null);
-        return unit != null && r.n ? Number(unit) * Number(r.n) : null;
-      },
-      align: "right",
-      format: (v) => this.num(v as number | null, 5),
-    },
-    {
-      id: "deltaCUsd",
-      label: "ΔC / consulta ($)",
-      hint: "USD ahorrados (+) o gastados de más (−) por consulta respecto de no comprimir.",
-      get: (r) => r.deltaCUsd,
-      align: "right",
-      format: (v) => this.num(v as number | null, 5),
-    },
-    {
-      id: "deltaCSumUsd",
-      label: "ΔC Σ ($)",
-      hint: "Ahorro acumulado vs identity en el corte (suma de ΔC por consulta).",
-      get: (r) =>
-        r.deltaCSumUsd ??
-        (r.deltaCUsd != null && r.n ? Number(r.deltaCUsd) * Number(r.n) : null),
+      label: "Costo total",
+      hint: this.tips.costTotalTech,
+      get: (r) => this.costTotalOf(r),
       align: "right",
       format: (v) => this.num(v as number | null, 5),
     },
   ];
 
-  protected readonly likertColumns: DataTableColumn<LikertTechRow>[] = [
+  protected readonly likertOverallColumns: DataTableColumn<LikertTechRow>[] = [
+    {
+      id: "rank",
+      label: "#",
+      hint: "Orden de mayor a menor promedio overall.",
+      get: (r) => r.rank ?? "—",
+      align: "right",
+    },
     {
       id: "techniqueId",
       label: "Técnica",
-      hint: "Política de reducción comparada en el análisis Likert.",
+      hint: "Política valorada por los testers a ciegas.",
       get: (r) => methodLabel(r.techniqueId),
     },
     {
       id: "nLikert",
-      label: "n Likert",
+      label: "n valoraciones",
       hint: this.tips.likertN,
       get: (r) => r.nLikert ?? 0,
       align: "right",
     },
     {
       id: "likertMean",
-      label: "Overall",
+      label: "Promedio overall",
       hint: this.tips.likertOverall,
       get: (r) => r.likertMean,
       align: "right",
       format: (v) => this.num(v as number | null, 2),
     },
+  ];
+
+  protected readonly likertUtilidadColumns: DataTableColumn<LikertTechRow>[] = [
+    {
+      id: "rank",
+      label: "#",
+      hint: "Orden de mayor a menor promedio de utilidad.",
+      get: (r) => r.rank ?? "—",
+      align: "right",
+    },
+    {
+      id: "techniqueId",
+      label: "Técnica",
+      hint: "Política valorada por los testers a ciegas.",
+      get: (r) => methodLabel(r.techniqueId),
+    },
+    {
+      id: "nLikert",
+      label: "n valoraciones",
+      hint: this.tips.likertN,
+      get: (r) => r.nLikert ?? 0,
+      align: "right",
+    },
     {
       id: "likertUtilidadMean",
-      label: "Utilidad",
+      label: "Promedio utilidad",
       hint: this.tips.likertUtilidad,
       get: (r) => r.likertUtilidadMean,
       align: "right",
       format: (v) => this.num(v as number | null, 2),
     },
+  ];
+
+  protected readonly likertCompletitudColumns: DataTableColumn<LikertTechRow>[] = [
+    {
+      id: "rank",
+      label: "#",
+      hint: "Orden de mayor a menor promedio de completitud.",
+      get: (r) => r.rank ?? "—",
+      align: "right",
+    },
+    {
+      id: "techniqueId",
+      label: "Técnica",
+      hint: "Política valorada por los testers a ciegas.",
+      get: (r) => methodLabel(r.techniqueId),
+    },
+    {
+      id: "nLikert",
+      label: "n valoraciones",
+      hint: this.tips.likertN,
+      get: (r) => r.nLikert ?? 0,
+      align: "right",
+    },
     {
       id: "likertCompletitudMean",
-      label: "Completitud",
+      label: "Promedio completitud",
       hint: this.tips.likertCompletitud,
       get: (r) => r.likertCompletitudMean,
       align: "right",
       format: (v) => this.num(v as number | null, 2),
     },
+  ];
+
+  protected readonly dualCompareColumns: DataTableColumn<DualPoint>[] = [
     {
-      id: "winRate",
-      label: "Win %",
-      hint: this.tips.winRate,
-      get: (r) => r.winRate,
+      id: "techniqueId",
+      label: "Técnica",
+      hint: "Política de reducción comparada.",
+      get: (r) => methodLabel(r.techniqueId),
+    },
+    {
+      id: "likertMean",
+      label: "Promedio humano (Likert)",
+      hint: "Promedio 1–5 que dieron los testers a esa técnica.",
+      get: (r) => r.likertMean,
       align: "right",
-      format: (v) => this.pct(v as number | null),
+      format: (v) => this.num(v as number | null, 2),
+    },
+    {
+      id: "ragasCombo",
+      label: "Promedio automático (RAGAS)",
+      hint: "Combo RAGAS 0–1 (Faithfulness + Relevancy) de esa técnica.",
+      get: (r) => r.ragasCombo,
+      align: "right",
+      format: (v) => this.num(v as number | null, 3),
+    },
+  ];
+
+  protected readonly coincidenceColumns: DataTableColumn<CoincidenceRow>[] = [
+    {
+      id: "situation",
+      label: "Situación",
+      hint: "Cómo quedaron tester y juez automático en esa respuesta.",
+      get: (r) => r.situation,
+    },
+    {
+      id: "n",
+      label: "Cantidad",
+      hint: "Respuestas del corte filtrado en esa situación.",
+      get: (r) => r.n,
+      align: "right",
+    },
+    {
+      id: "meaning",
+      label: "Qué significa",
+      hint: "Lectura práctica para la tesis / el lab.",
+      get: (r) => r.meaning,
     },
   ];
 
   protected readonly divColumns: DataTableColumn<Divergence>[] = [
     {
-      id: "queryId",
-      label: "ID consulta",
-      hint: "Identificador de la pregunta o score RAGAS.",
-      get: (r) => r.queryId || r.scoreId,
-    },
-    {
       id: "question",
-      label: "Consulta del usuario",
-      hint: "Texto de la pregunta evaluada.",
-      get: (r) => r.question,
+      label: "Pregunta",
+      hint: "Consulta evaluada por el tester y por RAGAS.",
+      get: (r) => r.question || r.queryId || r.scoreId,
     },
     {
       id: "techniqueId",
@@ -634,25 +723,25 @@ export class HipotesisViewComponent implements OnInit {
       get: (r) => methodLabel(r.techniqueId),
     },
     {
-      id: "faithfulness",
-      label: "RAGAS Faithfulness",
-      hint: "Puntaje automático 0–1. Valores bajos indican alucinación respecto del contexto.",
-      get: (r) => r.faithfulness,
-      align: "right",
-      format: (v) => this.num(v as number | null, 3),
-    },
-    {
       id: "likertOverall",
-      label: "Likert humano",
-      hint: "Valoración humana 1–5 de la misma instancia.",
+      label: "Humano",
+      hint: "Likert overall 1–5 del tester.",
       get: (r) => r.likertOverall,
       align: "right",
       format: (v) => this.num(v as number | null, 2),
     },
     {
+      id: "faithfulness",
+      label: "RAGAS",
+      hint: "Faithfulness 0–1 del juez automático.",
+      get: (r) => r.faithfulness ?? r.ragasCombo,
+      align: "right",
+      format: (v) => this.num(v as number | null, 3),
+    },
+    {
       id: "divergence",
-      label: "Divergencia (Δ)",
-      hint: "Diferencia absoluta entre Likert normalizado y RAGAS. |Δ| ≥ 0.35 se lista acá.",
+      label: "Diferencia",
+      hint: "|Likert normalizado − RAGAS|. Se listan si ≥ 0,35.",
       get: (r) => r.divergence,
       align: "right",
       format: (v) => this.num(v as number | null, 3),
@@ -746,6 +835,55 @@ export class HipotesisViewComponent implements OnInit {
   orderedTradeRowsPublic(): TradeRow[] {
     return this.orderedTradeRows();
   }
+
+  /** Fichas promedio por técnica (2 columnas). */
+  techniqueFichas(): TechniqueFicha[] {
+    return this.orderedTradeRows().map((row) => {
+      const id = this.techId(row);
+      const used = Number(row.n) || 0;
+      const selected =
+        row.nSelected != null && Number.isFinite(Number(row.nSelected))
+          ? Math.round(Number(row.nSelected))
+          : row.winRate != null && used > 0
+            ? Math.round(Number(row.winRate) * used)
+            : 0;
+      const selectPct =
+        row.selectRate != null
+          ? this.pct(row.selectRate)
+          : used > 0
+            ? this.pct(selected / used)
+            : this.pct(row.winRate);
+      const pre = row.tokensPreMean ?? row.tokensInMean;
+      const post = row.tokensPostMean;
+      const tokens =
+        pre != null && post != null
+          ? `${this.num(pre, 0)} → ${this.num(post, 0)} tok`
+          : pre != null
+            ? `${this.num(pre, 0)} tok`
+            : "—";
+      const cr =
+        row.crPct != null && Number.isFinite(Number(row.crPct))
+          ? `${this.num(row.crPct, 1)} %`
+          : "—";
+      return {
+        id,
+        label: methodLabel(id),
+        used,
+        selected,
+        selectPct,
+        faithfulness: this.pct01(row.faithfulness),
+        relevancy: this.pct01(row.answerRelevancy),
+        precision: this.pct01(row.contextPrecision),
+        tComp: this.fmtSeconds(row.tCompS),
+        tInf: this.fmtSeconds(row.tInfS),
+        tTotal: this.fmtSeconds(row.tTotalS),
+        compression: cr,
+        tokens,
+      };
+    });
+  }
+
+  trackFicha = (row: TechniqueFicha) => row.id;
 
   /** Filas de latencia: preferir view2; si no hay, reutilizar la tabla de trade-off. */
   latencyRows(): TradeRow[] {
@@ -1150,44 +1288,137 @@ export class HipotesisViewComponent implements OnInit {
     );
   }
 
-  costContrastBars(): ContrastBar[] {
-    return this.contrastBarsCost();
+  /** Tokens de entrada promedio por consulta (prompt = plantilla + pregunta + contexto). */
+  costTokensInBars(): ContrastBar[] {
+    return this.buildContrastBars(
+      this.costRows(),
+      (r) => this.tokensInMeanOf(r) ?? NaN,
+      (v) => `${this.num(v, 0)} tok`,
+      this.tips.tokensInAvg,
+      true,
+    );
   }
 
-  costDeltaBars(): ContrastBar[] {
-    const rows = this.orderedTradeRows(
-      this.costRows().filter((r) => (r.techniqueId || r.pipeline) !== "identity"),
+  /** Tokens de salida promedio por consulta (completion del modelo). */
+  costTokensOutBars(): ContrastBar[] {
+    return this.buildContrastBars(
+      this.costRows(),
+      (r) => this.tokensOutMeanOf(r) ?? NaN,
+      (v) => `${this.num(v, 0)} tok`,
+      this.tips.tokensOutAvg,
+      true,
     );
-    const deltas = rows
-      .map((r) => ({
-        id: r.techniqueId || r.pipeline || "",
-        label: methodLabel(r.techniqueId || r.pipeline),
-        raw: Number(r.deltaCUsd),
-      }))
+  }
+
+  /** Costo estimado medio por consulta (tarifa × tokens in/out). */
+  costAvgQueryBars(): ContrastBar[] {
+    return this.buildContrastBars(
+      this.costRows(),
+      (r) => this.costOfRow(r) ?? NaN,
+      (v) => `US$ ${this.num(v, 5)}`,
+      this.tips.costAvgQuery,
+      true,
+    );
+  }
+
+  /**
+   * Costo total de la técnica en el corte (= costo/consulta × n).
+   * La etiqueta incluye n para no confundir volumen con precio unitario.
+   */
+  costTotalTechBars(): ContrastBar[] {
+    const rows = this.orderedTradeRows(this.costRows());
+    const mapped = rows
+      .map((row) => {
+        const id = this.techId(row);
+        const total = this.costTotalOf(row);
+        const n = Number(row.n) || 0;
+        return {
+          id,
+          label: methodLabel(id),
+          raw: total == null ? NaN : total,
+          n,
+          unit: this.costOfRow(row),
+        };
+      })
       .filter((r) => r.id && Number.isFinite(r.raw) && !Number.isNaN(r.raw));
-    if (!deltas.length) {
+    if (!mapped.length) {
       return [];
     }
-    const maxAbs = Math.max(0.000001, ...deltas.map((d) => Math.abs(d.raw)));
-    return deltas.map((d) => ({
-      id: d.id,
-      label: d.label,
-      valueLabel:
-        d.raw >= 0
-          ? `+US$ ${this.num(d.raw, 5)}`
-          : `−US$ ${this.num(Math.abs(d.raw), 5)}`,
-      pct: Math.max(4, (Math.abs(d.raw) / maxAbs) * 100),
-      color: d.raw >= 0 ? "#10a37f" : "#d9786a",
+    const values = mapped.map((r) => r.raw);
+    const max = Math.max(...values.map((v) => Math.abs(v)), 0.000001);
+    return mapped.map((r) => ({
+      id: r.id,
+      label: r.label,
+      valueLabel: `US$ ${this.num(r.raw, 5)} · n=${r.n}`,
+      pct: Math.max(4, (Math.abs(r.raw) / max) * 100),
+      color: this.scaleTraffic(r.raw, values, true),
       hint:
-        d.raw >= 0
-          ? `${d.label}: ahorra US$ ${this.num(d.raw, 5)} frente a identity.`
-          : `${d.label}: cuesta US$ ${this.num(Math.abs(d.raw), 5)} más que identity.`,
+        `${r.label}: costo total ≈ US$ ${this.num(r.raw, 5)} ` +
+        `(${r.unit != null ? "US$ " + this.num(r.unit, 5) + "/consulta" : "sin unitario"} × ${r.n} preguntas). ` +
+        this.tips.costTotalTech,
     }));
+  }
+
+  /** @deprecated Preferí costAvgQueryBars. */
+  costContrastBars(): ContrastBar[] {
+    return this.costAvgQueryBars();
+  }
+
+  /** @deprecated La vista Costo ya no muestra ΔC; se mantiene por compat. */
+  costDeltaBars(): ContrastBar[] {
+    return [];
   }
 
   dual(): DualPoint[] {
     return this.dash()?.view3?.dualAxis ?? [];
   }
+
+  /** Promedios humano vs RAGAS por técnica, ordenados por Likert desc. */
+  dualCompareRows(): DualPoint[] {
+    return [...this.dual()].sort((a, b) => {
+      const av = a.likertMean;
+      const bv = b.likertMean;
+      if (av == null && bv == null) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      return bv - av;
+    });
+  }
+
+  trackDual = (row: DualPoint) => row.techniqueId;
+
+  /** Resumen legible de la matriz de confusión. */
+  coincidenceRows(): CoincidenceRow[] {
+    const c = this.confusion();
+    return [
+      {
+        id: "highHigh",
+        situation: "Ambos altos",
+        n: c.highHigh ?? 0,
+        meaning: "Tester contento y RAGAS también — acuerdo bueno.",
+      },
+      {
+        id: "highLow",
+        situation: "Humano alto · RAGAS bajo",
+        n: c.highLow ?? 0,
+        meaning: "Al tester le sirvió, pero el juez automático castiga — revisar si RAGAS es demasiado estricto.",
+      },
+      {
+        id: "lowHigh",
+        situation: "Humano bajo · RAGAS alto",
+        n: c.lowHigh ?? 0,
+        meaning: "El juez aprueba, el tester no — posible falso positivo de RAGAS.",
+      },
+      {
+        id: "lowLow",
+        situation: "Ambos bajos",
+        n: c.lowLow ?? 0,
+        meaning: "Ambos coinciden en que la respuesta fue mala.",
+      },
+    ];
+  }
+
+  trackCoincidence = (row: CoincidenceRow) => row.id;
 
   divergences(): Divergence[] {
     return this.dash()?.view3?.divergences ?? [];
@@ -1606,23 +1837,6 @@ export class HipotesisViewComponent implements OnInit {
     return this.orderedTradeRows(this.latencyRows());
   }
 
-  dualBars(): Array<{ x: number; h: number; w: number; color: string; label: string; likert: string }> {
-    const rows = this.dual();
-    const w = 420;
-    const pad = 36;
-    const inner = w - pad * 2;
-    const slot = rows.length ? inner / rows.length : inner;
-    const barW = Math.max(14, Math.min(28, slot * 0.55));
-    return rows.map((row, i) => ({
-      x: pad + i * slot + (slot - barW) / 2,
-      h: ((Number(row.likertMean) || 0) / 5) * 160,
-      w: barW,
-      color: this.colorFor(row.techniqueId),
-      label: this.shortLabel(row.techniqueId),
-      likert: this.num(row.likertMean, 2),
-    }));
-  }
-
   likertKpis() {
     return (
       this.dash()?.viewLikert?.kpis ?? {
@@ -1642,123 +1856,34 @@ export class HipotesisViewComponent implements OnInit {
     return this.dash()?.viewLikert?.techniques ?? [];
   }
 
-  likertRanking(): LikertTechRow[] {
-    return this.dash()?.viewLikert?.ranking ?? [];
+  /** Filas ordenadas por overall (mayor → menor) con rank. */
+  likertRowsByOverall(): LikertTechRow[] {
+    return this.rankLikertRows((r) => r.likertMean);
   }
 
-  likertDistribution(): Array<{ score: number; n: number }> {
-    return this.dash()?.viewLikert?.distribution ?? [];
+  /** Filas ordenadas por utilidad (mayor → menor) con rank. */
+  likertRowsByUtilidad(): LikertTechRow[] {
+    return this.rankLikertRows((r) => r.likertUtilidadMean);
   }
 
-  trackLikert = (row: LikertTechRow) => row.techniqueId;
+  /** Filas ordenadas por completitud (mayor → menor) con rank. */
+  likertRowsByCompletitud(): LikertTechRow[] {
+    return this.rankLikertRows((r) => r.likertCompletitudMean);
+  }
 
-  /** Barras agrupadas: utilidad (izq) + completitud (der) por técnica. */
-  likertGroupedBars(): Array<{
-    id: string;
-    label: string;
-    xUtil: number;
-    xComp: number;
-    hUtil: number;
-    hComp: number;
-    w: number;
-    color: string;
-    utilLabel: string;
-    compLabel: string;
-  }> {
-    const rows = this.likertTechniques();
-    const w = 520;
-    const pad = 40;
-    const chartH = 160;
-    const inner = w - pad * 2;
-    const slot = rows.length ? inner / rows.length : inner;
-    const barW = Math.max(10, Math.min(18, slot * 0.28));
-    const gap = 4;
-    return rows.map((row, i) => {
-      const center = pad + i * slot + slot / 2;
-      const util = Number(row.likertUtilidadMean) || 0;
-      const comp = Number(row.likertCompletitudMean) || 0;
-      return {
-        id: row.techniqueId,
-        label: this.shortLabel(row.techniqueId),
-        xUtil: center - barW - gap / 2,
-        xComp: center + gap / 2,
-        hUtil: (util / 5) * chartH,
-        hComp: (comp / 5) * chartH,
-        w: barW,
-        color: this.colorFor(row.techniqueId),
-        utilLabel: this.num(row.likertUtilidadMean, 2),
-        compLabel: this.num(row.likertCompletitudMean, 2),
-      };
+  private rankLikertRows(score: (r: LikertTechRow) => number | null | undefined): LikertTechRow[] {
+    const sorted = [...this.likertTechniques()].sort((a, b) => {
+      const av = score(a);
+      const bv = score(b);
+      if (av == null && bv == null) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      return bv - av;
     });
+    return sorted.map((row, i) => ({ ...row, rank: i + 1 }));
   }
 
-  /** Overall Likert 1–5 por técnica. */
-  likertOverallBars(): Array<{
-    id: string;
-    label: string;
-    x: number;
-    h: number;
-    w: number;
-    color: string;
-    value: string;
-  }> {
-    const rows = this.likertTechniques();
-    const w = 520;
-    const pad = 40;
-    const chartH = 160;
-    const inner = w - pad * 2;
-    const slot = rows.length ? inner / rows.length : inner;
-    const barW = Math.max(14, Math.min(32, slot * 0.55));
-    return rows.map((row, i) => ({
-      id: row.techniqueId,
-      label: this.shortLabel(row.techniqueId),
-      x: pad + i * slot + (slot - barW) / 2,
-      h: ((Number(row.likertMean) || 0) / 5) * chartH,
-      w: barW,
-      color: this.colorFor(row.techniqueId),
-      value: this.num(row.likertMean, 2),
-    }));
-  }
-
-  /** Histograma de estrellas 1–5. */
-  likertDistBars(): Array<{ score: number; x: number; h: number; w: number; n: number; label: string }> {
-    const rows = this.likertDistribution();
-    const maxN = Math.max(1, ...rows.map((r) => r.n || 0));
-    const w = 420;
-    const pad = 36;
-    const chartH = 140;
-    const inner = w - pad * 2;
-    const slot = rows.length ? inner / rows.length : inner;
-    const barW = Math.max(18, Math.min(40, slot * 0.6));
-    return rows.map((row, i) => ({
-      score: row.score,
-      x: pad + i * slot + (slot - barW) / 2,
-      h: ((row.n || 0) / maxN) * chartH,
-      w: barW,
-      n: row.n || 0,
-      label: `${row.score}★`,
-    }));
-  }
-
-  shortLabel(id: string | null | undefined): string {
-    const label = methodLabel(id);
-    return label.length > 12 ? `${label.slice(0, 10)}…` : label;
-  }
-
-  dualLine(): string {
-    const rows = this.dual();
-    const w = 420;
-    const pad = 36;
-    const inner = w - pad * 2;
-    const slot = rows.length ? inner / rows.length : inner;
-    return rows
-      .map((row, i) => {
-        const x = pad + i * slot + slot * 0.5;
-        const y = 200 - (Number(row.ragasCombo) || 0) * 160;
-        return `${x},${y}`;
-      })
-      .join(" ");
-  }
+  trackLikert = (row: LikertTechRow) => `${row.techniqueId}:${row.rank ?? 0}`;
 
   legend(): Array<{ id: string; label: string; color: string }> {
     const ids = [
@@ -1777,11 +1902,31 @@ export class HipotesisViewComponent implements OnInit {
     return Number(value).toFixed(digits);
   }
 
+  /** Porcentaje 0–1 → "70%" (sin espacio); null → "—". */
+  pct01(value: number | null | undefined): string {
+    if (value == null || Number.isNaN(Number(value))) {
+      return "—";
+    }
+    return `${Math.round(Number(value) * 100)}%`;
+  }
+
   pct(value: number | null | undefined): string {
     if (value == null || Number.isNaN(Number(value))) {
       return "—";
     }
     return `${Math.round(Number(value) * 100)} %`;
+  }
+
+  /** Segundos → "3.59 s" o "7 ms" si &lt; 1 s (misma lectura que el radar). */
+  fmtSeconds(value: number | null | undefined): string {
+    if (value == null || Number.isNaN(Number(value))) {
+      return "—";
+    }
+    const s = Number(value);
+    if (s >= 1) {
+      return `${s.toFixed(2)} s`;
+    }
+    return `${Math.round(s * 1000)} ms`;
   }
 
   money(value: number | null | undefined): string {
@@ -1845,7 +1990,7 @@ export class HipotesisViewComponent implements OnInit {
         this.monthlyVolume = saved.monthlyVolume || 50000;
       }
       const tab = sessionStorage.getItem(TAB_KEY) as TabId | null;
-      if (tab && ["v1", "v2", "vcost", "vlikert", "v3", "v4", "v5"].includes(tab)) {
+      if (tab && ["v1", "vficha", "v2", "vcost", "vlikert", "v3", "v4", "v5"].includes(tab)) {
         this.tab.set(tab);
       }
     } catch {
@@ -1876,6 +2021,37 @@ export class HipotesisViewComponent implements OnInit {
     }
     if (row.cost1kUsd != null && Number.isFinite(Number(row.cost1kUsd))) {
       return Number(row.cost1kUsd) / 1000;
+    }
+    return null;
+  }
+
+  private tokensInMeanOf(row: TradeRow): number | null {
+    if (row.tokensInMean != null && Number.isFinite(Number(row.tokensInMean))) {
+      return Number(row.tokensInMean);
+    }
+    const n = Number(row.n);
+    if (row.tokensInSum != null && Number.isFinite(Number(row.tokensInSum)) && n > 0) {
+      return Number(row.tokensInSum) / n;
+    }
+    return null;
+  }
+
+  private tokensOutMeanOf(row: TradeRow): number | null {
+    const n = Number(row.n);
+    if (row.tokensOutSum != null && Number.isFinite(Number(row.tokensOutSum)) && n > 0) {
+      return Number(row.tokensOutSum) / n;
+    }
+    return null;
+  }
+
+  private costTotalOf(row: TradeRow): number | null {
+    if (row.costSumUsd != null && Number.isFinite(Number(row.costSumUsd))) {
+      return Number(row.costSumUsd);
+    }
+    const unit = this.costOfRow(row);
+    const n = Number(row.n);
+    if (unit != null && Number.isFinite(n) && n > 0) {
+      return unit * n;
     }
     return null;
   }

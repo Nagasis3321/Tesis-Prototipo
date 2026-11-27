@@ -241,9 +241,14 @@ def _technique_rollups(
         cost = _mean(
             [float(r["cost_claude_usd"]) for r in items if r.get("cost_claude_usd") is not None]
         )
-        tokens_in = _mean(
-            [float(r["tokens_pre"] or r.get("tokens_in") or 0) for r in items if r.get("tokens_pre") is not None]
+        tokens_pre_mean = _mean(
+            [float(r["tokens_pre"]) for r in items if r.get("tokens_pre") is not None]
         )
+        tokens_post_mean = _mean(
+            [float(r["tokens_post"]) for r in items if r.get("tokens_post") is not None]
+        )
+        # Histórico: tokens_in_mean ≈ tokens de contexto pre (misma fuente que la ficha).
+        tokens_in = tokens_pre_mean
 
         def _tok_in(r: dict[str, Any]) -> float | None:
             for key in ("tokens_post", "tokens_in", "tokens_pre"):
@@ -273,6 +278,9 @@ def _technique_rollups(
         relev = _mean(
             [float(r["answer_relevancy"]) for r in items if r.get("answer_relevancy") is not None]
         )
+        prec = _mean(
+            [float(r["context_precision"]) for r in items if r.get("context_precision") is not None]
+        )
         # Media del corte filtrado (todas las puntuaciones de la técnica), no el stats global.
         overall_vals = [
             float(r["likert_overall"]) for r in items if r.get("likert_overall") is not None
@@ -293,7 +301,17 @@ def _technique_rollups(
         if likert_comp is None and stats.get("likert_completitud_mean") is not None:
             likert_comp = float(stats["likert_completitud_mean"])
         n_likert = len(overall_vals) or int(stats.get("n_likert") or 0)
+        n_selected = sum(1 for r in items if r.get("preferred"))
+        # Fallback global del snapshot si el corte no trae preferred.
+        if n_selected == 0 and stats.get("n_selections") is not None:
+            try:
+                n_selected = int(stats.get("n_selections") or 0)
+            except (TypeError, ValueError):
+                n_selected = 0
         win = stats.get("win_rate")
+        select_rate = (n_selected / len(items)) if items else None
+        if select_rate is None and isinstance(win, (int, float)):
+            select_rate = float(win)
         t_comp_s = _ms_to_s(t_comp)
         t_inf_s = _ms_to_s(t_inf)
         t_total_s = _ms_to_s(t_total)
@@ -313,6 +331,8 @@ def _technique_rollups(
                 "pipeline": tid,
                 "n": len(items),
                 "tokens_in_mean": _round(tokens_in, 1),
+                "tokens_pre_mean": _round(tokens_pre_mean, 1),
+                "tokens_post_mean": _round(tokens_post_mean, 1),
                 "tokens_in_sum": int(round(sum(tokens_in_vals))) if tokens_in_vals else 0,
                 "tokens_out_sum": int(round(sum(tokens_out_vals))) if tokens_out_vals else 0,
                 "cr_pct": _round(cr, 2),
@@ -335,6 +355,7 @@ def _technique_rollups(
                 "cost_1k_usd": _round((cost or 0) * 1000, 4) if cost is not None else None,
                 "faithfulness": _round(faith, 4),
                 "answer_relevancy": _round(relev, 4),
+                "context_precision": _round(prec, 4),
                 "ragas_combo": _round(
                     (faith + relev) / 2.0 if faith is not None and relev is not None else faith,
                     4,
@@ -347,6 +368,8 @@ def _technique_rollups(
                     _round(float(likert_comp), 3) if isinstance(likert_comp, (int, float)) else None
                 ),
                 "n_likert": n_likert,
+                "n_selected": int(n_selected),
+                "select_rate": _round(float(select_rate), 4) if isinstance(select_rate, (int, float)) else None,
                 "win_rate": _round(float(win), 4) if isinstance(win, (int, float)) else None,
                 "efficiency_usd_per_s": _round(efficiency, 6),
                 "speed": _speed_score(t_total_s),
