@@ -130,6 +130,12 @@ def lab_metrics() -> dict[str, Any]:
     return _call(lambda: lab_service().metrics_overview())
 
 
+@admin.get("/decision")
+def lab_decision() -> dict[str, Any]:
+    """Análisis de datos: 5 ventanas (gate, humano, eficiencia, operabilidad, síntesis)."""
+    return _call(lambda: lab_service().decision_dashboard())
+
+
 @admin.get("/metrics/non-human")
 def lab_metrics_non_human() -> dict[str, Any]:
     """Análisis no humano (RAGAS): tabla técnica × métrica + store JSONL."""

@@ -12,6 +12,7 @@ import { UsuariosViewComponent } from "./views/usuarios/usuarios.view";
 import { BancoViewComponent } from "./views/banco/banco.view";
 import { TrazasViewComponent } from "./views/trazas/trazas.view";
 import { ResultadosViewComponent } from "./views/resultados/resultados.view";
+import { AnalisisViewComponent } from "./views/analisis/analisis.view";
 import { ExportacionViewComponent } from "./views/exportacion/exportacion.view";
 import { HipotesisViewComponent } from "./views/hipotesis/hipotesis.view";
 import { LoginViewComponent } from "./views/login/login.view";
@@ -64,6 +65,7 @@ export const routes: Routes = [
           { path: "banco", component: BancoViewComponent },
           { path: "trazas", component: TrazasViewComponent },
           { path: "resultados", component: ResultadosViewComponent },
+          { path: "analisis", component: AnalisisViewComponent },
           { path: "tablas", redirectTo: "exportacion" },
           { path: "exportacion", component: ExportacionViewComponent },
           { path: "hipotesis", component: HipotesisViewComponent },

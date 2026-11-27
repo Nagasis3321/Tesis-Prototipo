@@ -1,0 +1,441 @@
+<app-page-frame
+  kicker="Admin · 06"
+  title="Análisis de datos"
+  lead="Estudio paso a paso para decidir qué técnica recomendar: primero fidelidad, después humanos, después ahorro y facilidad de operación. Al final, la síntesis explica en qué escenario caemos."
+  [chips]="chips()"
+  [wide]="true"
+  [fill]="true"
+>
+  <div actions>
+    <button type="button" class="btn" (click)="reload()" [disabled]="loading()">Recargar</button>
+    <a class="btn" routerLink="/administracion/resultados">Resultados</a>
+    <a class="btn btn-accent" routerLink="/administracion/hipotesis">Auditoría BI</a>
+  </div>
+
+  <div class="analisis">
+    @if (error()) {
+      <p class="err">{{ error() }}</p>
+    }
+
+    <section class="block intro">
+      <header class="block-head">
+        <div>
+          <h2>
+            <app-tip
+              text="Sin pasar el filtro de fidelidad no se recomienda una técnica, aunque gane en votos humanos."
+              label="Regla de oro"
+            >Cómo leer este tablero</app-tip>
+          </h2>
+          <p>
+            Cada columna tiene explicación al pasar el mouse. Las filas van de
+            <b>mejor a peor</b>. Verde = aprueba el criterio de esa vista; rojo = no.
+          </p>
+        </div>
+      </header>
+      <ol class="steps-read">
+        <li><b>Fidelidad</b> — ¿sigue habiendo hechos y números del trámite?</li>
+        <li><b>Humanos</b> — entre las que aprueban, ¿cuál eligen a ciegas?</li>
+        <li><b>Eficiencia</b> — ¿cuánto recorta tokens / USD / tiempo?</li>
+        <li><b>Operación</b> — ¿qué tan simple es mantenerla?</li>
+        <li><b>Síntesis</b> — qué escenario aplica y por qué.</li>
+      </ol>
+    </section>
+
+    <nav class="tabs" aria-label="Ventanas de análisis">
+      @for (item of tabs; track item.id) {
+        <button
+          type="button"
+          class="tab"
+          [class.on]="tab() === item.id"
+          (click)="setTab(item.id)"
+        >
+          <b>
+            <app-tip [text]="item.hint" [label]="item.label">{{ item.label }}</app-tip>
+          </b>
+          <span>{{ item.hint }}</span>
+        </button>
+      }
+    </nav>
+
+    <section class="block formula">
+      <h3>{{ formulaCard().title }}</h3>
+      <ul class="formula-list">
+        @for (line of formulaCard().lines; track line) {
+          <li><code>{{ line }}</code></li>
+        }
+      </ul>
+    </section>
+
+    <div class="pane">
+      @if (tab() === "fidelity") {
+        <section class="block">
+          <header class="block-head">
+            <div>
+              <h2>1 · Filtro de fidelidad</h2>
+              <p>
+                Datos de la <b>campaña S5</b> (contexto comprimido, no la respuesta del chat).
+                Si falla aquí, la técnica queda fuera de la recomendación.
+              </p>
+            </div>
+            <div class="legend">
+              <span class="swatch pass">aprueba</span>
+              <span class="swatch fail">no aprueba</span>
+              <span class="swatch anchor">ancla</span>
+            </div>
+          </header>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  @for (c of fidelityCols; track c.key) {
+                    <th>
+                      <app-tip [text]="c.tip" [label]="c.label">{{ c.label }}</app-tip>
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of fidelityRows(); track row.policyId) {
+                  <tr [class]="rowTone(row)">
+                    <td class="rank">{{ row["_rank"] }}</td>
+                    <td>
+                      <b>{{ label(row.policyId) }}</b>
+                      <div class="muted">{{ row.policyId }} · {{ row.rol || "—" }}</div>
+                    </td>
+                    <td>{{ fmt(row["factRecall"]) }}</td>
+                    <td>{{ fmt(row["digitRecall"]) }}</td>
+                    <td>{{ fmt(row["validity"]) }}</td>
+                    <td>
+                      <app-tip [text]="factBadge(row).tip" [label]="factBadge(row).text">
+                        <span [class]="factBadge(row).cls">{{ factBadge(row).text }}</span>
+                      </app-tip>
+                    </td>
+                    <td>
+                      <app-tip [text]="digitBadge(row).tip" [label]="digitBadge(row).text">
+                        <span [class]="digitBadge(row).cls">{{ digitBadge(row).text }}</span>
+                      </app-tip>
+                    </td>
+                    <td>
+                      <app-tip [text]="savesBadge(row).tip" [label]="savesBadge(row).text">
+                        <span [class]="savesBadge(row).cls">{{ savesBadge(row).text }}</span>
+                      </app-tip>
+                    </td>
+                    <td>
+                      <app-tip [text]="worthBadge(row).tip" [label]="worthBadge(row).text">
+                        <span [class]="worthBadge(row).cls">{{ worthBadge(row).text }}</span>
+                      </app-tip>
+                    </td>
+                    <td>
+                      <app-tip [text]="gateBadge(row).tip" [label]="gateBadge(row).text">
+                        <span [class]="gateBadge(row).cls">{{ gateBadge(row).text }}</span>
+                      </app-tip>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+
+      @if (tab() === "human") {
+        <section class="block">
+          <header class="block-head">
+            <div>
+              <h2>2 · Preferencia humana (ciega)</h2>
+              <p>
+                Datos del <b>laboratorio vivo</b>. Primero las que pasaron el filtro;
+                dentro de ese grupo, más votos primero.
+              </p>
+            </div>
+            <div class="legend">
+              <span class="swatch pass">pasó filtro</span>
+              <span class="swatch fail">fuera del filtro</span>
+            </div>
+          </header>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  @for (c of humanCols; track c.key) {
+                    <th>
+                      <app-tip [text]="c.tip" [label]="c.label">{{ c.label }}</app-tip>
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of humanRows(); track row.policyId) {
+                  <tr [class]="rowTone(row)">
+                    <td class="rank">{{ row["_rank"] }}</td>
+                    <td>
+                      <b>{{ label(row.policyId) }}</b>
+                      <div class="muted">{{ row.policyId }}</div>
+                    </td>
+                    <td>
+                      <app-tip [text]="gateBadge(row).tip" [label]="gateBadge(row).text">
+                        <span [class]="gateBadge(row).cls">{{ gateBadge(row).text }}</span>
+                      </app-tip>
+                    </td>
+                    <td>{{ row["nResponses"] ?? "—" }}</td>
+                    <td>{{ row["nSelections"] ?? "—" }}</td>
+                    <td>{{ pct(row["winRate"]) }}</td>
+                    <td>{{ fmt(row["likertMean"], 2) }}</td>
+                    <td>{{ fmt(row["likertUtilidadMean"], 2) }}</td>
+                    <td>{{ fmt(row["likertCompletitudMean"], 2) }}</td>
+                    <td>
+                      <app-tip [text]="dataBadge(row).tip" [label]="dataBadge(row).text">
+                        <span [class]="dataBadge(row).cls">{{ dataBadge(row).text }}</span>
+                      </app-tip>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+
+      @if (tab() === "efficiency") {
+        <section class="block">
+          <header class="block-head">
+            <div>
+              <h2>3 · Eficiencia (tokens, costo, tiempo)</h2>
+              <p>
+                Mezcla campaña + lab. Primero las que pasaron fidelidad; luego más recorte
+                y ahorro, y menor tiempo total.
+              </p>
+            </div>
+            <div class="legend">
+              <span class="swatch pass">pasó filtro</span>
+              <span class="swatch fail">fuera del filtro</span>
+            </div>
+          </header>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  @for (c of efficiencyCols; track c.key) {
+                    <th>
+                      <app-tip [text]="c.tip" [label]="c.label">{{ c.label }}</app-tip>
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of efficiencyRows(); track row.policyId) {
+                  <tr [class]="rowTone(row)">
+                    <td class="rank">{{ row["_rank"] }}</td>
+                    <td>
+                      <b>{{ label(row.policyId) }}</b>
+                      <div class="muted">{{ row.policyId }}</div>
+                    </td>
+                    <td>
+                      <app-tip [text]="gateBadge(row).tip" [label]="gateBadge(row).text">
+                        <span [class]="gateBadge(row).cls">{{ gateBadge(row).text }}</span>
+                      </app-tip>
+                    </td>
+                    <td>{{ pct(row["reduction"]) }}</td>
+                    <td>{{ fmt(row["tokensOutCampaign"], 0) }}</td>
+                    <td>{{ fmt(row["tokensCutMean"], 0) }}</td>
+                    <td>{{ fmt(row["costSavedVsIdentityUsd"], 5) }}</td>
+                    <td>{{ fmt(row["reduceMsMean"], 0) }}</td>
+                    <td>{{ fmt(row["llmMsMean"], 0) }}</td>
+                    <td>{{ fmt(row["answerFromT0MsMean"], 0) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+
+      @if (tab() === "operability") {
+        <section class="block">
+          <header class="block-head">
+            <div>
+              <h2>4 · Facilidad de operación</h2>
+              <p>
+                Catálogo YAML + tiempos de lab. Entre técnicas buenas, conviene la más
+                simple (menos pasos y dependencias).
+              </p>
+            </div>
+            <div class="legend">
+              <span class="swatch pass">pasó filtro</span>
+              <span class="swatch fail">fuera del filtro</span>
+            </div>
+          </header>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  @for (c of operabilityCols; track c.key) {
+                    <th>
+                      <app-tip [text]="c.tip" [label]="c.label">{{ c.label }}</app-tip>
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of operabilityRows(); track row.policyId) {
+                  <tr [class]="rowTone(row)">
+                    <td class="rank">{{ row["_rank"] }}</td>
+                    <td>
+                      <b>{{ label(row.policyId) }}</b>
+                      <div class="muted">{{ row.policyId }} · {{ row.rol || "—" }}</div>
+                    </td>
+                    <td>
+                      <app-tip [text]="gateBadge(row).tip" [label]="gateBadge(row).text">
+                        <span [class]="gateBadge(row).cls">{{ gateBadge(row).text }}</span>
+                      </app-tip>
+                    </td>
+                    <td>{{ row["nSteps"] ?? "—" }}</td>
+                    <td class="steps">{{ joinList(row["steps"]) }}</td>
+                    <td class="steps">{{ joinList(row["auxModels"], ", ") }}</td>
+                    <td>{{ row["complexity"] ?? "—" }}</td>
+                    <td>{{ row["operabilityScore"] ?? "—" }}</td>
+                    <td>{{ fmt(row["reduceMsMean"], 0) }}</td>
+                    <td class="notes">{{ row["notes"] || "—" }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+
+      @if (tab() === "synthesis") {
+        <section class="block">
+          <header class="block-head">
+            <div>
+              <h2>5 · Síntesis: ¿en qué escenario estamos?</h2>
+              <p>
+                Cruza las cuatro vistas. Cada tarjeta dice <b>por qué aplica</b>,
+                la <b>regla</b> y <b>qué implica</b> para la recomendación.
+              </p>
+            </div>
+          </header>
+
+          @if (synthesis()?.recommendation; as rec) {
+            <div class="reco">
+              <div class="kpi primary">
+                <span>
+                  <app-tip
+                    text="Primera política del ranking lexicográfico (o ajuste Occam si el combo no aporta)."
+                    label="Recomendación principal"
+                  >Recomendación principal</app-tip>
+                </span>
+                <b>{{ rec.primaryPolicyId ? label(rec.primaryPolicyId) : "—" }}</b>
+                <small>{{ rec.primaryPolicyId || "sin candidata clara" }}</small>
+              </div>
+              <div class="kpi">
+                <span>
+                  <app-tip
+                    text="Siguientes opciones que también pasaron el filtro."
+                    label="Alternativas"
+                  >Alternativas</app-tip>
+                </span>
+                <b>{{ labelsList(rec.alternatePolicyIds) }}</b>
+              </div>
+              <div class="kpi wide">
+                <span>
+                  <app-tip
+                    text="Técnicas que conservan hechos y números (excluye identity)."
+                    label="Pasaron el filtro"
+                  >Pasaron el filtro de fidelidad</app-tip>
+                </span>
+                <b>
+                  @if (synthesis()?.gateSurvivors?.length) {
+                    {{ labelsList(synthesis()?.gateSurvivors) }}
+                  } @else {
+                    ninguna (solo queda el control sin comprimir)
+                  }
+                </b>
+              </div>
+            </div>
+
+            <div class="advice">
+              <h3>Qué hacer con esto</h3>
+              <ul class="lines">
+                @for (line of rec.lines || []; track line) {
+                  <li>{{ line }}</li>
+                }
+              </ul>
+            </div>
+          }
+
+          <h3>Escenarios detectados</h3>
+          <div class="scenarios">
+            @for (sc of synthesis()?.activeScenarios || []; track sc.id) {
+              <article class="scenario" [attr.data-conf]="sc.confidence">
+                <header>
+                  <div>
+                    <b>{{ sc.title }}</b>
+                    <div class="muted">id · {{ sc.id }}</div>
+                  </div>
+                  <span class="pill">{{ confLabel(sc.confidence) }}</span>
+                </header>
+
+                <div class="sc-block">
+                  <span class="sc-label">Por qué cae acá</span>
+                  <p>{{ sc.whyPlain || sc.evidence }}</p>
+                </div>
+
+                <div class="sc-block">
+                  <span class="sc-label">Regla que lo dispara</span>
+                  <code>{{ sc.rulePlain || "—" }}</code>
+                </div>
+
+                <div class="sc-block">
+                  <span class="sc-label">Evidencia numérica</span>
+                  <p>{{ sc.evidence }}</p>
+                </div>
+
+                <div class="sc-block imply">
+                  <span class="sc-label">Qué implica</span>
+                  <p>{{ sc.implication || "—" }}</p>
+                </div>
+              </article>
+            } @empty {
+              <p class="muted">Sin escenarios (faltan datos de campaña).</p>
+            }
+          </div>
+
+          <h3>Ranking final (solo las que pasaron el filtro)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  @for (c of rankingCols; track c.key) {
+                    <th>
+                      <app-tip [text]="c.tip" [label]="c.label">{{ c.label }}</app-tip>
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of synthesis()?.lexicographicRanking || []; track row.policyId) {
+                  <tr class="tone-pass">
+                    <td class="rank">{{ row.rank }}</td>
+                    <td>
+                      <b>{{ label(row.policyId) }}</b>
+                      <div class="muted">{{ row.policyId }}</div>
+                    </td>
+                    <td>{{ pct(row.winRate) }}</td>
+                    <td>{{ fmt(row.likertMean, 2) }}</td>
+                    <td>{{ pct(row.reduction) }}</td>
+                    <td>{{ row.operabilityScore ?? "—" }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="6">Ninguna política pasó el filtro de fidelidad.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+    </div>
+  </div>
+</app-page-frame>

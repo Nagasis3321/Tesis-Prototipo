@@ -17,6 +17,7 @@ export const ADMIN_NAV: LabNavItem[] = [
   { path: "/administracion/banco", label: "Banco gold", kicker: "Admin · 03" },
   { path: "/administracion/trazas", label: "Trazas", kicker: "Admin · 04" },
   { path: "/administracion/resultados", label: "Resultados", kicker: "Admin · 05" },
-  { path: "/administracion/exportacion", label: "Exportación", kicker: "Admin · 06" },
-  { path: "/administracion/hipotesis", label: "Auditoría BI", kicker: "Admin · 07" },
+  { path: "/administracion/analisis", label: "Análisis de datos", kicker: "Admin · 06" },
+  { path: "/administracion/exportacion", label: "Exportación", kicker: "Admin · 07" },
+  { path: "/administracion/hipotesis", label: "Auditoría BI", kicker: "Admin · 08" },
 ];

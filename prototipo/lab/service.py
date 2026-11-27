@@ -1358,6 +1358,13 @@ class LabService:
             "non_human": self.non_human_metrics()["table"],
         }
 
+    def decision_dashboard(self) -> dict[str, Any]:
+        """Criterio lexicográfico TFC: gate → humano → eficiencia → operabilidad → síntesis."""
+        from prototipo.evaluation.decision import build_decision_dashboard
+
+        state = self.store.snapshot()
+        return build_decision_dashboard(method_stats=method_stats(state))
+
     def non_human_metrics(self) -> dict[str, Any]:
         store = self.store
         aggregate = store.ragas_aggregate()

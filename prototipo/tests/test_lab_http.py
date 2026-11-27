@@ -620,3 +620,17 @@ def test_invite_ids_skip_gaps(client):
     assert first.startswith("P-")
     assert int(second.split("-")[1]) == int(first.split("-")[1]) + 1
 
+
+def test_lab_decision_dashboard(client):
+    body = client.get("/v1/lab/decision").json()
+    assert body["schema"] == "tesis.decision.v1"
+    assert set(body["windows"]) == {
+        "fidelity",
+        "human",
+        "efficiency",
+        "operability",
+        "synthesis",
+    }
+    assert len(body["windows"]["fidelity"]["rows"]) == 6
+    assert body["thresholds"]["fact_recall_min"] == 0.85
+

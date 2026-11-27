@@ -616,6 +616,10 @@ export class LabStore {
     return this.http.get<unknown>(`${this.base}/research/dashboard`, { params });
   }
 
+  decisionDashboard() {
+    return this.http.get<unknown>(`${this.base}/decision`);
+  }
+
   researchSideBySide(queryHash: string, techniques?: string) {
     const params: Record<string, string> = { query_hash: queryHash };
     if (techniques) {

@@ -760,3 +760,42 @@ Append-only. Plantilla: [`_plantilla-entrada.md`](_plantilla-entrada.md).
   - `git status` limpio tras el commit.
   - Health prod: https://tesis.ibstudiosoluciones.cloud/api/v1/health
 - Estado: hecho
+
+---
+
+## 2026-11-27 — Análisis de datos (5 ventanas de decisión) en admin
+- Autor: Isaac
+- Ámbito: prototipo/evaluation | prototipo/lab | prototipo/http | prototipo/web | tests
+- Qué se hizo:
+  - Endpoint `GET /v1/lab/decision` (`tesis.decision.v1`) unifica campaña S5 + `method_stats` + freeze/YAML.
+  - Motor de escenarios (baseline malo, extractivo, combo nulo/gana, Pareto, etc.) y ranking lexicográfico.
+  - Nueva vista admin `/administracion/analisis` con 5 tabs: hard gate, humano, eficiencia, operabilidad, síntesis.
+- Por qué:
+  - Resultados/BI no mostraban el criterio maestro ni `fact_recall`/`digit_recall`/`worth_it` para ver “en qué escenario estamos”.
+- Archivos tocados:
+  - `prototipo/evaluation/decision/*`
+  - `prototipo/lab/service.py`, `prototipo/http/lab.py`
+  - `prototipo/web/src/app/views/analisis/*`, `lab-nav.ts`, `app.routes.ts`, `lab.store.ts`
+  - `prototipo/tests/test_decision_dashboard.py`, `test_lab_http.py`
+- Cómo verificar:
+  - `py -3 -m pytest prototipo/tests/test_decision_dashboard.py prototipo/tests/test_lab_http.py::test_lab_decision_dashboard -q`
+  - Admin autenticado → `/administracion/analisis`
+- Estado: hecho
+
+---
+
+## 2026-11-27 — UX Análisis: tips, orden, badges y síntesis explicada
+- Autor: Isaac
+- Ámbito: prototipo/web | prototipo/evaluation
+- Qué se hizo:
+  - Tooltips en todos los encabezados; badges legibles (conserva/pierde) en lugar de sí/no opacos.
+  - Filas ordenadas mejor→peor y coloreadas (aprueba / no / ancla).
+  - Tarjeta de fórmulas por ventana; síntesis con por qué / regla / evidencia / implicación.
+- Por qué:
+  - Hacer el estudio comprensible para redactar Resultados sin jerga cruda.
+- Archivos tocados:
+  - `prototipo/web/src/app/views/analisis/*`
+  - `prototipo/evaluation/decision/scenarios.py`
+- Cómo verificar:
+  - http://127.0.0.1:4300/administracion/analisis
+- Estado: hecho
