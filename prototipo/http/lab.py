@@ -428,9 +428,57 @@ def export_logs() -> PlainTextResponse:
     return PlainTextResponse(lab_service().export_logs_csv(), media_type="text/csv")
 
 
+@admin.get("/export/logs-24h.csv")
+def export_logs_24h() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_logs_csv(hours=24), media_type="text/csv")
+
+
+@admin.get("/export/logs-8h.csv")
+def export_logs_8h() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_logs_csv(hours=8), media_type="text/csv")
+
+
+@admin.get("/export/logs-4h.csv")
+def export_logs_4h() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_logs_csv(hours=4), media_type="text/csv")
+
+
+@admin.get("/export/logs-1h.csv")
+def export_logs_1h() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_logs_csv(hours=1), media_type="text/csv")
+
+
+@admin.get("/export/logs-20m.csv")
+def export_logs_20m() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_logs_csv(minutes=20), media_type="text/csv")
+
+
 @admin.get("/export/respuestas.csv")
 def export_answers() -> PlainTextResponse:
     return PlainTextResponse(lab_service().export_answers_csv(), media_type="text/csv")
+
+
+@admin.get("/export/respuestas-metricas.csv")
+def export_answers_metricas() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_answers_metricas_csv(), media_type="text/csv")
+
+
+@admin.get("/export/respuestas-usuarios.csv")
+def export_answers_usuarios() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_answers_usuarios_csv(), media_type="text/csv")
+
+
+@admin.get("/export/respuestas-metricas-usuario.csv")
+def export_answers_metricas_usuario() -> PlainTextResponse:
+    return PlainTextResponse(
+        lab_service().export_answers_metricas_usuario_csv(),
+        media_type="text/csv",
+    )
+
+
+@admin.get("/export/respuestas-completo.csv")
+def export_answers_completo() -> PlainTextResponse:
+    return PlainTextResponse(lab_service().export_answers_completo_csv(), media_type="text/csv")
 
 
 @admin.get("/export/respuestas-detalle.txt")

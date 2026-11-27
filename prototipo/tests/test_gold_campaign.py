@@ -7,7 +7,9 @@ from prototipo.lab.seed import (
     empty_state,
     next_gold_id,
 )
-from prototipo.lab.service import LabService, _pick_gold
+from collections import Counter
+
+from prototipo.lab.service import LabService, _gold_exposure_counts, _pick_gold
 from prototipo.lab.store import reset_store
 
 
@@ -29,11 +31,25 @@ def test_pick_gold_varies_by_seed_and_always_returns_ten():
     assert a != b
 
 
-def test_assign_gives_each_tester_ten_distinct_draws(tmp_path):
+def test_pick_gold_with_exposure_covers_underused_first():
+    pool_ids = {item["id"] for item in GOLD}
+    first = _pick_gold(GOLD, GOLD_PER_SESSION, "rot-a", exposure={})
+    assert len(first) == 10
+    exposure = {gid: 0 for gid in pool_ids}
+    for gid in first:
+        exposure[gid] += 1
+    second = _pick_gold(GOLD, GOLD_PER_SESSION, "rot-b", exposure=exposure)
+    missed = pool_ids - set(first)
+    assert missed
+    assert missed.issubset(set(second))
+    assert first != second
+
+
+def test_assign_rotates_gold_blocks_across_testers(tmp_path):
     store = reset_store(tmp_path / "gold.sqlite")
     lab = LabService(store)
     draws: list[list[str]] = []
-    for _ in range(3):
+    for _ in range(6):
         invited = lab.invite()
         pid = invited["state"]["current_id"]
         lab.accept_consent(pid)
@@ -41,8 +57,14 @@ def test_assign_gives_each_tester_ten_distinct_draws(tmp_path):
         person = next(p for p in assigned["state"]["participants"] if p["id"] == pid)
         ids = person["assigned"]["gold_query_ids"]
         assert len(ids) == 10
+        assert len(set(ids)) == 10
         draws.append(ids)
     assert len({tuple(row) for row in draws}) >= 2
+    counts = Counter(gid for row in draws for gid in row)
+    assert set(counts) == {item["id"] for item in GOLD}
+    assert max(counts.values()) - min(counts.values()) <= 1
+    snap_counts = _gold_exposure_counts(store.snapshot())
+    assert snap_counts == dict(counts)
 
 
 def test_add_gold_continues_from_g16(tmp_path):

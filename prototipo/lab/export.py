@@ -759,70 +759,239 @@ def csv_logs(rows: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def csv_answers(state: dict[str, Any]) -> str:
-    from prototipo.data.ragas_metrics import pick_ragas
+def _format_offered_answers(arms: list[dict[str, Any]]) -> str:
+    parts: list[str] = []
+    for arm in arms:
+        row = arm["row"]
+        mid = str(row.get("method_id") or "")
+        label = arm.get("label") or "?"
+        text = (row.get("answer") or "").strip()
+        parts.append(f"{label} [{method_label(mid)} / {mid or '—'}]: {text}")
+    return " | ".join(parts)
 
-    people = {p.get("id"): p for p in state.get("participants") or []}
-    groups: dict[str, list[dict[str, Any]]] = {}
-    for row in valid_traces(state):
-        key = str(row.get("conversation_id") or "")
-        if not key:
-            key = f"{row.get('participant_id')}::{row.get('query')}"
-        groups.setdefault(key, []).append(row)
-    headers = [
-        "usuario",
-        "codigo",
-        "consulta",
-        "respuestas_ofrecidas",
-        "respuesta_seleccionada",
-        "tecnica_seleccionada",
-        "likert_utilidad",
-        "likert_completitud",
-        "ragas_faithfulness",
-        "ragas_answer_relevancy",
-        "ragas_context_precision",
-        "ragas_status",
-    ]
+
+def _format_ragas_by_technique(arms: list[dict[str, Any]]) -> tuple[str, str, str, str]:
+    faith_parts: list[str] = []
+    relev_parts: list[str] = []
+    prec_parts: list[str] = []
+    status_parts: list[str] = []
+    for arm in arms:
+        row = arm["row"]
+        mid = str(row.get("method_id") or "—")
+        ragas = _ragas_of(row)
+        faith = _ragas_score(ragas, "faithfulness")
+        relev = _ragas_score(ragas, "answer_relevancy")
+        prec = _ragas_score(ragas, "context_precision")
+        faith_parts.append(f"{mid}:{'' if faith is None else faith}")
+        relev_parts.append(f"{mid}:{'' if relev is None else relev}")
+        prec_parts.append(f"{mid}:{'' if prec is None else prec}")
+        status_parts.append(f"{mid}:{ragas.get('status') or ''}")
+    return (
+        " | ".join(faith_parts),
+        " | ".join(relev_parts),
+        " | ".join(prec_parts),
+        " | ".join(status_parts),
+    )
+
+
+def csv_answers_pack(
+    state: dict[str, Any],
+    *,
+    include_user: bool = False,
+    include_metrics: bool = False,
+    include_full: bool = False,
+) -> str:
+    """Una fila por pregunta/compare de todos los usuarios.
+
+    - base: pregunta, respuestas ofrecidas por técnica, selección
+    - include_user: identidad del participante
+    - include_metrics: Likert de la pregunta + RAGAS por técnica y de la elegida
+    - include_full: telemetría/costos de la elegida + ids + justificación
+    """
+    headers: list[str] = []
+    if include_user:
+        headers.extend(
+            [
+                "usuario",
+                "codigo",
+                "participant_id",
+                "email",
+                "dni",
+                "estado",
+            ]
+        )
+    headers.extend(
+        [
+            "query_id",
+            "consulta",
+            "fecha",
+            "conversation_id",
+            "respuestas_ofrecidas",
+            "seleccion_opcion",
+            "seleccion_tecnica",
+            "seleccion_tecnica_id",
+            "seleccion_respuesta",
+        ]
+    )
+    if include_metrics:
+        headers.extend(
+            [
+                "likert_utilidad",
+                "likert_completitud",
+                "likert_claridad",
+                "likert_confianza",
+                "likert_overall",
+                "ragas_faithfulness_seleccion",
+                "ragas_answer_relevancy_seleccion",
+                "ragas_context_precision_seleccion",
+                "ragas_status_seleccion",
+                "ragas_faithfulness_por_tecnica",
+                "ragas_answer_relevancy_por_tecnica",
+                "ragas_context_precision_por_tecnica",
+                "ragas_status_por_tecnica",
+            ]
+        )
+    if include_full:
+        headers.extend(
+            [
+                "justificacion",
+                "tokens_in_seleccion",
+                "tokens_out_seleccion",
+                "tokens_received_seleccion",
+                "tokens_reduced_to_seleccion",
+                "tokens_cut_seleccion",
+                "recorte_pct_seleccion",
+                "latency_ms_seleccion",
+                "retrieve_ms_seleccion",
+                "reduce_ms_seleccion",
+                "llm_ms_seleccion",
+                "cost_claude_usd_seleccion",
+                "cost_groq_usd_seleccion",
+                "kb_fingerprint",
+                "api_version",
+                "eval_kind",
+                "n_opciones",
+            ]
+        )
+
     lines = [",".join(headers)]
-    for rows in groups.values():
-        first = rows[0]
-        person = people.get(first.get("participant_id")) or {}
-        name = " ".join(
-            part
-            for part in [(person.get("first_name") or "").strip(), (person.get("last_name") or "").strip()]
-            if part
-        ) or person.get("code") or first.get("participant_id")
-        offered = []
-        selected = None
-        for row in rows:
-            label = row.get("compare_choice") or row.get("method_id")
-            offered.append(f"{label}: {(row.get('answer') or '').strip()}")
-            if row.get("compare_winner_id") == row.get("method_id") or row.get("compare_choice"):
-                selected = row
-        if selected is None:
-            selected = next((r for r in rows if r.get("likert")), rows[0])
-        likert = selected.get("likert") if isinstance(selected.get("likert"), dict) else {}
-        ragas = pick_ragas(selected) or {}
-        lines.append(
-            ",".join(
-                _csv_cell(v)
-                for v in [
-                    name,
-                    person.get("code") or first.get("participant_id"),
-                    first.get("query"),
-                    " | ".join(offered),
-                    (selected.get("answer") or "").strip(),
-                    selected.get("compare_winner_id") or selected.get("method_id"),
-                    likert.get("utilidad") if likert.get("utilidad") is not None else "",
-                    likert.get("completitud") if likert.get("completitud") is not None else "",
-                    ragas.get("faithfulness") if ragas.get("faithfulness") is not None else "",
-                    ragas.get("answer_relevancy") if ragas.get("answer_relevancy") is not None else "",
-                    ragas.get("context_precision") if ragas.get("context_precision") is not None else "",
-                    ragas.get("status") or "",
+    people = {p.get("id"): p for p in state.get("participants") or []}
+    for turn in answer_turns(state):
+        arms = list(turn.get("arms") or [])
+        preferred = next((arm for arm in arms if arm.get("preferred")), None)
+        selected_row = (preferred or (arms[0] if arms else {})).get("row") or {}
+        person = people.get(turn.get("participant_id")) or {}
+        offered = _format_offered_answers(arms)
+        values: list[Any] = []
+        if include_user:
+            values.extend(
+                [
+                    turn.get("usuario"),
+                    turn.get("codigo"),
+                    turn.get("participant_id"),
+                    turn.get("email"),
+                    turn.get("dni"),
+                    person.get("status") or "",
                 ]
             )
+        values.extend(
+            [
+                turn.get("query_id"),
+                turn.get("query"),
+                turn.get("at"),
+                turn.get("conversation_id"),
+                offered,
+                turn.get("choice") or "",
+                method_label(selected_row.get("method_id")) if preferred else "",
+                selected_row.get("method_id") if preferred else "",
+                (selected_row.get("answer") or "").strip() if preferred else "",
+            ]
         )
+        if include_metrics:
+            likert = turn.get("likert") if isinstance(turn.get("likert"), dict) else {}
+            ragas_sel = _ragas_of(selected_row) if preferred else {}
+            faith_all, relev_all, prec_all, status_all = _format_ragas_by_technique(arms)
+            values.extend(
+                [
+                    likert.get("utilidad") if likert.get("utilidad") is not None else "",
+                    likert.get("completitud") if likert.get("completitud") is not None else "",
+                    likert.get("claridad") if likert.get("claridad") is not None else "",
+                    likert.get("confianza") if likert.get("confianza") is not None else "",
+                    likert.get("overall") if likert.get("overall") is not None else "",
+                    _ragas_score(ragas_sel, "faithfulness")
+                    if preferred and _ragas_score(ragas_sel, "faithfulness") is not None
+                    else "",
+                    _ragas_score(ragas_sel, "answer_relevancy")
+                    if preferred and _ragas_score(ragas_sel, "answer_relevancy") is not None
+                    else "",
+                    _ragas_score(ragas_sel, "context_precision")
+                    if preferred and _ragas_score(ragas_sel, "context_precision") is not None
+                    else "",
+                    (ragas_sel.get("status") or "") if preferred else "",
+                    faith_all,
+                    relev_all,
+                    prec_all,
+                    status_all,
+                ]
+            )
+        if include_full:
+            recorte = _compression_pct(selected_row) if preferred else None
+            values.extend(
+                [
+                    turn.get("justification") or "",
+                    selected_row.get("tokens_in") if preferred and selected_row.get("tokens_in") is not None else "",
+                    selected_row.get("tokens_out") if preferred and selected_row.get("tokens_out") is not None else "",
+                    selected_row.get("tokens_received")
+                    if preferred and selected_row.get("tokens_received") is not None
+                    else "",
+                    selected_row.get("tokens_reduced_to")
+                    if preferred and selected_row.get("tokens_reduced_to") is not None
+                    else "",
+                    selected_row.get("tokens_cut") if preferred and selected_row.get("tokens_cut") is not None else "",
+                    "" if recorte is None else round(recorte, 2),
+                    selected_row.get("latency_ms") if preferred and selected_row.get("latency_ms") is not None else "",
+                    selected_row.get("retrieve_ms") if preferred and selected_row.get("retrieve_ms") is not None else "",
+                    selected_row.get("reduce_ms") if preferred and selected_row.get("reduce_ms") is not None else "",
+                    selected_row.get("llm_ms") if preferred and selected_row.get("llm_ms") is not None else "",
+                    selected_row.get("cost_claude_usd")
+                    if preferred and selected_row.get("cost_claude_usd") is not None
+                    else "",
+                    selected_row.get("cost_groq_usd")
+                    if preferred and selected_row.get("cost_groq_usd") is not None
+                    else "",
+                    selected_row.get("kb_fingerprint") or "",
+                    selected_row.get("api_version") or "",
+                    selected_row.get("eval_kind") or "",
+                    len(arms),
+                ]
+            )
+        lines.append(",".join(_csv_cell(v) for v in values))
     return "\n".join(lines)
+
+
+def csv_answers(state: dict[str, Any]) -> str:
+    """Compat: respuestas con usuario + Likert/RAGAS (turno completo)."""
+    return csv_answers_pack(state, include_user=True, include_metrics=True)
+
+
+def csv_answers_metricas(state: dict[str, Any]) -> str:
+    """Pregunta + ofrecidas + selección + Likert/RAGAS (sin PII)."""
+    return csv_answers_pack(state, include_user=False, include_metrics=True)
+
+
+def csv_answers_usuarios(state: dict[str, Any]) -> str:
+    """Pregunta + ofrecidas + selección + usuario (sin métricas)."""
+    return csv_answers_pack(state, include_user=True, include_metrics=False)
+
+
+def csv_answers_metricas_usuario(state: dict[str, Any]) -> str:
+    """Pregunta + ofrecidas + selección + usuario + Likert/RAGAS."""
+    return csv_answers_pack(state, include_user=True, include_metrics=True)
+
+
+def csv_answers_completo(state: dict[str, Any]) -> str:
+    """Usuario + métricas + telemetría/costos de la selección + ids."""
+    return csv_answers_pack(state, include_user=True, include_metrics=True, include_full=True)
 
 
 def _format_arm_block(arm: dict[str, Any], likert: Any) -> str:

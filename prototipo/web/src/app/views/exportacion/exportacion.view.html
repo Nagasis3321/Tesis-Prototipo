@@ -1,7 +1,7 @@
 <app-page-frame
   kicker="Admin · 06"
   title="Exportación"
-  lead="Módulos de descarga para la tesis: técnicas, usuarios, logs, respuestas, detalle de cada respuesta generada y cada tabla de auditoría en orden."
+  lead="Descargas organizadas: datos de respuestas (con/sin usuario y métricas), logs por ventana temporal y tablas de auditoría."
   [chips]="chips()"
   [wide]="true"
 >
@@ -12,21 +12,34 @@
   </div>
 
   <div class="stack">
-    <section class="modules" aria-label="Módulos de exportación">
-      @for (mod of modules; track mod.id) {
-        <article class="module">
-          <h2>{{ mod.title }}</h2>
-          <p>{{ mod.lead }}</p>
-          <div class="btn-row">
-            @for (file of filesOf(mod); track file.name) {
-              <button type="button" class="btn btn-accent" (click)="download(file.name)">
-                {{ file.label }}
-              </button>
-            }
-          </div>
-        </article>
-      }
-    </section>
+    @for (section of sections; track section.id) {
+      <section class="section" [attr.aria-label]="section.title">
+        <header class="section-head">
+          <h2>{{ section.title }}</h2>
+          <p>{{ section.lead }}</p>
+        </header>
+
+        @for (mod of section.modules; track mod.id) {
+          <article class="module module-wide">
+            <h3>{{ mod.title }}</h3>
+            <p>{{ mod.lead }}</p>
+            <ul class="file-list">
+              @for (file of mod.files; track file.name) {
+                <li class="file-row">
+                  <div class="file-copy">
+                    <strong>{{ file.label }}</strong>
+                    <span>{{ file.detail }}</span>
+                  </div>
+                  <button type="button" class="btn btn-accent" (click)="download(file.name)">
+                    Descargar
+                  </button>
+                </li>
+              }
+            </ul>
+          </article>
+        }
+      </section>
+    }
 
     <section class="module module-wide">
       <h2>Tablas de auditoría</h2>

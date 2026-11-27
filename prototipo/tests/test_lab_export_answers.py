@@ -1,6 +1,13 @@
 """Exportación detallada de respuestas generadas (ficha A/B/C)."""
 
-from prototipo.lab.export import csv_answers_detail, text_answers_detail
+from prototipo.lab.export import (
+    csv_answers_completo,
+    csv_answers_detail,
+    csv_answers_metricas,
+    csv_answers_metricas_usuario,
+    csv_answers_usuarios,
+    text_answers_detail,
+)
 
 
 def _arm(**overrides):
@@ -188,3 +195,70 @@ def test_empty_state_has_header_only():
     csv = csv_answers_detail({"participants": [], "traces": []})
     assert csv.startswith("n_consulta,")
     assert len(csv.splitlines()) == 1
+
+
+def test_answers_metricas_omits_user_and_keeps_ragas_likert():
+    traces = [
+        _arm(),
+        _arm(
+            id="TR-2",
+            method_id="truncate_chars",
+            compare_label="C",
+            answer="El DNI se tramita en RENAPER con turno web.",
+            likert=None,
+            compare_choice=None,
+            compare_winner_id=None,
+        ),
+    ]
+    csv = csv_answers_metricas(_state(traces))
+    header = csv.splitlines()[0]
+    assert "consulta" in header
+    assert "respuestas_ofrecidas" in header
+    assert "seleccion_tecnica" in header
+    assert "likert_utilidad" in header
+    assert "ragas_faithfulness_por_tecnica" in header
+    assert "usuario" not in header
+    assert "email" not in header
+    body = "\n".join(csv.splitlines()[1:])
+    assert "Ana Paz" not in body
+    assert "¿Cómo tramito el DNI en RENAPER?" in body
+    assert "rerank_then_truncate" in body
+
+
+def test_answers_usuarios_includes_user_without_metrics():
+    csv = csv_answers_usuarios(_state([_arm()]))
+    header = csv.splitlines()[0]
+    assert "usuario" in header
+    assert "email" in header
+    assert "respuestas_ofrecidas" in header
+    assert "likert_utilidad" not in header
+    assert "ragas_faithfulness_seleccion" not in header
+    assert "Ana Paz" in csv
+
+
+def test_answers_metricas_usuario_and_completo_columns():
+    traces = [
+        _arm(),
+        _arm(
+            id="TR-2",
+            method_id="truncate_chars",
+            compare_label="C",
+            likert=None,
+            compare_choice=None,
+            compare_winner_id=None,
+        ),
+    ]
+    state = _state(traces)
+    mid = csv_answers_metricas_usuario(state)
+    full = csv_answers_completo(state)
+    mid_header = mid.splitlines()[0]
+    full_header = full.splitlines()[0]
+    assert "usuario" in mid_header
+    assert "likert_utilidad" in mid_header
+    assert "ragas_faithfulness_seleccion" in mid_header
+    assert "tokens_in_seleccion" not in mid_header
+    assert "tokens_in_seleccion" in full_header
+    assert "justificacion" in full_header
+    assert "Más clara para el trámite" in full
+    assert len(mid.splitlines()) == 2
+    assert len(full.splitlines()) == 2

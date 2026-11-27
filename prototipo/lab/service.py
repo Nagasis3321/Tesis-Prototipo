@@ -25,7 +25,11 @@ from prototipo.data.ledger import (
 from prototipo.lab.export import (
     codebook_csv,
     csv_answers,
+    csv_answers_completo,
     csv_answers_detail,
+    csv_answers_metricas,
+    csv_answers_metricas_usuario,
+    csv_answers_usuarios,
     csv_logs,
     csv_methods,
     csv_technique_results,
@@ -95,8 +99,8 @@ def _hash(text: str) -> int:
     return h
 
 
-def _pick_gold(gold: list[dict[str, Any]], n: int, seed: str) -> list[str]:
-    """Sortea hasta `n` ids distintos. Un mismo prompt no entra dos veces."""
+def _unique_gold_items(gold: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deduplica por id y por texto de prompt (casefold)."""
     unique: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
     seen_prompts: set[str] = set()
@@ -111,13 +115,63 @@ def _pick_gold(gold: list[dict[str, Any]], n: int, seed: str) -> list[str]:
         if prompt_key:
             seen_prompts.add(prompt_key)
         unique.append(item)
+    return unique
+
+
+def _gold_exposure_counts(state: dict[str, Any]) -> dict[str, int]:
+    """Cuántas veces cada gold ya fue asignada a testers activos."""
+    counts: dict[str, int] = {}
+    for person in state.get("participants") or []:
+        status = str(person.get("status") or "")
+        if status in {"excluded", "deleted"}:
+            continue
+        assigned = person.get("assigned") or {}
+        for gid in assigned.get("gold_query_ids") or []:
+            key = str(gid or "").strip()
+            if not key:
+                continue
+            counts[key] = int(counts.get(key) or 0) + 1
+    return counts
+
+
+def _pick_gold(
+    gold: list[dict[str, Any]],
+    n: int,
+    seed: str,
+    *,
+    exposure: dict[str, int] | None = None,
+) -> list[str]:
+    """Elige hasta `n` gold distintas y rota el bloque entre testers.
+
+    Sin ``exposure``: baraja por seed y toma las primeras n (sorteo puro).
+    Con ``exposure``: prioriza las menos asignadas en la campaña (rotación
+    equilibrada del banco obligatorio) y luego baraja el orden de presentación.
+    """
+    unique = _unique_gold_items(gold)
+    take = max(0, int(n))
+    if take <= 0:
+        return []
+    if take >= len(unique):
+        return _shuffle([str(item["id"]) for item in unique], f"{seed}|order")
+
+    if exposure is not None:
+        ranked = sorted(
+            unique,
+            key=lambda item: (
+                int(exposure.get(str(item.get("id") or ""), 0)),
+                _hash(f"{seed}|{item.get('id')}"),
+            ),
+        )
+        chosen = [str(item["id"]) for item in ranked[:take]]
+        return _shuffle(chosen, f"{seed}|order")
+
+    shuffled = list(unique)
     h = _hash(seed)
-    for i in range(len(unique) - 1, 0, -1):
+    for i in range(len(shuffled) - 1, 0, -1):
         h = (h * 1664525 + 1013904223) & 0xFFFFFFFF
         j = h % (i + 1)
-        unique[i], unique[j] = unique[j], unique[i]
-    take = max(0, int(n))
-    return [str(item["id"]) for item in unique[:take]]
+        shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+    return [str(item["id"]) for item in shuffled[:take]]
 
 
 def _shuffle(items: list[str], seed: str) -> list[str]:
@@ -394,7 +448,12 @@ class LabService:
         n_gold = int(protocol_cfg.get("gold_per_session") or GOLD_PER_SESSION)
         seed = str(assigned.get("seed") or f"{protocol_cfg.get('seed')}-{person['id']}")
         if not ids:
-            ids = _pick_gold(state["gold"] or GOLD, n_gold, seed)
+            ids = _pick_gold(
+                state["gold"] or GOLD,
+                n_gold,
+                seed,
+                exposure=_gold_exposure_counts(state),
+            )
         if not methods:
             methods = _canonical_methods(seed)
         person["assigned"] = {
@@ -1084,11 +1143,34 @@ class LabService:
     def export_users_csv(self) -> str:
         return csv_users(self.store.snapshot())
 
-    def export_logs_csv(self) -> str:
-        return csv_logs(self.store.audit_rows(limit=1000))
+    def export_logs_csv(self, *, hours: float | None = None, minutes: float | None = None) -> str:
+        since = None
+        total_hours = 0.0
+        if hours is not None:
+            total_hours += float(hours)
+        if minutes is not None:
+            total_hours += float(minutes) / 60.0
+        if total_hours > 0:
+            from datetime import datetime, timedelta, timezone
+
+            since = datetime.now(timezone.utc) - timedelta(hours=total_hours)
+        limit = 50_000 if since is not None else 1000
+        return csv_logs(self.store.audit_rows(limit=limit, since=since, max_limit=limit))
 
     def export_answers_csv(self) -> str:
         return csv_answers(self.store.snapshot())
+
+    def export_answers_metricas_csv(self) -> str:
+        return csv_answers_metricas(self.store.snapshot())
+
+    def export_answers_usuarios_csv(self) -> str:
+        return csv_answers_usuarios(self.store.snapshot())
+
+    def export_answers_metricas_usuario_csv(self) -> str:
+        return csv_answers_metricas_usuario(self.store.snapshot())
+
+    def export_answers_completo_csv(self) -> str:
+        return csv_answers_completo(self.store.snapshot())
 
     def export_answers_detail_text(self) -> str:
         return text_answers_detail(self.store.snapshot())

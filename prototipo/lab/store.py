@@ -6,6 +6,7 @@ import json
 import os
 import threading
 from copy import deepcopy
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
@@ -82,6 +83,9 @@ class LabStore:
         ip: Optional[str] = None,
         actor: Optional[str] = None,
         action: Optional[str] = None,
+        since: Optional[datetime] = None,
+        *,
+        max_limit: int = 1000,
     ) -> list[dict[str, Any]]:
         with self._factory() as session:
             query = session.query(LabAuditLog).order_by(LabAuditLog.id.desc())
@@ -93,7 +97,10 @@ class LabStore:
                 query = query.filter(LabAuditLog.actor == actor)
             if action:
                 query = query.filter(LabAuditLog.action == action)
-            rows = query.limit(max(1, min(int(limit), 1000))).all()
+            if since is not None:
+                query = query.filter(LabAuditLog.at >= since)
+            cap = max(1, int(max_limit or 1000))
+            rows = query.limit(max(1, min(int(limit), cap))).all()
             return [_audit_out(row) for row in rows]
 
     def append_audit(self, **kwargs: Any) -> dict[str, Any]:

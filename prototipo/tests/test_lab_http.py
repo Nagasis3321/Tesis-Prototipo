@@ -481,8 +481,24 @@ def test_lab_delete_participant_drops_from_valid_traces(client):
     assert "participant_id" in csv_table.text
     csv_logs = client.get("/v1/lab/export/logs.csv")
     assert "user_agent" in csv_logs.text
+    for window in ("logs-24h.csv", "logs-8h.csv", "logs-4h.csv", "logs-1h.csv", "logs-20m.csv"):
+        windowed = client.get(f"/v1/lab/export/{window}")
+        assert windowed.status_code == 200, window
+        assert "user_agent" in windowed.text
     csv_ans = client.get("/v1/lab/export/respuestas.csv")
     assert "respuestas_ofrecidas" in csv_ans.text
+    metricas = client.get("/v1/lab/export/respuestas-metricas.csv")
+    assert metricas.status_code == 200
+    assert "ragas_faithfulness_por_tecnica" in metricas.text
+    assert "usuario" not in metricas.text.splitlines()[0]
+    usuarios = client.get("/v1/lab/export/respuestas-usuarios.csv")
+    assert "usuario" in usuarios.text.splitlines()[0]
+    assert "likert_utilidad" not in usuarios.text.splitlines()[0]
+    both = client.get("/v1/lab/export/respuestas-metricas-usuario.csv")
+    assert "usuario" in both.text.splitlines()[0]
+    assert "likert_utilidad" in both.text.splitlines()[0]
+    completo = client.get("/v1/lab/export/respuestas-completo.csv")
+    assert "tokens_in_seleccion" in completo.text.splitlines()[0]
     detail_txt = client.get("/v1/lab/export/respuestas-detalle.txt")
     assert detail_txt.status_code == 200
     assert "Detalle de respuestas generadas" in detail_txt.text

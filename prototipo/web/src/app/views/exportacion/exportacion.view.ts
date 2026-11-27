@@ -5,15 +5,21 @@ import { LabStore } from "../../lab.store";
 interface ExportFile {
   name: string;
   label: string;
+  detail: string;
 }
 
 interface ExportModule {
   id: string;
   title: string;
   lead: string;
-  file?: string;
-  files?: ExportFile[];
-  table?: string;
+  files: ExportFile[];
+}
+
+interface ExportSection {
+  id: string;
+  title: string;
+  lead: string;
+  modules: ExportModule[];
 }
 
 @Component({
@@ -30,38 +36,129 @@ export class ExportacionViewComponent implements OnInit {
   protected readonly tables = signal<string[]>([]);
   busy = false;
 
-  protected readonly modules: ExportModule[] = [
+  protected readonly sections: ExportSection[] = [
     {
-      id: "tecnicas",
-      title: "Resultados de técnicas",
-      lead: "Técnica, respuestas, selecciones, win-rate, Likert (utilidad y completitud), tokens reducidos y latencia.",
-      file: "tecnicas-resultados.csv",
-    },
-    {
-      id: "usuarios",
-      title: "Resultados por usuario",
-      lead: "Código, nombre, correo, DNI, estado, rol, cantidad respondida, selecciones y tokens utilizados.",
-      file: "usuarios.csv",
+      id: "datos",
+      title: "Descarga de datos",
+      lead: "Cortes CSV para la tesis: respuestas de todos los usuarios, agregados y tablas auxiliares.",
+      modules: [
+        {
+          id: "respuestas",
+          title: "Descarga de respuestas",
+          lead: "Una fila por pregunta/compare de todos los usuarios. Elegí el paquete según qué columnas necesitás.",
+          files: [
+            {
+              name: "respuestas-metricas.csv",
+              label: "Respuestas con métricas (Likert, RAGAS)",
+              detail:
+                "Incluye: pregunta, respuestas ofrecidas por técnica, selección del usuario, Likert de la pregunta y RAGAS (de la elegida y por técnica). Sin datos personales del tester.",
+            },
+            {
+              name: "respuestas-usuarios.csv",
+              label: "Respuestas con usuarios",
+              detail:
+                "Incluye: pregunta, respuestas ofrecidas por técnica, selección del usuario y el usuario asociado (nombre, código, participant_id, correo, DNI, estado). Sin Likert ni RAGAS.",
+            },
+            {
+              name: "respuestas-metricas-usuario.csv",
+              label: "Respuestas con métricas y usuario",
+              detail:
+                "Incluye: pregunta, respuestas ofrecidas por técnica, selección del usuario, usuario asociado, Likert de la pregunta y RAGAS (elegida + por técnica).",
+            },
+            {
+              name: "respuestas-completo.csv",
+              label: "Respuestas completo",
+              detail:
+                "Incluye todo lo anterior (usuario + Likert + RAGAS) y además telemetría de la selección: tokens, recorte %, latencias, costos, justificación, KB fingerprint, api_version y eval_kind.",
+            },
+          ],
+        },
+        {
+          id: "otros-datos",
+          title: "Otros datos",
+          lead: "Agregados por técnica/usuario e informe detallado brazo a brazo (A/B/C).",
+          files: [
+            {
+              name: "tecnicas-resultados.csv",
+              label: "Resultados de técnicas",
+              detail:
+                "Incluye: técnica, respuestas, selecciones, win-rate, Likert (utilidad/completitud), tokens reducidos y latencia media.",
+            },
+            {
+              name: "usuarios.csv",
+              label: "Resultados por usuario",
+              detail:
+                "Incluye: código, nombre, correo, DNI, estado, rol, cantidad respondida, selecciones y tokens utilizados.",
+            },
+            {
+              name: "respuestas-detalle.csv",
+              label: "Detalle por técnica (CSV)",
+              detail:
+                "Una fila por respuesta generada (brazo A/B/C). Incluye usuario, pipeline, preferida, Likert, RAGAS, tokens, tiempos, costos y texto completo.",
+            },
+            {
+              name: "respuestas-detalle.txt",
+              label: "Detalle por técnica (TXT)",
+              detail:
+                "Informe legible de todas las fichas A/B/C con las mismas métricas del CSV detallado.",
+            },
+            {
+              name: "research.csv",
+              label: "Research instances",
+              detail:
+                "Incluye: instancias del tablero BI (telemetría + RAGAS derivados) usadas en Auditoría BI.",
+            },
+            {
+              name: "trazas.csv",
+              label: "Trazas crudas",
+              detail: "Incluye: volcado de trazas válidas del laboratorio (una fila por técnica × pregunta).",
+            },
+          ],
+        },
+      ],
     },
     {
       id: "logs",
-      title: "Logs",
-      lead: "Estructura completa de lab_audit_log: actor, IP, user-agent, before/after y extra.",
-      file: "logs.csv",
-    },
-    {
-      id: "respuestas",
-      title: "Resultados de respuestas",
-      lead: "Por cada pregunta: usuario, respuestas ofrecidas, respuesta seleccionada, Likert y resultados RAGAS.",
-      file: "respuestas.csv",
-    },
-    {
-      id: "respuestas-detalle",
-      title: "Detalle de respuestas generadas",
-      lead: "Todas las respuestas A/B/C con pipeline, RAGAS, tokens, contexto, latencia, tiempos, costos, valoración humana y el texto de cada respuesta.",
-      files: [
-        { name: "respuestas-detalle.txt", label: "Descargar informe TXT" },
-        { name: "respuestas-detalle.csv", label: "Descargar CSV detallado" },
+      title: "Descarga de logs",
+      lead: "Bitácora lab_audit_log filtrada por ventana temporal (UTC). Columnas: actor, IP, user-agent, before/after y extra.",
+      modules: [
+        {
+          id: "logs-ventanas",
+          title: "Ventanas temporales",
+          lead: "Descargá todos los eventos de auditoría dentro de la ventana elegida.",
+          files: [
+            {
+              name: "logs-24h.csv",
+              label: "Todos los logs · 24 horas",
+              detail: "Incluye: todos los eventos de lab_audit_log de las últimas 24 horas.",
+            },
+            {
+              name: "logs-8h.csv",
+              label: "Todos los logs · 8 horas",
+              detail: "Incluye: todos los eventos de lab_audit_log de las últimas 8 horas.",
+            },
+            {
+              name: "logs-4h.csv",
+              label: "Todos los logs · 4 horas",
+              detail: "Incluye: todos los eventos de lab_audit_log de las últimas 4 horas.",
+            },
+            {
+              name: "logs-1h.csv",
+              label: "Todos los logs · 1 hora",
+              detail: "Incluye: todos los eventos de lab_audit_log de la última hora.",
+            },
+            {
+              name: "logs-20m.csv",
+              label: "Todos los logs · 20 minutos",
+              detail: "Incluye: todos los eventos de lab_audit_log de los últimos 20 minutos.",
+            },
+            {
+              name: "logs.csv",
+              label: "Logs recientes (sin filtro)",
+              detail: "Incluye: hasta 1000 eventos más recientes de lab_audit_log, sin recorte por tiempo.",
+            },
+          ],
+        },
       ],
     },
   ];
@@ -71,16 +168,6 @@ export class ExportacionViewComponent implements OnInit {
     this.lab.listExportTables().subscribe({
       next: (payload) => this.tables.set(payload.tables || []),
     });
-  }
-
-  filesOf(mod: ExportModule): ExportFile[] {
-    if (mod.files?.length) {
-      return mod.files;
-    }
-    if (mod.file) {
-      return [{ name: mod.file, label: "Descargar CSV" }];
-    }
-    return [];
   }
 
   download(file: string): void {

@@ -231,8 +231,8 @@ GOLD: list[dict[str, Any]] = [
     },
 ]
 
-# Ítems que no entran sí o sí en el bloque de 10: quedan en el pool para el
-# sorteo por tester y, si no salieron, como sugerencias extra.
+# Las 15 gold rotan en el bloque obligatorio de 10 (priorizando las menos usadas).
+# Las que no salieron en el bloque de un tester quedan como sugerencias post-cupo.
 SUGGESTED_EXTRA: list[dict[str, Any]] = [dict(item) for item in GOLD[10:]]
 
 METHODS = [
