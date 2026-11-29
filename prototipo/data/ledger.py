@@ -280,7 +280,9 @@ def record_compare_run(
         ragas = pick_ragas(run)
         if ragas is not None:
             arm["ragas"] = ragas
-            arm["metrics_json"] = build_metrics_json(run)
+        metrics_json = build_metrics_json(run)
+        if metrics_json:
+            arm["metrics_json"] = metrics_json
         arms.append(arm)
         touch_technique(state, method_id, n_shown=1, n_responses=1)
         if question:

@@ -66,6 +66,25 @@ if not get("PROTOTIPO_RELEASE"):
 if not get("PROTOTIPO_RAGAS_ENGINE"):
     set_key("PROTOTIPO_RAGAS_ENGINE", "llm")
 
+# Capacidad KVM8: solo si faltan (no pisa secretos ni overrides manuales).
+defaults = {
+    "TESIS_TORCH_NUM_THREADS": "2",
+    "TESIS_TORCH_HEAVY_THREADS": "6",
+    "TESIS_LLMLINGUA2_MAX_BATCH": "4",
+    "OMP_NUM_THREADS": "2",
+    "TESIS_COMPARE_MAX_INFLIGHT": "4",
+    "PROTOTIPO_RAGAS_SYNC": "0",
+    "TESIS_STREAM_CHUNK_PAUSE_S": "0",
+    "TESIS_ANSWER_CACHE": "0",
+    "TESIS_S4_CACHE": "1",
+    "TESIS_S5_CACHE": "1",
+    "MALLOC_ARENA_MAX": "2",
+    "TESIS_HARDWARE_LABEL": "Hostinger KVM 8",
+}
+for key, value in defaults.items():
+    if not get(key):
+        set_key(key, value)
+
 seed = get("TESIS_LAB_SEED").strip().lower()
 if seed == "demo":
     set_key("TESIS_LAB_SEED", "")
@@ -79,7 +98,9 @@ grep -E '^[A-Z_]+=' "$FILE" | sed 's/=.*/=***hidden***/'
 
 echo ---SERVICES---
 docker compose \
+  --env-file "$FILE" \
   -f prototipo/deploy/docker-compose.yml \
   -f prototipo/deploy/docker-compose.vps.yml \
   -f prototipo/deploy/docker-compose.npm.yml \
+  -f prototipo/deploy/docker-compose.kvm8.yml \
   config --services

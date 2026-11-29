@@ -158,6 +158,101 @@ def http_json(
     return code, parsed, wall
 
 
+def http_compare_stream(
+    url: str,
+    body: dict[str, Any],
+    *,
+    token: str | None = None,
+    timeout: float = DEFAULT_TIMEOUT,
+) -> tuple[int, dict[str, Any], int]:
+    """POST SSE a /v1/compare/stream. Devuelve (status, payload_compatible, wall_ms).
+
+    payload_compatible imita lo mínimo del compare sync: mode, conversation_id, answers.
+    """
+    data = json.dumps(body).encode("utf-8")
+    headers = {
+        "Accept": "text/event-stream",
+        "Content-Type": "application/json",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    t0 = time.perf_counter()
+    answers: list[dict[str, Any]] = []
+    meta: dict[str, Any] = {}
+    done_ok: bool | None = None
+    error_msg: str | None = None
+    code = 0
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            code = int(resp.status)
+            event_name = "message"
+            data_lines: list[str] = []
+            while True:
+                raw_line = resp.readline()
+                if not raw_line:
+                    break
+                line = raw_line.decode("utf-8", errors="replace")
+                if line.startswith("event:"):
+                    event_name = line[6:].strip() or "message"
+                    continue
+                if line.startswith("data:"):
+                    data_lines.append(line[5:].lstrip())
+                    continue
+                if line.strip() == "":
+                    if not data_lines:
+                        event_name = "message"
+                        continue
+                    payload_raw = "".join(data_lines).strip()
+                    data_lines = []
+                    try:
+                        payload = json.loads(payload_raw) if payload_raw else {}
+                    except json.JSONDecodeError:
+                        payload = {"raw": payload_raw[:300]}
+                    if event_name == "meta" and isinstance(payload, dict):
+                        meta = payload
+                    elif event_name == "answer_done" and isinstance(payload, dict):
+                        answers.append(
+                            {
+                                "label": payload.get("label"),
+                                "answer": payload.get("answer") or "",
+                            }
+                        )
+                    elif event_name == "error" and isinstance(payload, dict):
+                        error_msg = str(payload.get("message") or payload)[:300]
+                    elif event_name == "done" and isinstance(payload, dict):
+                        done_ok = bool(payload.get("ok"))
+                        break
+                    event_name = "message"
+    except urllib.error.HTTPError as exc:
+        code = int(exc.code)
+        raw = exc.read().decode("utf-8", errors="replace")[:400]
+        wall = int((time.perf_counter() - t0) * 1000)
+        return code, {"error": "HTTPError", "detail": raw, "mode": None}, wall
+    except Exception as exc:
+        wall = int((time.perf_counter() - t0) * 1000)
+        return (
+            0,
+            {"error": type(exc).__name__, "detail": str(exc)[:300], "mode": None},
+            wall,
+        )
+    wall = int((time.perf_counter() - t0) * 1000)
+    mode = meta.get("mode")
+    if done_ok is False and not mode:
+        mode = None
+    elif mode is None and answers:
+        mode = "context"
+    out: dict[str, Any] = {
+        "mode": mode,
+        "conversation_id": meta.get("conversation_id"),
+        "answers": answers,
+        "stream_done_ok": done_ok,
+    }
+    if error_msg:
+        out["error"] = error_msg
+    return code, out, wall
+
+
 def http_text(
     method: str,
     url: str,
@@ -260,15 +355,38 @@ def login_admin(base: str, timeout: float = 60.0) -> str:
     )
 
 
-def extract_participant_id(invited: dict[str, Any]) -> str | None:
+def extract_participant_id(
+    invited: dict[str, Any],
+    *,
+    email: str | None = None,
+    dni: str | None = None,
+) -> str | None:
+    """Resuelve participant_id sin confiar solo en current_id (carrera concurrente)."""
+    if not isinstance(invited, dict):
+        return None
+    direct = invited.get("participant_id")
+    if direct:
+        return str(direct)
+    if isinstance(invited.get("participant"), dict) and invited["participant"].get("id"):
+        return str(invited["participant"]["id"])
+
     state = invited.get("state") or {}
+    people = list(state.get("participants") or [])
+    # Preferir match por email/dni (respuesta scoped suele traer 1 persona).
+    email_n = (email or "").strip().lower()
+    dni_n = "".join(c for c in (dni or "") if c.isdigit())
+    for person in people:
+        if not isinstance(person, dict):
+            continue
+        p_email = str(person.get("email") or "").strip().lower()
+        p_dni = "".join(c for c in str(person.get("dni") or "") if c.isdigit())
+        if email_n and p_email == email_n:
+            return str(person.get("id") or "") or None
+        if dni_n and p_dni == dni_n:
+            return str(person.get("id") or "") or None
+    if len(people) == 1 and isinstance(people[0], dict) and people[0].get("id"):
+        return str(people[0]["id"])
     pid = state.get("current_id")
-    if not pid and isinstance(invited.get("participant"), dict):
-        pid = invited["participant"].get("id")
-    if not pid:
-        parts = state.get("participants") or []
-        if parts:
-            pid = parts[-1].get("id")
     return str(pid) if pid else None
 
 

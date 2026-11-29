@@ -123,6 +123,9 @@ class LabeledApiResult:
     reduce_done_from_t0_ms: int = 0
     llm_send_from_t0_ms: int = 0
     llm_ms: int = 0
+    heavy_wait_ms: int = 0
+    s5_from_cache: bool = False
+    reduce_ms_orig: int = 0
 
 
 @dataclass

@@ -52,6 +52,71 @@ class LabStore:
             with self._factory() as session:
                 return load_state(session)
 
+    def participant_by_id(self, participant_id: str) -> Optional[dict[str, Any]]:
+        """Carga un participante sin snapshot completo del lab."""
+        from sqlalchemy import select
+        from sqlalchemy.orm import selectinload
+
+        from prototipo.data.db.mapper import _participant_out
+        from prototipo.data.db.models import LabAssignment, LabParticipant
+
+        pid = str(participant_id or "").strip()
+        if not pid:
+            return None
+        with self._factory() as session:
+            row = session.scalar(
+                select(LabParticipant)
+                .where(LabParticipant.participant_id == pid)
+                .options(
+                    selectinload(LabParticipant.assignment).selectinload(
+                        LabAssignment.methods
+                    ),
+                    selectinload(LabParticipant.assignment).selectinload(
+                        LabAssignment.gold_items
+                    ),
+                )
+            )
+            if row is None:
+                return None
+            return _participant_out(row)
+
+    def traces_for_participant(
+        self, participant_id: str, *, limit: int = 500
+    ) -> list[dict[str, Any]]:
+        from sqlalchemy import select
+
+        from prototipo.data.db.mapper import _trace_out
+        from prototipo.data.db.models import LabTrace
+
+        pid = str(participant_id or "").strip()
+        if not pid:
+            return []
+        with self._factory() as session:
+            rows = session.scalars(
+                select(LabTrace)
+                .where(LabTrace.participant_id == pid)
+                .order_by(LabTrace.at.desc())
+                .limit(max(1, min(int(limit), 5000)))
+            ).all()
+            return [_trace_out(row) for row in rows]
+
+    def technique_use_counts(self, methods: list[str]) -> dict[str, int]:
+        from sqlalchemy import select
+
+        from prototipo.data.db.models import LabTechniqueStat
+
+        wanted = [str(m).strip() for m in methods if str(m).strip()]
+        if not wanted:
+            return {}
+        with self._factory() as session:
+            rows = session.scalars(
+                select(LabTechniqueStat).where(LabTechniqueStat.method_id.in_(wanted))
+            ).all()
+            out = {m: 0 for m in wanted}
+            for row in rows:
+                out[str(row.method_id)] = int(getattr(row, "n_shown", 0) or 0)
+            return out
+
     def mutate(self, fn) -> dict[str, Any]:
         with _lock:
             with self._factory() as session:
@@ -204,6 +269,71 @@ class LabStore:
                 row = apply_ragas_update(session, score_id, ragas)
                 session.commit()
                 return row
+
+    def max_conversation_id(self) -> int:
+        """Máximo conversation_id durable (runs, pending, ragas, choices)."""
+        from sqlalchemy import func, select
+
+        from prototipo.data.db.models import (
+            LabCompareChoice,
+            LabCompareRun,
+            LabPendingBlind,
+            LabRagasScore,
+        )
+
+        def _max_int(raw: Any) -> int:
+            try:
+                return int(str(raw).strip())
+            except (TypeError, ValueError):
+                return 0
+
+        with self._factory() as session:
+            candidates = [
+                session.scalar(select(func.max(LabCompareRun.conversation_id))),
+                session.scalar(select(func.max(LabPendingBlind.conversation_id))),
+                session.scalar(select(func.max(LabRagasScore.conversation_id))),
+                session.scalar(select(func.max(LabCompareChoice.conversation_id))),
+            ]
+            proto = session.get(LabProtocol, 1)
+            if proto is not None:
+                candidates.append(proto.conversation_seq)
+            return max((_max_int(v) for v in candidates), default=0)
+
+    def set_conversation_seq(self, value: int) -> None:
+        """Persiste conversation_seq en lab_protocol (monótono)."""
+        with _lock:
+            with self._factory() as session:
+                proto = session.get(LabProtocol, 1)
+                if proto is None:
+                    return
+                current = int(proto.conversation_seq or 0)
+                if int(value) > current:
+                    proto.conversation_seq = int(value)
+                    session.commit()
+
+    def ip_is_blocked_cached(self, ip: str, *, ttl_s: float = 8.0) -> bool:
+        """Cache corto para no pegarle a la DB en cada request del middleware."""
+        import time
+
+        key = str(ip or "").strip()
+        if not key:
+            return False
+        now = time.monotonic()
+        cache = getattr(self, "_blocked_ip_cache", None)
+        if not isinstance(cache, dict):
+            cache = {}
+            self._blocked_ip_cache = cache
+        hit = cache.get(key)
+        if isinstance(hit, tuple) and len(hit) == 2 and (now - float(hit[1])) < ttl_s:
+            return bool(hit[0])
+        blocked = self.ip_is_blocked(key)
+        cache[key] = (blocked, now)
+        if len(cache) > 512:
+            # Evict oldest half.
+            ordered = sorted(cache.items(), key=lambda kv: float(kv[1][1]))
+            for stale, _ in ordered[: len(ordered) // 2]:
+                cache.pop(stale, None)
+        return blocked
 
     def research_p1(self, **kw: Any) -> dict[str, Any]:
         from prototipo.evaluation.research.queries import p1_faithfulness_vs_compression

@@ -81,6 +81,8 @@ export class ChatService {
     onEvent?: (ev: CompareStreamEvent) => void,
     signal?: AbortSignal,
   ): Promise<void> {
+    const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+    let clientRttMs: number | null = null;
     const body = {
       message,
       techniques: techniques.slice(0, 3),
@@ -110,6 +112,14 @@ export class ChatService {
       }
       throw { status: res.status, message: String(detail) };
     }
+    // TTFB del stream ≈ RTT + setup del servidor hasta el primer byte.
+    clientRttMs = Math.max(
+      0,
+      Math.round(
+        (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0,
+      ),
+    );
+    this.lastClientRttMs = clientRttMs;
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = "";
@@ -138,6 +148,9 @@ export class ChatService {
     }
   }
 
+  /** Último TTFB de compare/stream (ms), para pegarlo en /choice. */
+  lastClientRttMs: number | null = null;
+
   private parseSseBlock(raw: string): CompareStreamEvent | null {
     let event = "message";
     let data = "";
@@ -163,11 +176,15 @@ export class ChatService {
     conversationId: number | null,
     choice: AnswerLabel,
     participantId: string | null = null,
+    opts?: { dwellMs?: number | null; clientRttMs?: number | null; abandoned?: boolean },
   ) {
     return this.http.post<CompareChoiceResponse>(`${this.base}/compare/choice`, {
       conversation_id: conversationId,
       choice,
       participant_id: participantId,
+      dwell_ms: opts?.dwellMs ?? null,
+      client_rtt_ms: opts?.clientRttMs ?? this.lastClientRttMs,
+      abandoned: opts?.abandoned ?? null,
     });
   }
 

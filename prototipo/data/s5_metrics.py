@@ -14,6 +14,9 @@ INT_KEYS: tuple[str, ...] = (
     "tokens_received",
     "tokens_reduced_to",
     "tokens_cut",
+    "queue_wait_ms",
+    "heavy_wait_ms",
+    "reduce_ms_orig",
 )
 
 FLOAT_KEYS: tuple[str, ...] = (
@@ -23,7 +26,13 @@ FLOAT_KEYS: tuple[str, ...] = (
     "compression_ratio",
 )
 
-ALL_KEYS: tuple[str, ...] = INT_KEYS + FLOAT_KEYS
+BOOL_KEYS: tuple[str, ...] = (
+    "s4_from_cache",
+    "s5_from_cache",
+    "llm_fallback",
+)
+
+ALL_KEYS: tuple[str, ...] = INT_KEYS + FLOAT_KEYS + BOOL_KEYS
 
 
 def _opt_int(value: Any) -> Optional[int]:
@@ -70,6 +79,9 @@ def pick_metrics(source: Optional[dict[str, Any]]) -> dict[str, Any]:
             if isinstance(value, dict) and "usd_total" in value:
                 value = value.get("usd_total")
             out[key] = _opt_float(value)
+    for key in BOOL_KEYS:
+        if key in source:
+            out[key] = bool(source.get(key))
     if out.get("cost_claude_usd") is None:
         usd = _nested_usd(source, "cost_claude")
         if usd is not None:
@@ -92,6 +104,9 @@ def from_reduced(
     tokens_received = int(getattr(reduced, "tokens_in", 0) or 0)
     tokens_reduced = int(getattr(reduced, "tokens_out", 0) or 0)
     reduce_ms = int(getattr(reduced, "latency_ms", 0) or 0)
+    params = getattr(reduced, "params", None) or {}
+    s5_from_cache = bool(params.get("s5_from_cache"))
+    reduce_ms_orig = int(params.get("s5_reduce_ms_orig") or reduce_ms)
     ratio = getattr(reduced, "ratio", None)
     retrieve_ms = int(retrieve_ms or 0)
     llm_ms = int(llm_ms or 0)
@@ -111,6 +126,8 @@ def from_reduced(
         "tokens_cut": max(0, tokens_received - tokens_reduced),
         "processing_speed_tok_s": processing_speed(tokens_received, reduce_ms),
         "compression_ratio": float(ratio) if ratio is not None else None,
+        "s5_from_cache": s5_from_cache,
+        "reduce_ms_orig": reduce_ms_orig,
     }
 
 

@@ -431,14 +431,52 @@ def csv_traces(state: dict[str, Any]) -> str:
         "t_comp_ms",
         "t_inf_ms",
         "t_total_ms",
+        "host_cpu_pct",
+        "host_ram_pct",
+        "process_rss_mb",
+        "ttft_ms",
+        "llm_tok_s",
+        "llm_retry_count",
+        "llm_retry_backoff_ms",
+        "cache_creation_input_tokens",
+        "cache_read_input_tokens",
+        "cost_claude_cache_usd",
+        "redis_evicted_keys",
+        "redis_keyspace_hits",
+        "redis_keyspace_misses",
+        "client_rtt_ms",
+        "dwell_ms",
+        "compare_inflight",
+        "compare_inflight_max",
+        "s4_score_max",
+        "s4_score_mean",
+        "s4_score_gap_12",
+        "s4_n_categories",
+        "s4_top_category",
+        "human_faithfulness",
+        "human_answer_relevancy",
+        "human_context_precision",
     ]
     lines = [",".join(headers)]
+    from prototipo.data.ops_metrics import pick_ops_flat
     from prototipo.data.ragas_metrics import pick_ragas
+    from prototipo.data.s4_quality import flatten_s4_for_export
 
     for row in valid_traces(state):
         likert = row.get("likert") or {}
         metrics = row.get("metrics_json") if isinstance(row.get("metrics_json"), dict) else {}
         ragas = pick_ragas(row) or {}
+        ops = pick_ops_flat(row)
+        s4q = flatten_s4_for_export(
+            metrics.get("s4_quality")
+            if isinstance(metrics.get("s4_quality"), dict)
+            else row.get("s4_quality") if isinstance(row.get("s4_quality"), dict) else {}
+        )
+        human = (
+            metrics.get("human_ragas")
+            if isinstance(metrics.get("human_ragas"), dict)
+            else {}
+        )
         t_comp = row.get("reduce_ms")
         if t_comp is None:
             t_comp = metrics.get("t_comp_ms") or metrics.get("reduce_ms")
@@ -512,6 +550,37 @@ def csv_traces(state: dict[str, Any]) -> str:
                     t_comp if t_comp is not None else "",
                     t_inf if t_inf is not None else "",
                     t_total if t_total is not None else "",
+                    ops.get("host_cpu_pct", ""),
+                    ops.get("host_ram_pct", ""),
+                    ops.get("process_rss_mb", ""),
+                    ops.get("ttft_ms", ""),
+                    ops.get("llm_tok_s", ""),
+                    ops.get("llm_retry_count", ""),
+                    ops.get("llm_retry_backoff_ms", ""),
+                    ops.get("cache_creation_input_tokens", ""),
+                    ops.get("cache_read_input_tokens", ""),
+                    ops.get("cost_claude_cache_usd", ""),
+                    ops.get("redis_evicted_keys", ""),
+                    ops.get("redis_keyspace_hits", ""),
+                    ops.get("redis_keyspace_misses", ""),
+                    ops.get("client_rtt_ms", ""),
+                    ops.get("dwell_ms", ""),
+                    ops.get("compare_inflight", ""),
+                    ops.get("compare_inflight_max", ""),
+                    s4q.get("s4_score_max", ""),
+                    s4q.get("s4_score_mean", ""),
+                    s4q.get("s4_score_gap_12", ""),
+                    s4q.get("s4_n_categories", ""),
+                    s4q.get("s4_top_category", ""),
+                    human.get("human_faithfulness")
+                    if human.get("human_faithfulness") is not None
+                    else likert.get("human_faithfulness", ""),
+                    human.get("human_answer_relevancy")
+                    if human.get("human_answer_relevancy") is not None
+                    else likert.get("human_answer_relevancy", ""),
+                    human.get("human_context_precision")
+                    if human.get("human_context_precision") is not None
+                    else likert.get("human_context_precision", ""),
                 ]
             )
         )

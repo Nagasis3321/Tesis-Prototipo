@@ -1,6 +1,8 @@
-import { Component, Input, computed, inject } from "@angular/core";
+import { Component, Input, OnChanges, computed, inject } from "@angular/core";
 import { Router } from "@angular/router";
-import { ThemeToggleComponent } from "../theme-toggle/theme-toggle.component";
+import { GuidedTourService } from "../../guided-tour/guided-tour.service";
+import { TourViewId } from "../../guided-tour/guided-tour.steps";
+import { UiTourBypassService } from "../../guided-tour/ui-tour-bypass.service";
 import { LabStore } from "../../lab.store";
 import { ParticipantSessionStore } from "../../participant-session.store";
 import { UiStateService } from "../../ui-state.service";
@@ -17,9 +19,9 @@ const PATHS: Record<ParticipantStep, string> = {
 @Component({
   selector: "app-participant-progress",
   standalone: true,
-  imports: [ThemeToggleComponent],
+  imports: [],
   template: `
-    <div class="chrome" [class.collapsed]="collapsed()">
+    <div class="chrome" [class.collapsed]="collapsed()" data-tour="progress">
       <div class="chrome-bar">
         <p class="chrome-label">
           @if (collapsed()) {
@@ -28,8 +30,31 @@ const PATHS: Record<ParticipantStep, string> = {
             Progreso de la sesión
           }
         </p>
+
         <div class="chrome-actions">
-          <app-theme-toggle />
+          <button
+            type="button"
+            class="chrome-guide"
+            [class.suggest]="tour.suggest()"
+            [attr.aria-label]="guideAria()"
+            [title]="guideTitle()"
+            (click)="startGuide()"
+          >
+            <span class="guide-mark" aria-hidden="true">?</span>
+            <span class="guide-text">Guía</span>
+            @if (tour.suggest()) {
+              <span class="guide-hint">recomendada</span>
+            }
+          </button>
+          <button
+            type="button"
+            class="chrome-bypass"
+            [class.on]="bypass.enabled()"
+            title="TEMPORAL: desbloquea Chat/Resumen/Cierre sin login (sacar después)"
+            (click)="toggleBypass()"
+          >
+            {{ bypass.enabled() ? "Prueba ON" : "Acceso prueba" }}
+          </button>
           <button
             type="button"
             class="chrome-toggle"
@@ -121,7 +146,8 @@ const PATHS: Record<ParticipantStep, string> = {
       align-items: center;
       justify-content: space-between;
       gap: 0.75rem;
-      padding: 0.45rem 1.25rem 0.35rem;
+      padding: 0.4rem 1.25rem 0.35rem;
+      min-height: 2.5rem;
     }
     .chrome-label {
       margin: 0;
@@ -129,6 +155,7 @@ const PATHS: Record<ParticipantStep, string> = {
       font-size: 0.72rem;
       letter-spacing: 0.04em;
       text-transform: uppercase;
+      min-width: 0;
     }
     .chrome.collapsed .chrome-label {
       text-transform: none;
@@ -140,11 +167,12 @@ const PATHS: Record<ParticipantStep, string> = {
     .chrome-actions {
       display: flex;
       align-items: center;
-      gap: 0.45rem;
+      gap: 0.4rem;
       flex-shrink: 0;
     }
     .chrome-toggle,
-    .chrome-logout {
+    .chrome-logout,
+    .chrome-bypass {
       font: inherit;
       font-size: 0.72rem;
       letter-spacing: 0.02em;
@@ -156,10 +184,74 @@ const PATHS: Record<ParticipantStep, string> = {
       cursor: pointer;
       flex-shrink: 0;
     }
+    .chrome-bypass {
+      color: var(--series-b);
+      border-color: color-mix(in srgb, var(--series-b) 45%, var(--line-strong));
+    }
+    .chrome-bypass.on {
+      background: color-mix(in srgb, var(--series-b) 22%, var(--bg-card));
+      font-weight: 700;
+    }
+    .chrome-guide {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 650;
+      color: var(--accent-text);
+      background: var(--accent-wash);
+      border: 1px solid var(--accent-line);
+      border-radius: 999px;
+      padding: 0.28rem 0.65rem 0.28rem 0.35rem;
+      cursor: pointer;
+      flex-shrink: 0;
+      line-height: 1;
+    }
+    .guide-mark {
+      display: grid;
+      place-items: center;
+      width: 1.35rem;
+      height: 1.35rem;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+    .guide-text {
+      padding-right: 0.15rem;
+    }
+    .guide-hint {
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      text-transform: lowercase;
+      color: var(--accent-ink);
+      background: var(--accent);
+      border-radius: 999px;
+      padding: 0.18rem 0.45rem;
+    }
+    .chrome-guide.suggest {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 22%, var(--bg-card));
+      animation: guide-nudge 2.2s ease-in-out 2;
+    }
+    .chrome-guide:hover,
+    .chrome-guide:focus-visible {
+      border-color: var(--accent);
+      outline: none;
+    }
+    .chrome-guide:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
     .chrome-toggle:hover,
     .chrome-toggle:focus-visible,
     .chrome-logout:hover,
-    .chrome-logout:focus-visible {
+    .chrome-logout:focus-visible,
+    .chrome-bypass:hover,
+    .chrome-bypass:focus-visible {
       border-color: var(--accent);
       color: var(--accent);
       outline: none;
@@ -167,20 +259,32 @@ const PATHS: Record<ParticipantStep, string> = {
     .chrome-logout {
       color: var(--muted);
     }
+    @keyframes guide-nudge {
+      0%,
+      100% {
+        transform: translateY(0);
+      }
+      40% {
+        transform: translateY(-2px);
+      }
+      70% {
+        transform: translateY(0);
+      }
+    }
     .steps {
       display: flex;
       flex-wrap: wrap;
       gap: 0.45rem 1rem;
       list-style: none;
       margin: 0;
-      padding: 0.2rem 1.25rem 0.7rem;
+      padding: 0.15rem 1.25rem 0.55rem;
       color: var(--muted);
       font-size: 0.78rem;
     }
     .steps.compact {
       gap: 0.35rem;
       padding-top: 0;
-      padding-bottom: 0.45rem;
+      padding-bottom: 0.4rem;
     }
     li button,
     li .idle {
@@ -249,11 +353,11 @@ const PATHS: Record<ParticipantStep, string> = {
       .chrome-bar {
         flex-wrap: wrap;
         align-items: center;
-        row-gap: 0.4rem;
-        padding: 0.45rem 0.85rem 0.35rem;
+        row-gap: 0.35rem;
+        padding: 0.4rem 0.85rem 0.3rem;
       }
       .chrome-label {
-        flex: 1 1 8rem;
+        flex: 1 1 7rem;
         min-width: 0;
       }
       .chrome-actions {
@@ -261,9 +365,13 @@ const PATHS: Record<ParticipantStep, string> = {
         justify-content: flex-end;
       }
       .chrome-toggle,
-      .chrome-logout {
-        min-height: 2.5rem;
-        padding: 0.35rem 0.75rem;
+      .chrome-logout,
+      .chrome-bypass {
+        min-height: 2.35rem;
+        padding: 0.35rem 0.7rem;
+      }
+      .chrome-guide {
+        min-height: 2.35rem;
       }
       .steps {
         padding-left: 0.85rem;
@@ -272,11 +380,13 @@ const PATHS: Record<ParticipantStep, string> = {
     }
   `,
 })
-export class ParticipantProgressComponent {
+export class ParticipantProgressComponent implements OnChanges {
   private router = inject(Router);
   private lab = inject(LabStore);
   private session = inject(ParticipantSessionStore);
   private ui = inject(UiStateService);
+  protected readonly tour = inject(GuidedTourService);
+  protected readonly bypass = inject(UiTourBypassService);
 
   @Input({ required: true }) current: ParticipantStep = "ficha";
 
@@ -291,6 +401,15 @@ export class ParticipantProgressComponent {
   ];
 
   private readonly unlocked = computed(() => {
+    // TEMPORAL: bypass para probar guías sin backend.
+    if (this.bypass.enabled()) {
+      return {
+        ficha: true,
+        chat: true,
+        resumen: true,
+        feedback: true,
+      } satisfies Record<ParticipantStep, boolean>;
+    }
     const person = this.lab.current();
     const hasProfile = !!person?.profile;
     const goldDone = (() => {
@@ -311,12 +430,48 @@ export class ParticipantProgressComponent {
     } satisfies Record<ParticipantStep, boolean>;
   });
 
+  ngOnChanges(): void {
+    this.tour.considerSuggest(this.current as TourViewId);
+  }
+
   currentLabel(): string {
     return this.steps.find((step) => step.id === this.current)?.label ?? this.current;
   }
 
+  guideTitle(): string {
+    if (this.tour.suggest()) {
+      return "Guía recomendada para el primer uso. Siempre disponible acá arriba.";
+    }
+    return "Abrir la guía de esta pantalla. Si necesitás ayuda, siempre podés consultarla.";
+  }
+
+  guideAria(): string {
+    return this.tour.suggest()
+      ? "Guía recomendada para usuarios nuevos"
+      : "Abrir guía de ayuda";
+  }
+
   toggle(): void {
     this.ui.toggleParticipantChrome();
+  }
+
+  startGuide(): void {
+    // Chat + modal abierto → prioriza guía del comparador; si no, tour adaptativo de la vista.
+    if (
+      this.current === "chat" &&
+      document.querySelector('[data-tour="options"]')
+    ) {
+      this.tour.start("modal");
+      return;
+    }
+    this.tour.start(this.current as TourViewId);
+  }
+
+  toggleBypass(): void {
+    this.bypass.toggle();
+    if (this.bypass.enabled()) {
+      this.tour.markNewUser();
+    }
   }
 
   logout(): void {

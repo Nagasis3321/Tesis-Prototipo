@@ -51,8 +51,17 @@ class ResilientLlmClient:
             result = self.primary.complete(prompt)
             if result and (result.text or "").strip():
                 return sanitize_llm_result(result)
-        except Exception:
+        except Exception as exc:
             _LOG.exception("LLM externo falló; se usa el contexto comprimido")
+            fallback = sanitize_llm_result(self.fallback.complete(prompt))
+            extras = dict(getattr(fallback, "extras", None) or {})
+            extras["llm_fallback"] = True
+            extras["llm_retry_count"] = int(extras.get("llm_retry_count") or 0) + 1
+            errors = list(extras.get("llm_http_errors") or [])
+            errors.append({"error": type(exc).__name__, "fallback": True})
+            extras["llm_http_errors"] = errors
+            fallback.extras = extras
+            return fallback
         return sanitize_llm_result(self.fallback.complete(prompt))
 
     def stream(self, prompt: PackedPrompt) -> Iterator[str]:

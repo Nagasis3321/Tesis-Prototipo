@@ -2,7 +2,12 @@
 
 from prototipo.orchestration import is_control_technique
 from prototipo.orchestration.orchestrator import is_heavy_s5_technique
-from prototipo.runtime_threads import apply_inference_thread_limits, _thread_budget
+from prototipo.runtime_threads import (
+    apply_inference_thread_limits,
+    heavy_s5_thread_boost,
+    _heavy_thread_budget,
+    _thread_budget,
+)
 
 
 def test_heavy_s5_markers():
@@ -13,17 +18,23 @@ def test_heavy_s5_markers():
     assert is_heavy_s5_technique("pruning")
     assert is_heavy_s5_technique("rerank_then_llmlingua2")
     assert is_heavy_s5_technique("rerank_then_pruning")
-    assert not is_heavy_s5_technique("rerank_then_summarization")
+    assert is_heavy_s5_technique("rerank_then_summarization")
     assert not is_heavy_s5_technique("rerank_then_truncate")
 
 
 def test_thread_budget_default_and_env(monkeypatch):
     monkeypatch.delenv("TESIS_TORCH_NUM_THREADS", raising=False)
-    assert _thread_budget() == 4
+    monkeypatch.delenv("TESIS_TORCH_HEAVY_THREADS", raising=False)
+    assert _thread_budget() == 2
     monkeypatch.setenv("TESIS_TORCH_NUM_THREADS", "1")
     assert _thread_budget() == 1
     monkeypatch.setenv("TESIS_TORCH_NUM_THREADS", "99")
     assert _thread_budget() == 8
+    monkeypatch.setenv("TESIS_TORCH_NUM_THREADS", "2")
+    monkeypatch.setenv("TESIS_TORCH_HEAVY_THREADS", "6")
+    assert _heavy_thread_budget() == 6
+    with heavy_s5_thread_boost() as n:
+        assert n == 6
 
 
 def test_apply_inference_thread_limits_idempotent(monkeypatch):

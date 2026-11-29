@@ -411,6 +411,8 @@ class LabRagasScore(Base):
         Index("ix_ragas_query_hash", "query_hash"),
         Index("ix_ragas_technique_status", "technique_id", "status"),
         Index("ix_ragas_at", "at"),
+        Index("ix_ragas_conversation", "conversation_id"),
+        Index("ix_ragas_run_technique", "run_id", "technique_id"),
     )
 
     score_id: Mapped[str] = mapped_column(String(64), primary_key=True)

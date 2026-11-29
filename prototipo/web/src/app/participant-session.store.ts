@@ -164,7 +164,7 @@ export class ParticipantSessionStore {
     return this.turns().some((turn) =>
       (turn.options || []).some((opt) => {
         const ragas = normalizeRagas(opt.ragas);
-        if (!ragas || ragas.status !== "ready") {
+        if (!ragas || (ragas.status !== "ready" && ragas.status !== "ready_fallback")) {
           return true;
         }
         return (

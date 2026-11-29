@@ -4,8 +4,18 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from prototipo.data.ops_metrics import OPS_FLAT_KEYS, OPS_NESTED_KEYS, pick_ops_flat
 from prototipo.data.s5_metrics import pick_metrics
 from prototipo.evaluation.non_human.contract import METRIC_KEYS, pending_ragas
+
+_PASSTHROUGH_KEYS: tuple[str, ...] = (
+    "s4_from_cache",
+    "s5_from_cache",
+    "queue_wait_ms",
+    "heavy_wait_ms",
+    "reduce_ms_orig",
+    "llm_fallback",
+) + OPS_FLAT_KEYS + OPS_NESTED_KEYS
 
 
 def pick_ragas(source: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
@@ -22,7 +32,7 @@ def pick_ragas(source: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
 
 
 def build_metrics_json(source: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
-    """S5 planas + rama `ragas` anidada. Compatible con dump_from_orm."""
+    """S5 planas + rama `ragas` + ops/S4. Compatible con dump_from_orm."""
     source = source or {}
     out = pick_metrics(source)
     ragas = pick_ragas(source)
@@ -38,6 +48,34 @@ def build_metrics_json(source: Optional[dict[str, Any]]) -> Optional[dict[str, A
     conv = source.get("conversation_id")
     if conv not in (None, ""):
         out["conversation_id"] = str(conv)
+    # Ops planas (host/TTFT/retries/Redis/cliente/cupo).
+    out.update(pick_ops_flat(source))
+    # Bloques anidados de calidad S4 / ops / Likert↔RAGAS.
+    for key in OPS_NESTED_KEYS:
+        value = source.get(key)
+        if value is None and isinstance(source.get("metrics_json"), dict):
+            value = source["metrics_json"].get(key)
+        if isinstance(value, dict) and value:
+            out[key] = dict(value)
+        elif isinstance(value, list) and value:
+            out[key] = list(value)
+    # Flags de validez (también en pick_metrics; refuerzo si vienen anidados).
+    nested = source.get("metrics_json")
+    if isinstance(nested, dict):
+        for key in _PASSTHROUGH_KEYS:
+            if key in nested and key not in out:
+                out[key] = nested[key]
+    else:
+        for key in (
+            "s4_from_cache",
+            "s5_from_cache",
+            "queue_wait_ms",
+            "heavy_wait_ms",
+            "reduce_ms_orig",
+            "llm_fallback",
+        ):
+            if key in source and key not in out:
+                out[key] = source[key]
     return out or None
 
 

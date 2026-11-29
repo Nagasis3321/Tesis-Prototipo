@@ -69,7 +69,11 @@ def score_pairs_cross_encoder(
         )
     try:
         pairs = [(query, text) for text in passages]
-        raw = model.predict(pairs)
+        # batch_size explícito: mejor throughput CPU sin cambiar scores.
+        try:
+            raw = model.predict(pairs, batch_size=16, show_progress_bar=False)
+        except TypeError:
+            raw = model.predict(pairs)
         scores = [float(s) for s in raw]
         if len(scores) != len(passages):
             return None, (

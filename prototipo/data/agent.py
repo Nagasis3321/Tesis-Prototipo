@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 from typing import Any, Callable, Optional
 
 from prototipo.data import keys
@@ -34,6 +35,7 @@ _COMPARE_RUN_TTL = 86400
 _FREQ_TOP_N = 40
 _COMPARE_RUN_WARM_N = 20
 _agent: Optional["DataManagerAgent"] = None
+_CONV_SEQ_LOCK = threading.Lock()
 
 Compute = Callable[[], dict[str, Any]]
 
@@ -100,11 +102,38 @@ class DataManagerAgent:
         }
 
     def alloc_conversation_id(self) -> int:
-        current = self.cache.get(keys.CONV_SEQ)
-        if current is None:
-            self.cache.set(keys.CONV_SEQ, "1000")
-            return 1000
-        return int(self.cache.incr(keys.CONV_SEQ))
+        """INCR atómico; si falta la clave, seed desde durable (nunca reinicia a 1000)."""
+        with _CONV_SEQ_LOCK:
+            current = self.cache.get(keys.CONV_SEQ)
+            if current is None:
+                seed = self._max_conversation_id_durable()
+                # base=max(seed,999) → primer incr = base+1 (≥1000 si DB vacía).
+                base = max(int(seed or 0), 999)
+                self.cache.set(keys.CONV_SEQ, str(base))
+            nxt = int(self.cache.incr(keys.CONV_SEQ))
+        self._persist_conversation_seq(nxt)
+        return nxt
+
+    def _max_conversation_id_durable(self) -> int:
+        try:
+            from prototipo.lab.store import get_store
+
+            return int(get_store().max_conversation_id() or 0)
+        except Exception:
+            _LOG.debug("alloc_conversation_id: seed durable falló", exc_info=True)
+            return 0
+
+    def _persist_conversation_seq(self, value: int) -> None:
+        try:
+            from prototipo.lab.store import get_store
+
+            get_store().set_conversation_seq(int(value))
+        except Exception:
+            _LOG.debug(
+                "alloc_conversation_id: no se pudo persistir conversation_seq=%s",
+                value,
+                exc_info=True,
+            )
 
     def put_blind(
         self,

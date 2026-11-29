@@ -8,7 +8,7 @@
     [fill]="true"
     [collapsibleHeader]="true"
   >
-    <div actions>
+    <div actions data-tour="cta">
       <a class="btn" routerLink="/participante/chat">Volver al chat</a>
       <a class="btn btn-accent" routerLink="/participante/feedback">Ir al cierre</a>
     </div>
@@ -22,7 +22,7 @@
       @if (!items().length) {
         <p class="note empty">Todavía no hay chats. Preguntá en el paso anterior y volvé.</p>
       } @else {
-        <aside class="picker" aria-label="Lista de preguntas">
+        <aside class="picker" data-tour="picker" aria-label="Lista de preguntas">
           <header class="picker-head">
             <p class="kicker">{{ items().length }} preguntas</p>
             @if (sessionMethods().length) {
@@ -80,7 +80,7 @@
           </div>
         </aside>
 
-        <div class="detail">
+        <div class="detail" data-tour="detail">
           @if (current(); as turn) {
             <header class="query-head">
               <div>

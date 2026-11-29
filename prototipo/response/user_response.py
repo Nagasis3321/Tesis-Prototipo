@@ -57,6 +57,13 @@ def _trial_from_result(result: LabeledApiResult) -> UserFacingTrial:
             int(result.compressed_context.tokens_in or 0)
             - int(result.compressed_context.tokens_out or 0),
         ),
+        "heavy_wait_ms": int(getattr(result, "heavy_wait_ms", 0) or 0),
+        "s5_from_cache": bool(getattr(result, "s5_from_cache", False)),
+        "reduce_ms_orig": int(
+            getattr(result, "reduce_ms_orig", 0) or result.reduce_ms or 0
+        ),
+        "llm_fallback": str(getattr(result.llm, "provider", "") or "") == "extractive"
+        or "fallback" in str(getattr(result.llm, "provider", "") or "").lower(),
     }
     received = int(result.compressed_context.tokens_in or 0)
     reduce_ms = int(result.reduce_ms or 0)

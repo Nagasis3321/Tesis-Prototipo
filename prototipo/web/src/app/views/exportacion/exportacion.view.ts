@@ -76,7 +76,7 @@ export class ExportacionViewComponent implements OnInit {
         {
           id: "otros-datos",
           title: "Otros datos",
-          lead: "Agregados por técnica/usuario e informe detallado brazo a brazo (A/B/C).",
+          lead: "Agregados por técnica/usuario e informe detallado brazo a brazo (A/B/C). En trazas.csv también salen ops (CPU/RAM, TTFT, retries, Redis, RTT, dwell, cupo) y calidad S4 (RRF).",
           files: [
             {
               name: "tecnicas-resultados.csv",

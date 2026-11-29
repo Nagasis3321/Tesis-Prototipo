@@ -39,6 +39,76 @@ def reset_prompt_compressor_cache() -> None:
         _COMPRESSORS.clear()
 
 
+def _llmlingua2_max_batch() -> int:
+    """Batch chico: menos padding cruzado entre ventanas de distinta longitud."""
+    raw = (os.environ.get("TESIS_LLMLINGUA2_MAX_BATCH") or "4").strip()
+    try:
+        return max(1, min(16, int(raw)))
+    except ValueError:
+        return 4
+
+
+def _install_pad_trim(compressor: Any) -> None:
+    """Recorta padding real en forward y rellena logits a L original.
+
+    Misma decisión keep/drop (máscara ignora PAD); ahorra FLOPs en CPU.
+    """
+    model = getattr(compressor, "model", None)
+    if model is None or getattr(model, "_tesis_pad_trim", False):
+        return
+    orig_forward = model.forward
+
+    def _forward(*args: Any, **kwargs: Any):
+        import torch
+
+        input_ids = kwargs.get("input_ids")
+        attention_mask = kwargs.get("attention_mask")
+        token_type_ids = kwargs.get("token_type_ids")
+        if input_ids is None and args:
+            input_ids = args[0]
+        if attention_mask is None or input_ids is None:
+            return orig_forward(*args, **kwargs)
+        if not hasattr(attention_mask, "sum"):
+            return orig_forward(*args, **kwargs)
+        orig_len = int(attention_mask.size(-1))
+        lengths = attention_mask.sum(dim=-1)
+        max_len = int(lengths.max().item()) if lengths.numel() else orig_len
+        max_len = max(1, min(orig_len, max_len))
+        if max_len >= orig_len:
+            return orig_forward(*args, **kwargs)
+        kwargs = dict(kwargs)
+        kwargs["input_ids"] = input_ids[:, :max_len]
+        kwargs["attention_mask"] = attention_mask[:, :max_len]
+        if token_type_ids is not None and hasattr(token_type_ids, "size"):
+            kwargs["token_type_ids"] = token_type_ids[:, :max_len]
+        if args:
+            args = (kwargs.pop("input_ids"),) + tuple(args[1:])
+        out = orig_forward(*args, **kwargs)
+        logits = getattr(out, "logits", None)
+        if logits is None and isinstance(out, (tuple, list)) and out:
+            logits = out[0]
+        if logits is None or not hasattr(logits, "size"):
+            return out
+        if int(logits.size(1)) >= orig_len:
+            return out
+        pad = logits.new_zeros(
+            (logits.size(0), orig_len - int(logits.size(1))) + tuple(logits.shape[2:])
+        )
+        padded = torch.cat([logits, pad], dim=1)
+        if hasattr(out, "logits"):
+            try:
+                out.logits = padded
+                return out
+            except Exception:
+                pass
+        if isinstance(out, tuple):
+            return (padded,) + tuple(out[1:])
+        return padded
+
+    model.forward = _forward  # type: ignore[method-assign]
+    model._tesis_pad_trim = True
+
+
 def get_prompt_compressor(
     model_name: str = DEFAULT_LLMLINGUA2_MODEL,
     device_map: str = "cpu",
@@ -55,11 +125,27 @@ def get_prompt_compressor(
             return cached
         from llmlingua import PromptCompressor  # type: ignore
 
-        compressor = PromptCompressor(
-            model_name=key[0],
-            use_llmlingua2=True,
-            device_map=key[1],
-        )
+        batch = _llmlingua2_max_batch()
+        kwargs: dict[str, Any] = {
+            "model_name": key[0],
+            "use_llmlingua2": True,
+            "device_map": key[1],
+        }
+        # Config opcional según versión de llmlingua instalada.
+        try:
+            compressor = PromptCompressor(
+                **kwargs,
+                llmlingua2_config={"max_batch_size": batch},
+            )
+        except TypeError:
+            compressor = PromptCompressor(**kwargs)
+            for attr in ("max_batch_size", "llmlingua2_max_batch_size"):
+                if hasattr(compressor, attr):
+                    try:
+                        setattr(compressor, attr, batch)
+                    except Exception:
+                        pass
+        _install_pad_trim(compressor)
         _COMPRESSORS[key] = compressor
         return compressor
 

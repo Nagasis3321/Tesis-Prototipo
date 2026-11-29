@@ -6,6 +6,7 @@
       <button
         type="button"
         class="remember-btn"
+        data-tour="remember"
         [class.found]="!!detectedLabel()"
         [disabled]="detecting() || busy || consentOpen"
         (click)="onRegisteredClick()"
@@ -29,7 +30,7 @@
       }
     }
 
-    <form class="form" (ngSubmit)="saveAndGo()" novalidate>
+    <form class="form" data-tour="form" (ngSubmit)="saveAndGo()" novalidate>
       <div class="grid">
         <label class="field" [class.invalid]="touched.firstName && fieldErrors.firstName">
           <span>Nombre</span>
@@ -226,7 +227,12 @@
       @if (error) {
         <p class="err">{{ error }}</p>
       }
-      <button type="submit" class="cta" [disabled]="!canSave() || busy || consentOpen">
+      <button
+        type="submit"
+        class="cta"
+        data-tour="cta"
+        [disabled]="!canSave() || busy || consentOpen"
+      >
         {{ busy ? "Registrando…" : "Registrar e ir al chat" }}
       </button>
     </form>

@@ -424,6 +424,61 @@ Código: `prototipo/evaluation/research/`. Persistencia: columnas extra de `lab_
 
 ---
 
+## 10. Telemetría operativa (por traza / brazo, en `metrics_json`)
+
+Campos pensados para ops y validez de la tesis. Se exportan en `trazas.csv` y en el dump de tablas.
+
+### `host_cpu_pct` / `host_ram_pct` / `process_rss_mb`
+
+- **Concepto:** carga del host y RSS del proceso API **en el instante** en que se arman los brazos del compare.
+- **Qué mide:** si *esa* pregunta coincidió con contención (no el promedio de una escalera).
+- **No es:** el sampler global `host_telemetry.py` de las oleadas de capacidad.
+
+### `ttft_ms` / `llm_tok_s`
+
+- **Concepto:** tiempo hasta respuesta usable del LLM y tasa de tokens de salida.
+- **Con el camino actual** (`complete()` + partición SSE): `ttft_ms` ≈ `llm_ms` (respuesta API completa). `llm_tok_s` = `tokens_out / (llm_ms/1000)`.
+- **No es:** latencia de red del navegador (`client_rtt_ms`).
+
+### `llm_retry_count` / `llm_retry_backoff_ms`
+
+- **Concepto:** reintentos ante 429/5xx (u overload) del proveedor y ms acumulados de espera/backoff.
+- **No es:** el flag binario `llm_fallback` (eso indica que se usó el extractivo).
+
+### `cache_creation_input_tokens` / `cache_read_input_tokens` / `cost_claude_cache_usd`
+
+- **Concepto:** usage real de Anthropic prompt-cache y costo USD que incluye write/read de cache.
+- **No es:** el `cost_claude_usd` “plano” que ignora cache (puede mentir el precio por brazo).
+
+### `redis_evicted_keys` / `redis_keyspace_hits` / `redis_keyspace_misses`
+
+- **Concepto:** contadores INFO de Redis al momento del turno (evictions / hits / misses acumulados del servidor).
+- **Qué mide:** presión de memoria del cache (si crece `evicted_keys`, el LRU está tirando claves).
+
+### `client_rtt_ms` / `dwell_ms`
+
+- **Concepto:** RTT medido en el navegador (envío→primera señal útil) y tiempo mirando A/B/C antes de confirmar.
+- **No es:** `latency_ms` del backend ni `answer_from_t0_ms`.
+
+### `compare_inflight` / `compare_inflight_max`
+
+- **Concepto:** cuántos compares había en vuelo vs el cupo (`TESIS_COMPARE_MAX_INFLIGHT`) al adquirir el slot.
+- **Para qué:** explicar colas (`queue_wait_ms`) a lo largo del día.
+
+### `s4_quality` / `s4_score_max` / `s4_score_mean` / `s4_score_gap_12`
+
+- **Concepto:** calidad del retrieve S4 **antes** de S5. `s4_quality` guarda resumen + detalle por chunk (`rrf_score`, `lex_rank`, `vec_rank`, `lex_score`, `vec_score`, categoría).
+- **Score principal:** fusión RRF (C=60). Gap 1–2 = diferencia entre el 1.º y el 2.º.
+- **No es:** `context_precision` de RAGAS (eso juzga utilidad del contexto ya reducido respecto de la respuesta).
+
+### `human_faithfulness` / `human_answer_relevancy` / `human_context_precision`
+
+- **Concepto:** contrapartes humanas 1:1 de las métricas RAGAS, en Likert 1–5.
+- **Mapeo por defecto:** confianza→faithfulness, utilidad→answer_relevancy, completitud→context_precision (salvo que el front mande `human_*` explícitos).
+- **Para qué:** Spearman campo a campo humano vs juez automático.
+
+---
+
 ## Inventario de claves (registro)
 
 Cada clave de esta lista tiene concepto en las secciones de arriba. Si el código agrega un campo y no está acá, el test `test_metric_glossary` falla.
@@ -445,6 +500,10 @@ Tiempos: `retrieve_ms` · `reduce_ms` · `reduce_done_from_t0_ms` · `llm_send_f
 ### Investigación P1/P2/P3
 
 `cr_pct` · `oh_pct` · `irs` · `t_total_ms` · `delta_t_neto_ms` · `delta_cost_usd` · `cost_aux_usd` · `spearman_rho` · `retrieved_context` · `gold_answer` · `weighted_ragas`
+
+### Telemetría operativa
+
+`host_cpu_pct` · `host_ram_pct` · `process_rss_mb` · `ttft_ms` · `llm_tok_s` · `llm_retry_count` · `llm_retry_backoff_ms` · `cache_creation_input_tokens` · `cache_read_input_tokens` · `cost_claude_cache_usd` · `redis_evicted_keys` · `redis_keyspace_hits` · `redis_keyspace_misses` · `client_rtt_ms` · `dwell_ms` · `compare_inflight` · `compare_inflight_max` · `s4_quality` · `s4_score_max` · `s4_score_mean` · `s4_score_gap_12` · `human_faithfulness` · `human_answer_relevancy` · `human_context_precision`
 
 ### Medias de campaña (`per_policy`)
 

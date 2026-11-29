@@ -96,12 +96,23 @@ def ensure_columns(engine: Engine) -> None:
 
 
 def _ensure_indexes(engine: Engine, dialect: str, tables: set[str]) -> None:
-    if "lab_audit_log" not in tables:
+    statements: list[str] = []
+    if "lab_audit_log" in tables:
+        statements.extend(
+            [
+                "CREATE INDEX IF NOT EXISTS ix_audit_ip ON lab_audit_log (ip)",
+                "CREATE INDEX IF NOT EXISTS ix_audit_actor ON lab_audit_log (actor)",
+            ]
+        )
+    if "lab_ragas_scores" in tables:
+        statements.extend(
+            [
+                "CREATE INDEX IF NOT EXISTS ix_ragas_conversation ON lab_ragas_scores (conversation_id)",
+                "CREATE INDEX IF NOT EXISTS ix_ragas_run_technique ON lab_ragas_scores (run_id, technique_id)",
+            ]
+        )
+    if not statements:
         return
-    statements = [
-        "CREATE INDEX IF NOT EXISTS ix_audit_ip ON lab_audit_log (ip)",
-        "CREATE INDEX IF NOT EXISTS ix_audit_actor ON lab_audit_log (actor)",
-    ]
     with engine.begin() as conn:
         for sql in statements:
             try:

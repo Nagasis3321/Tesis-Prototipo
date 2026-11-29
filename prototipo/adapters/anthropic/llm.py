@@ -177,6 +177,9 @@ class AnthropicClaudeClient:
         t0 = time.perf_counter()
         response = None
         used_model = self.model
+        retry_count = 0
+        backoff_ms = 0
+        http_errors: list[dict[str, Any]] = []
         for model in models:
             try:
                 response = self._create_message(client, model, prompt, cache=cache)
@@ -185,9 +188,41 @@ class AnthropicClaudeClient:
                 break
             except Exception as exc:
                 last_error = exc
+                status = _http_status(exc)
+                http_errors.append(
+                    {"model": model, "status": status, "error": _exc_label(exc)}
+                )
+                if _is_rate_or_server_error(exc):
+                    wait_s = _retry_backoff_s(retry_count)
+                    retry_count += 1
+                    backoff_ms += int(wait_s * 1000)
+                    _LOG.warning(
+                        "Claude HTTP %s; reintento #%s en %.1fs",
+                        status,
+                        retry_count,
+                        wait_s,
+                    )
+                    time.sleep(wait_s)
+                    try:
+                        response = self._create_message(
+                            client, model, prompt, cache=cache
+                        )
+                        used_model = model
+                        self.model = model
+                        break
+                    except Exception as retry_exc:
+                        last_error = retry_exc
+                        http_errors.append(
+                            {
+                                "model": model,
+                                "status": _http_status(retry_exc),
+                                "error": _exc_label(retry_exc),
+                            }
+                        )
                 if cache and _is_cache_rejected(exc):
                     _LOG.info("Claude rechazó prompt cache; se reintenta sin cache")
                     cache = False
+                    retry_count += 1
                     try:
                         response = self._create_message(
                             client, model, prompt, cache=False
@@ -200,7 +235,11 @@ class AnthropicClaudeClient:
                         if not _is_missing_model(retry_exc):
                             raise
                         continue
-                if not _is_missing_model(exc):
+                if not _is_missing_model(exc) and not _is_rate_or_server_error(exc):
+                    raise
+                if _is_missing_model(exc):
+                    continue
+                if response is None and not _is_rate_or_server_error(exc):
                     raise
         if response is None:
             raise last_error or RuntimeError("Claude no devolvió una respuesta.")
@@ -211,6 +250,38 @@ class AnthropicClaudeClient:
         usage = getattr(response, "usage", None)
         tokens_in = getattr(usage, "input_tokens", None) if usage else None
         tokens_out = getattr(usage, "output_tokens", None) if usage else None
+        cache_creation = _usage_int(usage, "cache_creation_input_tokens")
+        cache_read = _usage_int(usage, "cache_read_input_tokens")
+        llm_tok_s = None
+        if tokens_out and latency_ms > 0:
+            llm_tok_s = round(float(tokens_out) / (latency_ms / 1000.0), 2)
+        cost_cache_usd = None
+        try:
+            from prototipo.evaluation.cost_model import cost_usd
+
+            provider = "claude_haiku" if "haiku" in used_model.lower() else "claude_sonnet"
+            priced = cost_usd(
+                int(tokens_in or 0),
+                int(tokens_out or 0),
+                provider=provider,
+                cache_creation_input_tokens=int(cache_creation or 0),
+                cache_read_input_tokens=int(cache_read or 0),
+            )
+            cost_cache_usd = priced.get("usd_total")
+        except Exception:
+            pass
+        extras: dict[str, Any] = {
+            # Con complete()+chunk: ttft ≈ tiempo hasta respuesta API completa.
+            "ttft_ms": latency_ms,
+            "llm_tok_s": llm_tok_s,
+            "llm_retry_count": retry_count,
+            "llm_retry_backoff_ms": backoff_ms,
+            "cache_creation_input_tokens": cache_creation,
+            "cache_read_input_tokens": cache_read,
+            "cost_claude_cache_usd": cost_cache_usd,
+        }
+        if http_errors:
+            extras["llm_http_errors"] = http_errors
         return LlmResult(
             text=text,
             tokens_in=tokens_in,
@@ -218,6 +289,7 @@ class AnthropicClaudeClient:
             latency_ms=latency_ms,
             model=used_model,
             provider="anthropic",
+            extras=extras,
         )
 
     def stream(self, prompt: PackedPrompt):
@@ -300,9 +372,21 @@ def _shared_http_client():
             limits_cls = getattr(httpx_mod, "Limits", None)
             kwargs: dict[str, Any] = {"timeout": 45.0}
             if limits_cls is not None:
+                # ≥ 3×COMPARE_MAX_INFLIGHT + jueces RAGAS (default cupo 4 → 16+).
+                import os
+
+                try:
+                    inflight = max(1, int(os.environ.get("TESIS_COMPARE_MAX_INFLIGHT") or "4"))
+                except ValueError:
+                    inflight = 4
+                try:
+                    judges = max(1, int(os.environ.get("TESIS_RAGAS_MAX_INFLIGHT") or "3"))
+                except ValueError:
+                    judges = 3
+                pool = max(16, min(64, 3 * inflight + judges + 4))
                 kwargs["limits"] = limits_cls(
-                    max_connections=8,
-                    max_keepalive_connections=8,
+                    max_connections=pool,
+                    max_keepalive_connections=min(pool, 32),
                 )
             _HTTP_CLIENT = httpx_mod.Client(**kwargs)
         return _HTTP_CLIENT
@@ -363,3 +447,61 @@ def _is_missing_model(exc: Exception) -> bool:
 def _is_cache_rejected(exc: Exception) -> bool:
     text = str(exc).lower()
     return "cache_control" in text or "prompt cache" in text or "cached tokens" in text
+
+
+def _usage_int(usage: Any, key: str) -> int | None:
+    if usage is None:
+        return None
+    value = getattr(usage, key, None)
+    if value is None and isinstance(usage, dict):
+        value = usage.get(key)
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _http_status(exc: Exception) -> int | None:
+    for attr in ("status_code", "status"):
+        value = getattr(exc, attr, None)
+        if value is not None:
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                pass
+    response = getattr(exc, "response", None)
+    if response is not None:
+        value = getattr(response, "status_code", None)
+        if value is not None:
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                pass
+    text = str(exc)
+    for code in (429, 500, 502, 503, 504):
+        if str(code) in text:
+            return code
+    return None
+
+
+def _is_rate_or_server_error(exc: Exception) -> bool:
+    status = _http_status(exc)
+    if status in {429, 500, 502, 503, 504}:
+        return True
+    text = str(exc).lower()
+    return "rate_limit" in text or "overloaded" in text or "timeout" in text
+
+
+def _retry_backoff_s(attempt: int) -> float:
+    # 0.5, 1, 2… acotado a 8s
+    return min(8.0, 0.5 * (2 ** max(0, attempt)))
+
+
+def _exc_label(exc: Exception) -> str:
+    name = type(exc).__name__
+    msg = str(exc).strip().replace("\n", " ")
+    if len(msg) > 160:
+        msg = msg[:157] + "..."
+    return f"{name}: {msg}" if msg else name

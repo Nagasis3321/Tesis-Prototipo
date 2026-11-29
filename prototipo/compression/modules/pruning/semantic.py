@@ -106,10 +106,12 @@ def encode_texts(texts: Sequence[str], *, model_name: str = DEFAULT_MODEL) -> li
         return _encode_override(list(texts))
     model = _load_sentence_transformer(model_name)
     if hasattr(model, "encode"):
+        # batch_size explícito: menos overhead de micro-batches en CPU.
         vectors = model.encode(
             list(texts),
             normalize_embeddings=True,
             show_progress_bar=False,
+            batch_size=64,
         )
         return [list(map(float, row)) for row in vectors]
     if hasattr(model, "embed_documents"):
@@ -134,7 +136,7 @@ def score_sentences_semantic(
     *,
     model_name: str = DEFAULT_MODEL,
 ) -> list[SentenceUnit]:
-    """Split + score por coseno de embeddings (query una vez, oraciones en batch)."""
+    """Split + score por coseno (un solo encode: query + oraciones)."""
     bare: list[tuple[int, str, str, int]] = []
     order = 0
     for chunk_index, chunk in enumerate(chunks):
@@ -144,8 +146,10 @@ def score_sentences_semantic(
     if not bare:
         return []
 
-    query_vec = encode_texts([query or ""], model_name=model_name)[0]
-    sent_vecs = encode_texts([row[2] for row in bare], model_name=model_name)
+    # Un forward conjunto: evita 2× overhead de encode y reusa el sort por longitud.
+    vectors = encode_texts([query or ""] + [row[2] for row in bare], model_name=model_name)
+    query_vec = vectors[0]
+    sent_vecs = vectors[1:]
     return [
         SentenceUnit(
             chunk_index=chunk_index,

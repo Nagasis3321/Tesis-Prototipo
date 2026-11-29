@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,6 +26,7 @@ from _http import (  # noqa: E402
     DEFAULT_BASE,
     DEFAULT_TIMEOUT,
     extract_participant_id,
+    http_compare_stream,
     http_json,
     load_admin_env_files,
     login_admin,
@@ -60,6 +62,7 @@ def _worker(
     per_user: int,
     techniques: list[str],
     timeout: float,
+    use_stream: bool = False,
 ) -> dict[str, Any]:
     base = base.rstrip("/")
     out: dict[str, Any] = {
@@ -72,10 +75,11 @@ def _worker(
     }
 
     # Flujo público como el front: identify(create) → profile → assign.
-    # (invite admin queda de respaldo si identify falla.)
-    digits = "".join(c for c in wave_id if c.isdigit())[-6:] or "0"
-    dni = f"{(80_000_000 + int(digits) * 100 + worker_i) % 100_000_000:08d}"
-    email = f"wave.{wave_id}.{worker_i}@stress.prepublic.local"
+    # DNI/email únicos por worker (uuid) para evitar 409 por colisión/carrera.
+    uniq = uuid.uuid4().hex[:10]
+    # 8 dígitos válidos: prefijo 9 + worker + fragmento hex→decimal acotado.
+    dni = f"9{worker_i % 10}{int(uniq[:6], 16) % 1_000_000:06d}"
+    email = f"wave.{wave_id}.{worker_i}.{uniq}@stress.prepublic.local"
     code, identified, wall = http_json(
         "POST",
         f"{base}/v1/lab/identify",
@@ -89,7 +93,14 @@ def _worker(
         timeout=timeout,
     )
     out["stages"]["identify"] = {"status": code, "wall_ms": wall}
-    pid = extract_participant_id(identified) if isinstance(identified, dict) else None
+    pid = (
+        extract_participant_id(identified, email=email, dni=dni)
+        if isinstance(identified, dict)
+        else None
+    )
+    # Si el server devolvió participant_id explícito (post-fix carrera), usarlo.
+    if isinstance(identified, dict) and identified.get("participant_id"):
+        pid = str(identified["participant_id"])
     if code != 200 or not pid:
         # Fallback admin invite (misma oleada).
         code2, invited, wall2 = http_json(
@@ -103,11 +114,20 @@ def _worker(
         if code2 != 200 or not isinstance(invited, dict):
             out["errors"].append(f"identify HTTP {code}; invite HTTP {code2}")
             return out
-        pid = extract_participant_id(invited)
+        pid = extract_participant_id(invited, email=email, dni=dni)
+        if isinstance(invited, dict) and invited.get("participant_id"):
+            pid = str(invited["participant_id"])
+        if not pid:
+            # invite scoped: única persona en state.participants
+            people = ((invited.get("state") or {}).get("participants") or [])
+            if len(people) == 1 and isinstance(people[0], dict):
+                pid = str(people[0].get("id") or "") or None
         if not pid:
             out["errors"].append("sin participant_id tras identify/invite")
             return out
     out["participant_id"] = pid
+    out["email"] = email
+    out["dni"] = dni
 
     steps = [
         ("consent", "/v1/lab/consent", {"participant_id": pid}),
@@ -160,17 +180,27 @@ def _worker(
             "likert_wall_ms": None,
             "ok": False,
         }
-        c, body, w = http_json(
-            "POST",
-            f"{base}/v1/compare",
-            {
-                "message": message,
-                "history": [],
-                "techniques": techniques,
-                "participant_id": pid,
-            },
-            timeout=timeout,
-        )
+        compare_body = {
+            "message": message,
+            "history": [],
+            "techniques": techniques,
+            "participant_id": pid,
+        }
+        if use_stream:
+            c, body, w = http_compare_stream(
+                f"{base}/v1/compare/stream",
+                compare_body,
+                timeout=timeout,
+            )
+            turn["compare_transport"] = "stream"
+        else:
+            c, body, w = http_json(
+                "POST",
+                f"{base}/v1/compare",
+                compare_body,
+                timeout=timeout,
+            )
+            turn["compare_transport"] = "sync"
         turn["compare_status"] = c
         turn["compare_wall_ms"] = w
         if not isinstance(body, dict):
@@ -181,11 +211,13 @@ def _worker(
         turn["conversation_id"] = body.get("conversation_id")
         answers = body.get("answers") or []
         turn["answers_n"] = len(answers) if isinstance(answers, list) else 0
+        stream_failed = use_stream and body.get("stream_done_ok") is False
         compare_ok = (
             c == 200
             and turn["mode"] != "simple"
             and turn["conversation_id"] is not None
             and turn["answers_n"] >= 1
+            and not stream_failed
         )
         if not compare_ok:
             out["errors"].append(
@@ -297,10 +329,12 @@ def _run_api_wave(
     per_user: int,
     techniques: list[str],
     timeout: float,
+    use_stream: bool = False,
 ) -> dict[str, Any]:
+    transport = "stream" if use_stream else "sync"
     print(
         f"=== API stress {wave_id} concurrency={concurrency} "
-        f"per_user={per_user} base={base} ==="
+        f"per_user={per_user} transport={transport} base={base} ==="
     )
     t0 = time.perf_counter()
     workers: list[dict[str, Any]] = []
@@ -315,6 +349,7 @@ def _run_api_wave(
                 per_user=per_user,
                 techniques=techniques,
                 timeout=timeout,
+                use_stream=use_stream,
             )
             for i in range(concurrency)
         ]
@@ -359,6 +394,7 @@ def run_stress(
     with_front: bool = True,
     front_rounds: int = 2,
     front_timeout: float = 60.0,
+    use_stream: bool = False,
 ) -> dict[str, Any]:
     load_admin_env_files()
     base = base.rstrip("/")
@@ -426,6 +462,7 @@ def run_stress(
                 per_user=per_user,
                 techniques=techs,
                 timeout=timeout,
+                use_stream=use_stream,
             )
             front_fut = top.submit(
                 run_front_stress,
@@ -446,12 +483,20 @@ def run_stress(
             per_user=per_user,
             techniques=techs,
             timeout=timeout,
+            use_stream=use_stream,
         )
+
+    # Health post-oleada (mid/post para SLO).
+    try:
+        health_after = wait_health(base, tries=3, sleep_s=1.0)
+    except Exception:
+        health_after = health
 
     elapsed = time.perf_counter() - t0
     summary = api_part.get("summary") or {}
     summary["dual_elapsed_s"] = round(elapsed, 2)
     summary["with_front"] = with_front
+    summary["use_stream"] = use_stream
     if front_part and front_part.get("summary"):
         summary["front_error_rate"] = front_part["summary"].get("error_rate")
         summary["front_hits_ok"] = front_part["summary"].get("hits_ok")
@@ -464,11 +509,18 @@ def run_stress(
         "base": base,
         "web": web_base,
         "techniques": techs,
+        "use_stream": use_stream,
         "health": {
             "ok": health.get("ok"),
             "db_ok": health.get("db_ok"),
             "redis_ok": health.get("redis_ok"),
             "release": health.get("release"),
+        },
+        "health_after": {
+            "ok": health_after.get("ok"),
+            "db_ok": health_after.get("db_ok"),
+            "redis_ok": health_after.get("redis_ok"),
+            "release": health_after.get("release"),
         },
         "summary": summary,
         "workers": api_part.get("workers") or [],
@@ -493,6 +545,17 @@ def main() -> int:
     )
     p.add_argument("--front-rounds", type=int, default=2)
     p.add_argument(
+        "--stream",
+        action="store_true",
+        help="Usar POST /v1/compare/stream (alineado a la UI) en lugar del sync",
+    )
+    p.add_argument(
+        "--error-rate-max",
+        type=float,
+        default=0.05,
+        help="Umbral PASS standalone (default 0.05; perfiles lo sobreescriben vía run_prepublic)",
+    )
+    p.add_argument(
         "--out",
         default=str(_HERE / "last_stress_report.json"),
         help="Ruta del reporte JSON",
@@ -510,6 +573,7 @@ def main() -> int:
             web=args.web,
             with_front=not args.api_only,
             front_rounds=args.front_rounds,
+            use_stream=args.stream,
         )
     except Exception as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
@@ -521,7 +585,7 @@ def main() -> int:
         return 0
     summary = report.get("summary") or {}
     err = float(summary["error_rate"]) if "error_rate" in summary else 1.0
-    return 0 if err <= 0.05 and summary.get("turns_ok", 0) > 0 else 1
+    return 0 if err <= float(args.error_rate_max) and summary.get("turns_ok", 0) > 0 else 1
 
 
 if __name__ == "__main__":

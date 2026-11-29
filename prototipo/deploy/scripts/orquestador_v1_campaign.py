@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Campaña V1: 3 testers × 5 preguntas + verificación de persistencia Postgres.
+"""Campaña V1: 5 testers × 5 preguntas + verificación de persistencia Postgres.
 
 Uso (stack Docker arriba, desde la raíz del repo):
 

@@ -110,7 +110,7 @@ async def lab_request_guard(request: Request, call_next):
                 from prototipo.lab.store import get_store
 
                 store = get_store()
-                if store.ip_is_blocked(ip):
+                if store.ip_is_blocked_cached(ip):
                     store.append_audit(
                         action="blocked",
                         entity="lab_blocked_ips",
@@ -258,8 +258,24 @@ def compare(body: CompareRequest, background_tasks: BackgroundTasks) -> CompareR
 
 @app.post("/v1/compare/stream")
 def compare_stream(body: CompareRequest) -> StreamingResponse:
+    # Cupo ANTES del StreamingResponse: evita deadlock del threadpool anyio
+    # cuando muchos streams quedan bloqueados en sem.acquire() dentro del gen.
+    from prototipo.http.compare_limits import begin_compare_slot
+
+    slot_meta, release_slot = begin_compare_slot(where="compare/stream")
+
+    def _gen():
+        try:
+            yield from handle_compare_stream(
+                body,
+                queue_wait_ms=float(slot_meta.get("queue_wait_ms") or 0),
+                queue_meta=dict(slot_meta),
+            )
+        finally:
+            release_slot()
+
     return StreamingResponse(
-        handle_compare_stream(body),
+        _gen(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",
@@ -275,6 +291,9 @@ def compare_choice(body: CompareChoiceRequest, background_tasks: BackgroundTasks
         body.choice,
         body.participant_id,
         background_tasks,
+        dwell_ms=body.dwell_ms,
+        client_rtt_ms=body.client_rtt_ms,
+        abandoned=body.abandoned,
     )
 
 

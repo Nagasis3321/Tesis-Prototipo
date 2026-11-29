@@ -287,9 +287,25 @@ def _warm_questions() -> tuple[int, int]:
         ]
         if not chunks:
             continue
+        from prototipo.orchestration.orchestrator import (
+            heavy_s5_lock,
+            is_heavy_s5_technique,
+        )
+
         for technique_id in CANONICAL_COMPARE:
             try:
-                generate_labeled_contexts(prompt, [technique_id], candidates=chunks)
+                if is_heavy_s5_technique(technique_id):
+                    from prototipo.runtime_threads import heavy_s5_thread_boost
+
+                    with heavy_s5_lock():
+                        with heavy_s5_thread_boost():
+                            generate_labeled_contexts(
+                                prompt, [technique_id], candidates=chunks
+                            )
+                else:
+                    generate_labeled_contexts(
+                        prompt, [technique_id], candidates=chunks
+                    )
                 n_s5 += 1
             except Exception:
                 _LOG.exception("warmup S5 %s %s", item.get("id"), technique_id)

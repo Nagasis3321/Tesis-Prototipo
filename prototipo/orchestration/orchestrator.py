@@ -35,8 +35,15 @@ Inbound = Union[IncomingUserPayload, str, dict]
 TechniqueSpec = Union[str, dict, TechniqueRequest]
 
 # S5 torch-heavy: no comprimir dos a la vez (paquete C / contención CPU).
-_HEAVY_S5_MARKERS = ("llmlingua", "pruning")
+# Incluye summarization (DistilBART): sin esto puede solaparse con LLMLingua
+# y saturar núcleos bajo compare concurrente.
+_HEAVY_S5_MARKERS = ("llmlingua", "pruning", "summarization")
 _HEAVY_S5_LOCK = threading.Lock()
+
+
+def heavy_s5_lock() -> threading.Lock:
+    """Lock global para stream y sync (misma contención CPU)."""
+    return _HEAVY_S5_LOCK
 
 CONTROL_TECHNIQUE_ID = "identity"
 
@@ -62,7 +69,7 @@ def is_control_technique(technique_id: str) -> bool:
 
 
 def is_heavy_s5_technique(technique_id: str) -> bool:
-    """True si la técnica (o secuencia) usa LLMLingua / pruning en CPU."""
+    """True si la técnica (o secuencia) usa LLMLingua / pruning / summarization en CPU."""
     tid = (technique_id or "").strip().lower()
     return any(marker in tid for marker in _HEAVY_S5_MARKERS)
 
@@ -167,22 +174,42 @@ def run_labeled_api_calls(
 
     def _pipeline(pair: tuple[TechniqueRequest, TechniqueSpec]) -> LabeledApiResult:
         req, spec = pair
-        t_reduce = time.perf_counter()
+        heavy_wait_ms = 0
         if is_heavy_s5_technique(req.technique_id):
             # Solo serializa S5: Haiku de identity/truncate sigue en paralelo.
-            with _HEAVY_S5_LOCK:
-                bundle = generate(user_message, [spec], candidates)
+            t_wait = time.perf_counter()
+            _HEAVY_S5_LOCK.acquire()
+            heavy_wait_ms = max(0, int((time.perf_counter() - t_wait) * 1000))
+            try:
+                from prototipo.runtime_threads import heavy_s5_thread_boost
+
+                t_reduce = time.perf_counter()
+                with heavy_s5_thread_boost():
+                    bundle = generate(user_message, [spec], candidates)
+                reduce_ms = max(0, int((time.perf_counter() - t_reduce) * 1000))
+            finally:
+                _HEAVY_S5_LOCK.release()
+            try:
+                from prototipo.runtime_memory import reclaim_inference_memory
+
+                reclaim_inference_memory()
+            except Exception:
+                pass
         else:
+            t_reduce = time.perf_counter()
             bundle = generate(user_message, [spec], candidates)
-        reduce_ms = max(0, int((time.perf_counter() - t_reduce) * 1000))
+            reduce_ms = max(0, int((time.perf_counter() - t_reduce) * 1000))
         labeled_list = bundle.ordered()
         if not labeled_list:
             raise RuntimeError(f"La técnica {req.technique_id} no produjo contexto.")
         labeled = labeled_list[0]
         labeled.order = req.order
         labeled.technique_id = req.technique_id
+        params = getattr(labeled.reduced, "params", None) or {}
         if labeled.reduced.latency_ms <= 0:
             labeled.reduced.latency_ms = reduce_ms
+        reduce_ms_orig = int(params.get("s5_reduce_ms_orig") or reduce_ms)
+        s5_from_cache = bool(params.get("s5_from_cache"))
         reduce_done = max(0, int((time.perf_counter() - origin) * 1000))
         llm_send = max(0, int((time.perf_counter() - origin) * 1000))
         t_llm = time.perf_counter()
@@ -205,6 +232,9 @@ def run_labeled_api_calls(
         result.reduce_done_from_t0_ms = reduce_done
         result.llm_send_from_t0_ms = llm_send
         result.llm_ms = llm_ms
+        result.heavy_wait_ms = heavy_wait_ms
+        result.s5_from_cache = s5_from_cache
+        result.reduce_ms_orig = reduce_ms_orig
         return result
 
     with ThreadPoolExecutor(max_workers=workers) as pool:

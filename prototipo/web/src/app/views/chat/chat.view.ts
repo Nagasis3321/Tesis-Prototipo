@@ -32,6 +32,7 @@ import { QuestionModelsModalComponent } from "../../components/question-models-m
 import { AnswerRichTextComponent } from "../../components/answer-rich-text/answer-rich-text.component";
 import { ParticipantProgressComponent } from "../../components/participant-progress/participant-progress.component";
 import { LabStore } from "../../lab.store";
+import { GuidedTourService } from "../../guided-tour/guided-tour.service";
 import { ParticipantRememberService } from "../../participant-remember.service";
 import { ParticipantSessionStore, SessionOffered } from "../../participant-session.store";
 import { displayAnswer } from "../../text-display";
@@ -67,6 +68,7 @@ export class ChatViewComponent implements OnInit {
   private chatApi = inject(ChatService);
   private router = inject(Router);
   private remember = inject(ParticipantRememberService);
+  private guidedTour = inject(GuidedTourService);
   private zone = inject(NgZone);
   private cdr = inject(ChangeDetectorRef);
   protected readonly lab = inject(LabStore);
@@ -145,6 +147,8 @@ export class ChatViewComponent implements OnInit {
 
   modalOpen = false;
   modalQuestion = "";
+  /** performance.now() al abrir el modal A/B/C (para dwell_ms). */
+  private modalOpenedAt: number | null = null;
   selected: string[] = [...CANONICAL_COMPARE].slice(0, 3);
   answers: CompareAnswer[] = [];
   loadingOptions = false;
@@ -390,6 +394,7 @@ export class ChatViewComponent implements OnInit {
     this.optionsError = "";
     this.loadingOptions = false;
     this.modalOpen = true;
+    this.syncGuideToUi();
   }
 
   private openReviewByPrompt(prompt: string): void {
@@ -412,6 +417,7 @@ export class ChatViewComponent implements OnInit {
     }
     this.modalOpen = false;
     this.resetModal();
+    this.syncGuideToUi();
   }
 
   generateOptions(): void {
@@ -440,6 +446,7 @@ export class ChatViewComponent implements OnInit {
     this.optionsError = "";
     this.loadingOptions = true;
     this.modalOpen = true;
+    this.syncGuideToUi();
     const history = this.session.historyPayload().slice(0, -1);
     let simpleReply = "";
     let sawContextAnswers = false;
@@ -506,11 +513,12 @@ export class ChatViewComponent implements OnInit {
               this.optionsError =
                 this.optionsError ||
                 formatErrorForUi(clientError("CHAT_GENERATION_FAILED"));
-              this.modalOpen = true;
+              this.openChoiceModal();
               return;
             }
-            this.modalOpen = true;
+            this.openChoiceModal();
             this.cdr.detectChanges();
+            this.syncGuideToUi();
           };
           // Esperá a que el typewriter termine de volcar el buffer.
           this.flushTypewriter().then(wrapUp);
@@ -524,7 +532,7 @@ export class ChatViewComponent implements OnInit {
             formatApiError(err) ||
             (err as { message?: string })?.message ||
             formatErrorForUi(clientError("CHAT_GENERATION_FAILED"));
-          this.modalOpen = true;
+          this.openChoiceModal();
           this.cdr.detectChanges();
         });
       });
@@ -683,7 +691,16 @@ export class ChatViewComponent implements OnInit {
     } else {
       this.commitChoice(chosen, methodId, scores, fallbackReveal, []);
     }
-    this.chatApi.choose(conv, rating.choice, this.lab.current()?.id ?? null).subscribe({
+    const dwellMs =
+      this.modalOpenedAt != null && typeof performance !== "undefined"
+        ? Math.max(0, Math.round(performance.now() - this.modalOpenedAt))
+        : null;
+    this.chatApi
+      .choose(conv, rating.choice, this.lab.current()?.id ?? null, {
+        dwellMs,
+        clientRttMs: this.chatApi.lastClientRttMs,
+      })
+      .subscribe({
       next: (out: unknown) => {
         const data = out as CompareChoiceResponse;
         this.patchCommittedChoice(
@@ -927,7 +944,14 @@ export class ChatViewComponent implements OnInit {
     return -1;
   }
 
+  private openChoiceModal(): void {
+    this.modalOpen = true;
+    this.modalOpenedAt =
+      typeof performance !== "undefined" ? performance.now() : Date.now();
+  }
+
   private resetModal(clearQuestion = true): void {
+    this.modalOpenedAt = null;
     if (clearQuestion) {
       this.modalQuestion = "";
     }
@@ -966,6 +990,27 @@ export class ChatViewComponent implements OnInit {
         el.scrollTop = el.scrollHeight;
       }
     }, 0);
+  }
+
+  /** Si la guía está abierta, rearmá pasos según lo visible (modal, asignada, etc.). */
+  private syncGuideToUi(): void {
+    if (!this.guidedTour.active()) {
+      return;
+    }
+    const view = this.guidedTour.viewId();
+    if (view !== "chat" && view !== "modal") {
+      return;
+    }
+    queueMicrotask(() => {
+      this.guidedTour.rebuildSteps(this.modalOpen ? "modal" : "chat");
+      if (this.modalOpen && this.guidedTour.active()) {
+        const steps = this.guidedTour.steps();
+        const idx = steps.findIndex((s) => s.target === "options");
+        if (idx >= 0) {
+          this.guidedTour.goToStep(idx);
+        }
+      }
+    });
   }
 }
 

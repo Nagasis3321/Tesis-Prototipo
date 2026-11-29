@@ -140,7 +140,7 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
     return rows.some((turn) =>
       this.optionsOf(turn).some((opt) => {
         const ragas = normalizeRagas(opt.ragas);
-        if (!ragas || ragas.status !== "ready") {
+        if (!ragas || (ragas.status !== "ready" && ragas.status !== "ready_fallback")) {
           return true;
         }
         return (
@@ -270,7 +270,8 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
       this.session.syncFromLab();
       this.refreshRagas();
     });
-    this.ragasTimer = setInterval(() => this.refreshRagas(), 2000);
+    // 8 s: GET ragas es solo lectura; el sweeper/enqueue puntúa en background.
+    this.ragasTimer = setInterval(() => this.refreshRagas(), 8000);
   }
 
   ngOnDestroy(): void {
@@ -281,8 +282,15 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   }
 
   private refreshRagas(): void {
-    // ~4 min de ventana (120 × 2 s). Un tick = un intento, no uno por conversationId.
-    if (this.ragasTries >= 120) {
+    // ~8 min de ventana (60 × 8 s). Un tick = un intento batch de ids pending.
+    if (this.ragasTries >= 60) {
+      if (this.ragasTimer) {
+        clearInterval(this.ragasTimer);
+        this.ragasTimer = null;
+      }
+      return;
+    }
+    if (!this.session.ragasPending()) {
       if (this.ragasTimer) {
         clearInterval(this.ragasTimer);
         this.ragasTimer = null;
@@ -455,7 +463,7 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
 
   protected ragasLine(opt: SessionOffered): string {
     const ragas = normalizeRagas(opt.ragas);
-    if (!ragas || ragas.status !== "ready") {
+    if (!ragas || (ragas.status !== "ready" && ragas.status !== "ready_fallback")) {
       if (ragas?.status === "pending" || opt.ragas?.status === "pending") {
         return "Pendiente";
       }

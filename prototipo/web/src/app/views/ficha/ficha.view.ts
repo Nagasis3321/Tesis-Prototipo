@@ -3,6 +3,7 @@ import { Router, RouterLink } from "@angular/router";
 import { FormsModule } from "@angular/forms";
 import { LabStore } from "../../lab.store";
 import { ParticipantProfile } from "../../lab.types";
+import { GuidedTourService } from "../../guided-tour/guided-tour.service";
 import { ParticipantRememberService } from "../../participant-remember.service";
 import { ParticipantSessionStore } from "../../participant-session.store";
 import { ParticipantProgressComponent } from "../../components/participant-progress/participant-progress.component";
@@ -87,6 +88,7 @@ export class FichaViewComponent implements OnInit {
   private router = inject(Router);
   private session = inject(ParticipantSessionStore);
   private remember = inject(ParticipantRememberService);
+  private guidedTour = inject(GuidedTourService);
   protected readonly lab = inject(LabStore);
   protected readonly chromeCollapsed = inject(UiStateService).participantChromeCollapsed;
   identity = { firstName: "", lastName: "", email: "", dni: "" };
@@ -110,6 +112,9 @@ export class FichaViewComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    if (!this.remember.hasHint()) {
+      this.guidedTour.markNewUser();
+    }
     if (this.remember.peekPendingConsent()) {
       this.consentOpen = true;
     }
@@ -248,6 +253,9 @@ export class FichaViewComponent implements OnInit {
         await this.lab.assignBlock();
       }
       this.session.resetSession();
+      if (result.created) {
+        this.guidedTour.markNewUser();
+      }
       const needsConsent = result.created && !this.remember.hasConsentUi(dni);
       if (needsConsent) {
         this.remember.armPendingConsent(dni);

@@ -62,3 +62,11 @@ class RedisCache:
                 batch = []
         if batch:
             self._client.delete(*batch)
+
+    def info_stats(self) -> dict[str, Any]:
+        """INFO stats (evicted_keys, keyspace_hits/misses). Best-effort."""
+        try:
+            raw = self._client.info("stats") or {}
+            return dict(raw)
+        except Exception:
+            return {}

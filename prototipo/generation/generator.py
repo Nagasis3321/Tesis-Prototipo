@@ -143,15 +143,16 @@ def _apply_one(
             reduced=cached,
             user_message=msg,
         )
-    if req.technique_id in catalog.known():
-        reduced = _run_catalog_method(req, msg, own_candidates, catalog)
-    else:
-        reduced = run_compression_sequence(
-            req.technique_id,
-            user_message=msg,
-            candidates=own_candidates,
-            catalog=catalog,
-        )
+    with _inference_mode():
+        if req.technique_id in catalog.known():
+            reduced = _run_catalog_method(req, msg, own_candidates, catalog)
+        else:
+            reduced = run_compression_sequence(
+                req.technique_id,
+                user_message=msg,
+                candidates=own_candidates,
+                catalog=catalog,
+            )
     reduced.latency_ms = max(int(reduced.latency_ms or 0), max(0, int((time.perf_counter() - t0) * 1000)))
     _remember_reduced(req, msg, own_candidates, reduced)
     return LabeledContext(
@@ -160,6 +161,18 @@ def _apply_one(
         reduced=reduced,
         user_message=msg,
     )
+
+
+def _inference_mode():
+    """Sin autograd en S5: menos RAM y pelea de threads en torch."""
+    try:
+        import torch
+
+        return torch.inference_mode()
+    except Exception:
+        from contextlib import nullcontext
+
+        return nullcontext()
 
 
 def _s5_digest(req: TechniqueRequest, msg: UserMessage, candidates: CandidateSet) -> str:

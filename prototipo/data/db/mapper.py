@@ -577,6 +577,32 @@ def _sync_snapshots(
     _sync_simple(session, LabSnapshotPayload, "snapshot_id", payload_in, apply_payload)
 
 
+def _apply_compare_arm(row: LabCompareArm, arm: dict[str, Any], *, position: int) -> None:
+    metrics = pick_metrics(arm)
+    metrics_json = build_metrics_json(arm)
+    row.position = position
+    row.label = str(arm.get("label") or chr(65 + position))
+    row.technique_id = str(arm.get("technique_id") or "identity")
+    row.answer = str(arm.get("answer") or "")
+    row.tokens_in = arm.get("tokens_in")
+    row.tokens_out = arm.get("tokens_out")
+    row.latency_ms = int(arm.get("latency_ms") or 0)
+    row.retrieve_ms = metrics.get("retrieve_ms")
+    row.reduce_ms = metrics.get("reduce_ms")
+    row.reduce_done_from_t0_ms = metrics.get("reduce_done_from_t0_ms")
+    row.llm_send_from_t0_ms = metrics.get("llm_send_from_t0_ms")
+    row.llm_ms = metrics.get("llm_ms")
+    row.answer_from_t0_ms = metrics.get("answer_from_t0_ms")
+    row.tokens_received = metrics.get("tokens_received")
+    row.tokens_reduced_to = metrics.get("tokens_reduced_to")
+    row.tokens_cut = metrics.get("tokens_cut")
+    row.processing_speed_tok_s = metrics.get("processing_speed_tok_s")
+    row.cost_claude_usd = metrics.get("cost_claude_usd")
+    row.cost_groq_usd = metrics.get("cost_groq_usd")
+    row.compression_ratio = metrics.get("compression_ratio")
+    row.metrics_json = metrics_json
+
+
 def _sync_compare_runs(session: Session, runs: list[dict[str, Any]]) -> None:
     incoming = {str(item.get("id")): item for item in runs if item.get("id")}
     existing = {row.run_id: row for row in session.scalars(select(LabCompareRun)).all()}
@@ -596,38 +622,19 @@ def _sync_compare_runs(session: Session, runs: list[dict[str, Any]]) -> None:
         row.choice = item.get("choice")
         row.winner_id = item.get("winner_id")
         row.at = str(item.get("at") or "")
-        for arm in list(row.arms):
-            session.delete(arm)
-        session.flush()
+        # Upsert por posición: evita delete/reinsert O(arms) en cada mutate.
+        by_pos = {int(arm.position): arm for arm in list(row.arms)}
+        seen: set[int] = set()
         for position, arm in enumerate(item.get("arms") or []):
-            metrics = pick_metrics(arm)
-            metrics_json = build_metrics_json(arm)
-            session.add(
-                LabCompareArm(
-                    run_id=run_id,
-                    position=position,
-                    label=str(arm.get("label") or chr(65 + position)),
-                    technique_id=str(arm.get("technique_id") or "identity"),
-                    answer=str(arm.get("answer") or ""),
-                    tokens_in=arm.get("tokens_in"),
-                    tokens_out=arm.get("tokens_out"),
-                    latency_ms=int(arm.get("latency_ms") or 0),
-                    retrieve_ms=metrics.get("retrieve_ms"),
-                    reduce_ms=metrics.get("reduce_ms"),
-                    reduce_done_from_t0_ms=metrics.get("reduce_done_from_t0_ms"),
-                    llm_send_from_t0_ms=metrics.get("llm_send_from_t0_ms"),
-                    llm_ms=metrics.get("llm_ms"),
-                    answer_from_t0_ms=metrics.get("answer_from_t0_ms"),
-                    tokens_received=metrics.get("tokens_received"),
-                    tokens_reduced_to=metrics.get("tokens_reduced_to"),
-                    tokens_cut=metrics.get("tokens_cut"),
-                    processing_speed_tok_s=metrics.get("processing_speed_tok_s"),
-                    cost_claude_usd=metrics.get("cost_claude_usd"),
-                    cost_groq_usd=metrics.get("cost_groq_usd"),
-                    compression_ratio=metrics.get("compression_ratio"),
-                    metrics_json=metrics_json,
-                )
-            )
+            seen.add(position)
+            current = by_pos.get(position)
+            if current is None:
+                current = LabCompareArm(run_id=run_id, position=position)
+                session.add(current)
+            _apply_compare_arm(current, arm, position=position)
+        for position, arm_row in by_pos.items():
+            if position not in seen:
+                session.delete(arm_row)
     for run_id, row in existing.items():
         if run_id not in keep:
             session.delete(row)

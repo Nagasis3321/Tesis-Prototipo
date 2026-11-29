@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
 from prototipo.adapters.elmisio.documents import document_to_chunk
 from prototipo.adapters.elmisio.retrieval_stack import (
@@ -12,6 +12,7 @@ from prototipo.adapters.elmisio.retrieval_stack import (
 )
 from prototipo.core.context import CandidateSet, Query, RetrievalRoute
 from prototipo.core.message_filter import should_search_history_questions
+from prototipo.data.s4_quality import attach_rrf_to_chunks
 
 
 class ElMisioHybridRetriever:
@@ -52,32 +53,26 @@ class ElMisioHybridRetriever:
         if should_search_history_questions(query.text):
             pairs = query.history_pairs()
             for previous_question, _answer in pairs[-self.max_history_questions :]:
-                docs = get_context_docs_with_soft_routing(
+                docs, _dbg = self._retrieve_docs(
+                    get_context_docs_with_soft_routing,
                     previous_question,
-                    bm25=stack.bm25,
-                    idx2doc=stack.idx2doc,
-                    global_faiss=stack.global_faiss,
-                    indices_por_categoria=stack.indices_por_categoria,
+                    stack=stack,
                     topk_lex=40,
                     topk_vec=40,
                     final_k=self.documents_per_history_question,
-                    print_debug=False,
                 )
                 previous_docs.extend(docs)
 
         current_k = (
             self.documents_per_current_question if previous_docs else final_k
         )
-        current_docs = get_context_docs_with_soft_routing(
+        current_docs, dbg = self._retrieve_docs(
+            get_context_docs_with_soft_routing,
             query.text,
-            bm25=stack.bm25,
-            idx2doc=stack.idx2doc,
-            global_faiss=stack.global_faiss,
-            indices_por_categoria=stack.indices_por_categoria,
+            stack=stack,
             topk_lex=80,
             topk_vec=80,
             final_k=current_k,
-            print_debug=False,
         )
         merged = merge_and_dedup_context(
             current_docs,
@@ -87,4 +82,34 @@ class ElMisioHybridRetriever:
         chunks = [
             document_to_chunk(doc, fallback_id=str(i)) for i, doc in enumerate(merged)
         ]
+        details = list((dbg or {}).get("details") or [])
+        if details:
+            chunks = attach_rrf_to_chunks(chunks, details)
         return CandidateSet(chunks=chunks, route=RetrievalRoute.ONCE)
+
+    @staticmethod
+    def _retrieve_docs(
+        fn,
+        question: str,
+        *,
+        stack: ElMisioRetrievalStack,
+        topk_lex: int,
+        topk_vec: int,
+        final_k: int,
+    ) -> tuple[list[Any], dict[str, Any]]:
+        raw = fn(
+            question,
+            bm25=stack.bm25,
+            idx2doc=stack.idx2doc,
+            global_faiss=stack.global_faiss,
+            indices_por_categoria=stack.indices_por_categoria,
+            topk_lex=topk_lex,
+            topk_vec=topk_vec,
+            final_k=final_k,
+            print_debug=False,
+            return_debug=True,
+        )
+        if isinstance(raw, tuple) and len(raw) == 2:
+            docs, dbg = raw
+            return list(docs or []), dict(dbg or {})
+        return list(raw or []), {}

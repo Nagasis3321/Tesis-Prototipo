@@ -80,4 +80,16 @@ export const TIPS = {
     "Cantidad de valoraciones Likert asociadas a esa técnica en el corte filtrado.",
   likertDist:
     "Histograma de puntajes overall redondeados a 1–5 estrellas sobre todas las valoraciones del corte.",
+  hostCpu:
+    "CPU del host (%) al armar esa traza. Sirve para ver si esa pregunta coincidió con contención.",
+  ttft:
+    "Tiempo hasta respuesta usable del LLM. Con el camino complete()+SSE ≈ llm_ms.",
+  s4Score:
+    "Calidad del retrieve S4 (score RRF): max/media/gap 1–2 del top-k antes de comprimir.",
+  humanRagas:
+    "Likert 1–5 alineado 1:1 a RAGAS (fidelidad/relevancia/precisión) para Spearman campo a campo.",
+  dwell:
+    "Milisegundos mirando A/B/C antes de confirmar. Calidad de la encuesta humana, no del modelo.",
+  clientRtt:
+    "RTT medido en el navegador (envío → primera señal útil). Lo que siente el tester en su red.",
 } as const;

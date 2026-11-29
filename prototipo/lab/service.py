@@ -205,12 +205,26 @@ def _normalize_likert(scores: dict[str, Any]) -> dict[str, int]:
         claridad = overall
     if not 1 <= confianza <= 5:
         confianza = overall
+    # Contrapartes humanas 1:1 de RAGAS (misma escala Likert 1–5).
+    # Si el front manda human_*; si no, se mapean dimensiones existentes.
+    human_faithfulness = int(scores.get("human_faithfulness") or 0)
+    human_answer_relevancy = int(scores.get("human_answer_relevancy") or 0)
+    human_context_precision = int(scores.get("human_context_precision") or 0)
+    if not 1 <= human_faithfulness <= 5:
+        human_faithfulness = confianza
+    if not 1 <= human_answer_relevancy <= 5:
+        human_answer_relevancy = utilidad
+    if not 1 <= human_context_precision <= 5:
+        human_context_precision = completitud
     return {
         "utilidad": utilidad,
         "claridad": claridad,
         "completitud": completitud,
         "confianza": confianza,
         "overall": overall,
+        "human_faithfulness": human_faithfulness,
+        "human_answer_relevancy": human_answer_relevancy,
+        "human_context_precision": human_context_precision,
     }
 
 
@@ -472,12 +486,7 @@ class LabService:
         """Terna rotativa del turno gold. None si no hay bloque compare de campaña."""
         if not participant_id:
             return None
-        state = self.store.snapshot()
-        person = None
-        for row in state.get("participants") or []:
-            if row.get("id") == participant_id:
-                person = row
-                break
+        person = self.store.participant_by_id(str(participant_id))
         if not person:
             return None
         assigned = person.get("assigned") or {}
@@ -492,10 +501,12 @@ class LabService:
             method_exposure_counts,
         )
 
-        traces = list(state.get("traces") or [])
         pid = str(person.get("id") or "")
+        traces = self.store.traces_for_participant(pid, limit=2000)
         user_counts = method_exposure_counts(traces, pool=methods, participant_id=pid)
-        global_counts = method_exposure_counts(traces, pool=methods)
+        global_counts = self.store.technique_use_counts(methods)
+        if not any(global_counts.values()):
+            global_counts = method_exposure_counts(traces, pool=methods)
         used_triples = compare_triples_from_traces(traces, participant_id=pid)
         # Tras los 10 gold, current_query_index se congela: el progreso real
         # de la comparativa general es len(used_triples).
@@ -571,14 +582,22 @@ class LabService:
         return self.bundle()
 
     def invite(self) -> dict[str, Any]:
+        created_pid = ""
+
         def mut(state: dict[str, Any]) -> dict[str, Any]:
+            nonlocal created_pid
             pid, code = _next_participant_slot(state.setdefault("participants", []))
             state["participants"].append(_blank_person(pid, code))
             state["current_id"] = pid
+            created_pid = pid
             return state
 
         self.store.mutate(mut)
-        return self.bundle()
+        # No releer current_id del snapshot: bajo identify/invite concurrente
+        # otro request puede pisarlo entre mutate y snapshot.
+        payload = self.session_bundle(created_pid)
+        payload["participant_id"] = created_pid
+        return payload
 
     def identify(
         self,
@@ -603,9 +622,10 @@ class LabService:
 
         found = False
         created = False
+        resolved_pid = ""
 
         def mut(state: dict[str, Any]) -> dict[str, Any]:
-            nonlocal found, created
+            nonlocal found, created, resolved_pid
             people = state.setdefault("participants", [])
             by_email = _find_by_email(people, email_n)
             by_dni = _find_by_dni(people, dni_n)
@@ -665,15 +685,15 @@ class LabService:
                 person["status"] = "in_progress"
             self._ensure_assignment(person, state)
             state["current_id"] = person["id"]
+            resolved_pid = str(person["id"])
             return state
 
         self.store.mutate(mut)
-        pid = ""
-        if found or created:
-            pid = str((self.store.snapshot().get("current_id") or ""))
+        pid = resolved_pid if (found or created) else ""
         payload = self.session_bundle(pid)
         payload["found"] = found
         payload["created"] = created
+        payload["participant_id"] = pid
         return payload
 
     def save_protocol(self, patch: dict[str, Any]) -> dict[str, Any]:
@@ -972,7 +992,19 @@ class LabService:
                 nonlocal rated_question
                 rated_question = str(row.get("query") or "")
                 kind = "compare" if row.get("compare_choice") or row.get("eval_kind") == "compare" else "likert"
-                return {**row, "eval_kind": kind, "likert": likert}
+                metrics = dict(row.get("metrics_json") or {})
+                metrics["human_ragas"] = {
+                    "human_faithfulness": likert.get("human_faithfulness"),
+                    "human_answer_relevancy": likert.get("human_answer_relevancy"),
+                    "human_context_precision": likert.get("human_context_precision"),
+                    "scale": "likert_1_5",
+                }
+                return {
+                    **row,
+                    "eval_kind": kind,
+                    "likert": likert,
+                    "metrics_json": metrics,
+                }
 
             patched = self._patch_unrated_trace(state, person["id"], attach, query=query)
             if patched:
@@ -1005,13 +1037,45 @@ class LabService:
         participant_id: Optional[str] = None,
         justification: str = "",
         conversation_id: Optional[int] = None,
+        dwell_ms: Optional[int] = None,
+        client_rtt_ms: Optional[int] = None,
+        abandoned: Optional[bool] = None,
     ) -> dict[str, Any]:
         def mut(state: dict[str, Any]) -> dict[str, Any]:
             person = self._require(state, participant_id)
             cid = conversation_id or (state.get("last_turn") or {}).get("conversation_id")
+
+            def _attach_client_ops(row: dict[str, Any]) -> dict[str, Any]:
+                if dwell_ms is None and client_rtt_ms is None and abandoned is None:
+                    return row
+                metrics = dict(row.get("metrics_json") or {})
+                if dwell_ms is not None:
+                    metrics["dwell_ms"] = int(dwell_ms)
+                if client_rtt_ms is not None:
+                    metrics["client_rtt_ms"] = int(client_rtt_ms)
+                if abandoned is not None:
+                    metrics["abandoned"] = bool(abandoned)
+                ops = dict(metrics.get("ops") or {})
+                ops.update({k: metrics[k] for k in ("dwell_ms", "client_rtt_ms", "abandoned") if k in metrics})
+                metrics["ops"] = ops
+                out = {**row, "metrics_json": metrics}
+                if dwell_ms is not None:
+                    out["dwell_ms"] = int(dwell_ms)
+                if client_rtt_ms is not None:
+                    out["client_rtt_ms"] = int(client_rtt_ms)
+                if abandoned is not None:
+                    out["abandoned"] = bool(abandoned)
+                return out
+
             if self._revise_compare_traces(
                 state, person, choice, winner_id, method_id, cid, justification
             ):
+                for row in state.get("traces") or []:
+                    if row.get("participant_id") == person["id"] and (
+                        row.get("compare_choice") == choice
+                        or str(row.get("conversation_id") or "") == str(cid or "")
+                    ):
+                        row.update(_attach_client_ops(row))
                 record_compare_choice(
                     state,
                     conversation_id=cid,
@@ -1023,14 +1087,16 @@ class LabService:
                 return state
 
             def patch(row: dict[str, Any]) -> dict[str, Any]:
-                return {
-                    **row,
-                    "eval_kind": "compare",
-                    "method_id": method_id or row.get("method_id"),
-                    "compare_choice": choice,
-                    "compare_winner_id": winner_id,
-                    "justification": justification,
-                }
+                return _attach_client_ops(
+                    {
+                        **row,
+                        "eval_kind": "compare",
+                        "method_id": method_id or row.get("method_id"),
+                        "compare_choice": choice,
+                        "compare_winner_id": winner_id,
+                        "justification": justification,
+                    }
+                )
 
             patched = self._patch_open_trace(
                 state, person["id"], patch, method_id=method_id
@@ -1398,6 +1464,14 @@ class LabService:
             if row.get("compare_choice"):
                 row["likert"] = likert
                 row["eval_kind"] = "compare"
+                metrics = dict(row.get("metrics_json") or {})
+                metrics["human_ragas"] = {
+                    "human_faithfulness": likert.get("human_faithfulness"),
+                    "human_answer_relevancy": likert.get("human_answer_relevancy"),
+                    "human_context_precision": likert.get("human_context_precision"),
+                    "scale": "likert_1_5",
+                }
+                row["metrics_json"] = metrics
             else:
                 row["likert"] = None
         if not already:
@@ -1580,26 +1654,20 @@ class LabService:
         }
 
     def backfill_ragas_onto_traces(self) -> dict[str, Any]:
-        """Retroactivo: copia scores ready a trazas y genera los que falten.
+        """Copia scores ready/ready_fallback a trazas del MISMO participante.
 
-        1) Usa `lab_ragas_scores` ready (match por pregunta+técnica).
-        2) Si la traza sigue sin ready, puntúa con ContentJudge (rápido y siempre ready),
-           persiste en lab_ragas_scores y actualiza la traza.
+        No cruza scores entre participantes ni inventa ContentJudge aquí:
+        el scoring vive en enqueue/sweeper/force.
         """
-        import logging
-
         from prototipo.data.ragas_metrics import build_metrics_json, pick_ragas
-        from prototipo.evaluation.non_human.content_judge import ContentJudgeEngine
-        from prototipo.evaluation.non_human.engine import contexts_from_text
-        from prototipo.evaluation.non_human.persist import build_record, new_run_id
-
-        _log = logging.getLogger(__name__)
 
         def _norm(text: str) -> str:
             return " ".join((text or "").strip().lower().split())
 
         def _is_ready(ragas: Optional[dict[str, Any]]) -> bool:
-            if not isinstance(ragas, dict) or ragas.get("status") != "ready":
+            if not isinstance(ragas, dict):
+                return False
+            if ragas.get("status") not in {"ready", "ready_fallback"}:
                 return False
             return any(
                 ragas.get(k) is not None
@@ -1608,17 +1676,17 @@ class LabService:
 
         store = self.store
         db_rows = store.list_ragas(limit=5000)
-        by_key: dict[tuple[str, str], dict[str, Any]] = {}
         by_key_participant: dict[tuple[str, str, str], dict[str, Any]] = {}
         for row in db_rows:
-            if (row.get("status") or "") != "ready":
+            if (row.get("status") or "") not in {"ready", "ready_fallback"}:
                 continue
             q = _norm(str(row.get("question") or ""))
             tech = str(row.get("technique_id") or "")
-            if not q or not tech:
+            pid = str(row.get("participant_id") or "")
+            if not q or not tech or not pid:
                 continue
-            payload = {
-                "status": "ready",
+            by_key_participant[(q, tech, pid)] = {
+                "status": row.get("status"),
                 "source": row.get("source"),
                 "faithfulness": row.get("faithfulness"),
                 "answer_relevancy": row.get("answer_relevancy"),
@@ -1626,19 +1694,13 @@ class LabService:
                 "judge_model": row.get("judge_model"),
                 "extras": row.get("extras") if isinstance(row.get("extras"), dict) else {},
             }
-            by_key[(q, tech)] = payload
-            pid = str(row.get("participant_id") or "")
-            if pid:
-                by_key_participant[(q, tech, pid)] = payload
 
         snapshot = store.snapshot()
         traces = list(snapshot.get("traces") or [])
-        judge = ContentJudgeEngine()
         updates: dict[str, dict[str, Any]] = {}
-        new_records: list[tuple[Optional[str], dict[str, Any]]] = []
         synced = 0
-        scored = 0
         skipped = 0
+        missing = 0
 
         for trace in traces:
             trace_id = str(trace.get("id") or "")
@@ -1652,49 +1714,13 @@ class LabService:
             q = _norm(q_raw)
             tech = str(trace.get("method_id") or trace.get("technique_id") or "")
             pid = str(trace.get("participant_id") or "")
-            answer = str(trace.get("answer") or "")
-            if not q or not tech or not answer.strip():
+            if not q or not tech or not pid:
                 continue
-            ragas = by_key_participant.get((q, tech, pid)) or by_key.get((q, tech))
+            ragas = by_key_participant.get((q, tech, pid))
             if not _is_ready(ragas):
-                ctx = str(trace.get("compressed_context") or "")
-                if not ctx and isinstance(trace.get("metrics_json"), dict):
-                    ctx = str((trace.get("metrics_json") or {}).get("compressed_context") or "")
-                try:
-                    ragas = judge.score(
-                        question=q_raw,
-                        answer=answer,
-                        contexts=contexts_from_text(ctx),
-                        compressed_context=ctx,
-                    )
-                    extras = dict(ragas.get("extras") or {})
-                    extras["retroactive_backfill"] = True
-                    ragas["extras"] = extras
-                except Exception:
-                    _log.exception("backfill: no se pudo puntuar trace=%s", trace_id)
-                    continue
-                if not _is_ready(ragas):
-                    continue
-                scored += 1
-                new_records.append(
-                    (
-                        pid or None,
-                        build_record(
-                            run_id=new_run_id("BKF"),
-                            technique_id=tech,
-                            order=0,
-                            question=q_raw,
-                            answer=answer,
-                            compressed_context=ctx,
-                            ragas=ragas,
-                        ),
-                    )
-                )
-                by_key[(q, tech)] = ragas
-                if pid:
-                    by_key_participant[(q, tech, pid)] = ragas
-            else:
-                synced += 1
+                missing += 1
+                continue
+            synced += 1
             updates[trace_id] = ragas
 
         def mut(state: dict[str, Any]) -> dict[str, Any]:
@@ -1712,20 +1738,13 @@ class LabService:
         if updates:
             store.mutate(mut)
 
-        saved = 0
-        for pid, record in new_records:
-            result = self.save_ragas_scores(
-                [record],
-                participant_id=pid,
-                question=str(record.get("question") or ""),
-            )
-            saved += int(result.get("saved") or 0)
         return {
             "traces_already_ready": skipped,
             "traces_synced_from_db": synced,
-            "traces_scored": scored,
+            "traces_scored": 0,
+            "traces_missing_own_score": missing,
             "traces_updated": len(updates),
-            "ragas_rows_saved": saved,
+            "ragas_rows_saved": 0,
         }
 
     def save_ragas_scores(

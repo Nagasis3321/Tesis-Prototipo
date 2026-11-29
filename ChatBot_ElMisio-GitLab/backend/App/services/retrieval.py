@@ -269,9 +269,11 @@ def hybrid_retrieve(
 # Arma detalles de la fusion RRF por chunk y pesos por categoría
 def compute_rrf_details(lex_sorted, vec_sorted, C=60.0):
 
-    # Indexar ranks por lista
+    # Indexar ranks y scores crudos por lista
     lex_rank = {cid: r+1 for r, (cid, _, _) in enumerate(lex_sorted)}
     vec_rank = {cid: r+1 for r, (cid, _, _) in enumerate(vec_sorted)}
+    lex_score = {cid: float(score) for cid, score, _ in lex_sorted}
+    vec_score = {cid: float(score) for cid, score, _ in vec_sorted}
 
     # RRF por chunk
     rrf_score = defaultdict(float)
@@ -296,6 +298,8 @@ def compute_rrf_details(lex_sorted, vec_sorted, C=60.0):
             "catn": catn or "(sin categoria)",
             "lex_rank": lex_rank.get(cid),
             "vec_rank": vec_rank.get(cid),
+            "lex_score": lex_score.get(cid),
+            "vec_score": vec_score.get(cid),
             "rrf_score": sc,
             "doc": d,
         })
@@ -324,7 +328,8 @@ def get_context_docs_with_soft_routing(
     topk_lex=80,
     topk_vec=80,
     final_k=12,
-    print_debug=False
+    print_debug=False,
+    return_debug=False,
 ):
     # Pasada ancha (más docs) para estimar distribución de categorías
     pre, dbg_post = hybrid_retrieve(
@@ -350,6 +355,11 @@ def get_context_docs_with_soft_routing(
 
     SOFT_ROUTE_THRESHOLD = 0.55
 
+    def _maybe_debug(docs, dbg):
+        if return_debug:
+            return docs, dbg
+        return docs
+
     if catn and p >= SOFT_ROUTE_THRESHOLD:
         print(f"→ Soft routing activado: {catn} con {p:.2%}")
         focused, dbg_post = hybrid_retrieve(
@@ -367,7 +377,7 @@ def get_context_docs_with_soft_routing(
             print_cat_weights(dbg_post["cat_weights"], title="PESOS POST (restrict)")
             print_rrf_top(dbg_post["details"], title="TOP POST (restrict)")
 
-        return focused
+        return _maybe_debug(focused, dbg_post)
 
     ##------------------------------------------------------------------------------------
 
@@ -392,7 +402,7 @@ def get_context_docs_with_soft_routing(
             print_cat_weights(dbg_boost["cat_weights"], title="PESOS POST (boost alias)")
             print_rrf_top(dbg_boost["details"], title="TOP POST (boost alias)")
 
-        return boosted
+        return _maybe_debug(boosted, dbg_boost)
 
     ##-----------------------------------------------------------------
     
@@ -400,7 +410,27 @@ def get_context_docs_with_soft_routing(
     if print_debug:
         print("→ Soft routing NO activado; ninguna categoría domina.")
 
-    return pre[:final_k]
+    trimmed = pre[:final_k]
+    # Recortar details al mismo top-k final.
+    if return_debug and isinstance(dbg_post, dict) and dbg_post.get("details"):
+        keep = {getattr(d, "metadata", {}).get("chunk_id") for d in trimmed}
+        keep |= {
+            (getattr(d, "metadata", {}) or {}).get("id")
+            for d in trimmed
+        }
+        # Preferir ids reales de Document.metadata.chunk_id
+        keep_ids = set()
+        for d in trimmed:
+            meta = getattr(d, "metadata", None) or {}
+            cid = meta.get("chunk_id") or meta.get("id")
+            if cid is not None:
+                keep_ids.add(cid)
+        if keep_ids:
+            dbg_post = dict(dbg_post)
+            dbg_post["details"] = [
+                row for row in dbg_post["details"] if row.get("chunk_id") in keep_ids
+            ]
+    return _maybe_debug(trimmed, dbg_post)
 
 #--------------------------------------------------------------------------------------
 # DEBUG PRINTS

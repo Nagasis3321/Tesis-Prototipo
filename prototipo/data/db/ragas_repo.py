@@ -328,6 +328,10 @@ def apply_ragas_update(session: Session, score_id: str, ragas: dict[str, Any]) -
     row = session.get(LabRagasScore, score_id)
     if row is None:
         return None
+    # No pisar un ready (o ready_fallback) ya calculado con un reintento tardío.
+    current = str(row.status or "")
+    if current in {"ready", "ready_fallback"}:
+        return score_out(row)
     row.status = str(ragas.get("status") or row.status)
     row.source = str(ragas.get("source") or row.source)
     row.judge_model = ragas.get("judge_model")

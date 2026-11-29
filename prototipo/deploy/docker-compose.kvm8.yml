@@ -1,0 +1,75 @@
+# Perfil optimizado para Hostinger KVM 8 (8 vCPU / 32 GB) + medición de capacidad.
+# Uso (junto a base + vps + npm):
+#   docker compose -f docker-compose.yml -f docker-compose.vps.yml \
+#     -f docker-compose.npm.yml -f docker-compose.kvm8.yml up -d --build
+#
+# Objetivos: ≥10% menos contención CPU/RAM vs defaults previos (threads 4,
+# RAGAS sync, stream pause, compares sin cupo).
+
+services:
+  api:
+    environment:
+      # Inferencia: 2 hilos × brazo; el semáforo limita pelea entre requests.
+      TESIS_TORCH_NUM_THREADS: ${TESIS_TORCH_NUM_THREADS:-2}
+      # Bajo lock heavy: 6 hilos para Lingua/pruning/DistilBART (KVM8).
+      TESIS_TORCH_HEAVY_THREADS: ${TESIS_TORCH_HEAVY_THREADS:-6}
+      TESIS_LLMLINGUA2_MAX_BATCH: ${TESIS_LLMLINGUA2_MAX_BATCH:-4}
+      OMP_NUM_THREADS: ${OMP_NUM_THREADS:-2}
+      MKL_NUM_THREADS: ${MKL_NUM_THREADS:-2}
+      OPENBLAS_NUM_THREADS: ${OPENBLAS_NUM_THREADS:-2}
+      NUMEXPR_NUM_THREADS: ${NUMEXPR_NUM_THREADS:-2}
+      MALLOC_ARENA_MAX: ${MALLOC_ARENA_MAX:-2}
+      # Capacidad real: no ocultar S5/LLM con answer cache.
+      TESIS_ANSWER_CACHE: ${TESIS_ANSWER_CACHE:-0}
+      # S4/S5 cache ON: reproducible y ahorra CPU en gold repetidas (no salta LLM).
+      TESIS_S4_CACHE: ${TESIS_S4_CACHE:-1}
+      TESIS_S5_CACHE: ${TESIS_S5_CACHE:-1}
+      # Máx compares S5+LLM en vuelo (resto espera). Subir tras ladder en KVM8.
+      TESIS_COMPARE_MAX_INFLIGHT: ${TESIS_COMPARE_MAX_INFLIGHT:-4}
+      # RAGAS fuera del path crítico (barrido / background).
+      PROTOTIPO_RAGAS_SYNC: ${PROTOTIPO_RAGAS_SYNC:-0}
+      # Sin pausa artificial en SSE.
+      TESIS_STREAM_CHUNK_PAUSE_S: ${TESIS_STREAM_CHUNK_PAUSE_S:-0}
+      TESIS_HARDWARE_LABEL: ${TESIS_HARDWARE_LABEL:-Hostinger KVM 8}
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    # Holgura para Postgres/Redis: API no se come todos los vCPU/RAM.
+    mem_limit: 24g
+    cpus: 6.5
+
+  # Cache S4/S5: tope RAM + volatile-lru (protege CONV_SEQ y claves sin TTL).
+  redis:
+    command:
+      [
+        "redis-server",
+        "--save",
+        "",
+        "--appendonly",
+        "no",
+        "--maxmemory",
+        "768mb",
+        "--maxmemory-policy",
+        "volatile-lru",
+        "--loglevel",
+        "warning",
+      ]
+
+  # Postgres acotado: el cuello es API/S5, no la DB del lab.
+  postgres:
+    command:
+      [
+        "postgres",
+        "-c",
+        "shared_buffers=256MB",
+        "-c",
+        "effective_cache_size=2GB",
+        "-c",
+        "work_mem=4MB",
+        "-c",
+        "max_connections=40",
+        "-c",
+        "random_page_cost=1.1",
+      ]

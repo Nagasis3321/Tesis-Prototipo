@@ -11,6 +11,7 @@
       <a class="btn" routerLink="/participante/resumen">Volver al resumen</a>
       <span
         class="finish-wrap"
+        data-tour="finish"
         [class.blocked]="!overall"
         [attr.title]="!overall ? 'Responde las preguntas de cierre de esta página para poder terminar el test y guardar tus respuestas' : null"
       >
@@ -31,7 +32,7 @@
           <h2>Cerrar el caso</h2>
           <p>Sin este envío la sesión queda incompleta y se puede excluir del corte.</p>
         </header>
-        <div class="panel">
+        <div class="panel" data-tour="scale">
           <p class="note">¿Qué tan útil te resultó el asistente en esta sesión?</p>
           <div class="scale" style="margin-top: 0.5rem">
             @for (n of [1, 2, 3, 4, 5]; track n) {
@@ -39,6 +40,7 @@
             }
           </div>
         </div>
+        <div data-tour="fields">
         <label class="field">
           <span>Qué falló</span>
           <textarea name="failed" [(ngModel)]="failed"></textarea>
@@ -51,12 +53,13 @@
           <span>Comentario</span>
           <textarea name="comment" [(ngModel)]="comment"></textarea>
         </label>
+        </div>
         @if (saved) {
           <p class="thanks-complete">Sesión marcada como completa. Gracias.</p>
         }
       </section>
 
-      <section class="block">
+      <section class="block" data-tour="results">
         <header class="block-head">
           <h2>Resultados del corte</h2>
           <p>

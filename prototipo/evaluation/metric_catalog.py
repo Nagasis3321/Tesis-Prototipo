@@ -86,6 +86,34 @@ RESEARCH_KEYS: tuple[str, ...] = (
     "weighted_ragas",
 )
 
+# Ops / telemetría persistida en metrics_json (admin export + codebook).
+OPS_TELEMETRY_KEYS: tuple[str, ...] = (
+    "host_cpu_pct",
+    "host_ram_pct",
+    "process_rss_mb",
+    "ttft_ms",
+    "llm_tok_s",
+    "llm_retry_count",
+    "llm_retry_backoff_ms",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+    "cost_claude_cache_usd",
+    "redis_evicted_keys",
+    "redis_keyspace_hits",
+    "redis_keyspace_misses",
+    "client_rtt_ms",
+    "dwell_ms",
+    "compare_inflight",
+    "compare_inflight_max",
+    "s4_quality",
+    "s4_score_max",
+    "s4_score_mean",
+    "s4_score_gap_12",
+    "human_faithfulness",
+    "human_answer_relevancy",
+    "human_context_precision",
+)
+
 
 def keys_required_in_glossary() -> tuple[str, ...]:
     seen: list[str] = []
@@ -96,6 +124,7 @@ def keys_required_in_glossary() -> tuple[str, ...]:
         + CAMPAIGN_MEAN_KEYS
         + NON_HUMAN_RAGAS_KEYS
         + RESEARCH_KEYS
+        + OPS_TELEMETRY_KEYS
     ):
         if key not in seen:
             seen.append(key)

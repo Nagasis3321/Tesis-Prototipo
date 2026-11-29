@@ -23,6 +23,17 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "label": "Anthropic Claude Sonnet (compare tesis)",
         "usd_per_m_input": 3.0,
         "usd_per_m_output": 15.0,
+        # Prompt cache: write ~1.25× input, read ~0.1× input (orden de magnitud).
+        "usd_per_m_cache_write": 3.75,
+        "usd_per_m_cache_read": 0.30,
+        "source": "anthropic.com/pricing (orden de magnitud)",
+    },
+    "claude_haiku": {
+        "label": "Anthropic Claude Haiku (compare tesis)",
+        "usd_per_m_input": 1.0,
+        "usd_per_m_output": 5.0,
+        "usd_per_m_cache_write": 1.25,
+        "usd_per_m_cache_read": 0.10,
         "source": "anthropic.com/pricing (orden de magnitud)",
     },
 }
@@ -36,21 +47,33 @@ def cost_usd(
     tokens_out: int,
     *,
     provider: str = DEFAULT_PROVIDER,
+    cache_creation_input_tokens: int = 0,
+    cache_read_input_tokens: int = 0,
 ) -> dict[str, Any]:
     spec = PROVIDERS.get(provider) or PROVIDERS[DEFAULT_PROVIDER]
     tin = max(0, int(tokens_in or 0))
     tout = max(0, int(tokens_out or 0))
+    cache_w = max(0, int(cache_creation_input_tokens or 0))
+    cache_r = max(0, int(cache_read_input_tokens or 0))
     prompt = tin * float(spec["usd_per_m_input"]) / 1_000_000
     completion = tout * float(spec["usd_per_m_output"]) / 1_000_000
+    write_rate = float(spec.get("usd_per_m_cache_write") or spec["usd_per_m_input"])
+    read_rate = float(spec.get("usd_per_m_cache_read") or (0.1 * float(spec["usd_per_m_input"])))
+    cache_write = cache_w * write_rate / 1_000_000
+    cache_read = cache_r * read_rate / 1_000_000
     return {
         "provider": provider,
         "label": spec["label"],
         "source": spec["source"],
         "tokens_in": tin,
         "tokens_out": tout,
+        "cache_creation_input_tokens": cache_w,
+        "cache_read_input_tokens": cache_r,
         "usd_prompt": round(prompt, 8),
         "usd_completion": round(completion, 8),
-        "usd_total": round(prompt + completion, 8),
+        "usd_cache_write": round(cache_write, 8),
+        "usd_cache_read": round(cache_read, 8),
+        "usd_total": round(prompt + completion + cache_write + cache_read, 8),
     }
 
 

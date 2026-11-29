@@ -27,12 +27,17 @@ export function normalizeRagas(raw: unknown): RagasScores | null {
   };
 }
 
+/** ready = juez LLM; ready_fallback = ContentJudge (terminal, filtrable). */
+export function isRagasTerminal(status: string | undefined | null): boolean {
+  return status === "ready" || status === "ready_fallback";
+}
+
 export function ragasMetric(
   ragas: RagasScores | null | undefined,
   key: "faithfulness" | "answer_relevancy" | "context_precision",
 ): number | null {
   const normalized = normalizeRagas(ragas);
-  if (!normalized || normalized.status !== "ready") {
+  if (!normalized || !isRagasTerminal(normalized.status)) {
     return null;
   }
   return asScore(normalized[key]);

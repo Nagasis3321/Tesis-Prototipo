@@ -9,7 +9,8 @@ import { Component, HostBinding, Input } from "@angular/core";
       src="assets/elmisio-logo.png"
       width="64"
       height="64"
-      alt="ElMisio"
+      alt=""
+      aria-hidden="true"
       decoding="async"
     />
   `,

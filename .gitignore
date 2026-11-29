@@ -16,6 +16,9 @@ prototipo/deploy/scripts/vps_prepublic/last_report.json
 prototipo/deploy/scripts/vps_prepublic/last_stress_report.json
 prototipo/deploy/scripts/vps_prepublic/last_integrity_report.json
 prototipo/deploy/scripts/vps_prepublic/last_front_report.json
+prototipo/deploy/scripts/vps_prepublic/last_ladder_report.json
+prototipo/deploy/scripts/vps_prepublic/last_capacity_report.json
+prototipo/deploy/scripts/vps_prepublic/last_capacity_report.md
 prototipo/deploy/scripts/vps_prepublic/vps_admin.env
 prototipo/lab/data/lab_state.json
 prototipo/data/runs/**/*.jsonl

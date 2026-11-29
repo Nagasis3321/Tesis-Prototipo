@@ -3,6 +3,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from "@angular/rou
 import { AdminAuthService } from "../admin-auth.service";
 import { BrandMarkComponent } from "../components/brand-mark/brand-mark.component";
 import { ThemeToggleComponent } from "../components/theme-toggle/theme-toggle.component";
+import { GuidedTourHostComponent } from "../guided-tour/guided-tour-host.component";
 import { LabNavItem } from "../lab-nav";
 import { LabStore } from "../lab.store";
 import { UiStateService } from "../ui-state.service";
@@ -10,7 +11,14 @@ import { UiStateService } from "../ui-state.service";
 @Component({
   selector: "app-shell",
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, BrandMarkComponent, ThemeToggleComponent],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    BrandMarkComponent,
+    ThemeToggleComponent,
+    GuidedTourHostComponent,
+  ],
   templateUrl: "./app-shell.component.html",
   styleUrl: "./app-shell.component.css",
 })

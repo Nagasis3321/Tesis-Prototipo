@@ -7,7 +7,7 @@
     [fill]="true"
     [collapsibleHeader]="true"
   >
-    <div actions class="step-actions">
+    <div actions class="step-actions" data-tour="counter">
       @if (goldComplete()) {
         <button type="button" class="btn" (click)="newChat()" [disabled]="busy || loadingOptions">Nueva charla</button>
         <a class="btn btn-accent" routerLink="/participante/resumen">Continuar al resumen</a>
@@ -25,6 +25,7 @@
                 type="button"
                 class="bubble"
                 [class.reviewable]="answeredPair($index)"
+                [attr.data-tour]="answeredPair($index) ? 'review' : null"
                 [disabled]="!answeredPair($index) || busy || loadingOptions || modalOpen"
                 (click)="openReview($index)"
               >
@@ -70,7 +71,7 @@
         }
 
         @if (lastIsPending() && !loadingOptions && !modalOpen) {
-          <div class="guide inline">
+          <div class="guide inline" data-tour="retry">
             <div class="callout">
               <p><strong>Las respuestas no llegaron.</strong> Reintentá sin mandar otra consulta.</p>
               <span class="arrow" aria-hidden="true">↓</span>
@@ -80,7 +81,7 @@
         }
 
         @if (assigning) {
-          <div class="guide" [class.inline]="session.messages().length">
+          <div class="guide" data-tour="assigning" [class.inline]="session.messages().length">
             <div class="callout">
               <p><strong>Preparando tus consultas.</strong> En un momento aparece la primera de las 10 asignadas.</p>
             </div>
@@ -88,7 +89,7 @@
         }
 
         @if (showGuide() && requiredPrompt()) {
-          <div class="guide" [class.inline]="session.messages().length">
+          <div class="guide" data-tour="guide" [class.inline]="session.messages().length">
             <div class="callout">
               <p>
                 <strong>Consulta {{ goldDone() + 1 }} de {{ goldTotal() }}.</strong>
@@ -101,11 +102,11 @@
         }
 
         @if (goldComplete() && session.turns().length >= goldTotal() && !loadingOptions && !modalOpen) {
-          <p class="unlocked">
+          <p class="unlocked" data-tour="unlocked">
             Ya cumpliste las 10 consultas asignadas. Podés escribir una propia o usar las consultas sugeridas para seguir comparando técnicas.
           </p>
           @if (extraPrompts().length) {
-            <div class="extras">
+            <div class="extras" data-tour="extras">
               @for (prompt of extraPrompts(); track prompt) {
                 <button type="button" class="chip" (click)="askFromCatalog(prompt)" [disabled]="busy || loadingOptions">
                   {{ prompt }}
@@ -121,10 +122,22 @@
       }
 
       <div class="helpers">
-        <button type="button" class="helper mosaic" (click)="openTopics()" [disabled]="busy || loadingOptions || modalOpen">
+        <button
+          type="button"
+          class="helper mosaic"
+          data-tour="helper-topics"
+          (click)="openTopics()"
+          [disabled]="busy || loadingOptions || modalOpen"
+        >
           Temas por los que podés preguntar
         </button>
-        <button type="button" class="helper bank" (click)="openModels()" [disabled]="busy || loadingOptions || modalOpen">
+        <button
+          type="button"
+          class="helper bank"
+          data-tour="helper-bank"
+          (click)="openModels()"
+          [disabled]="busy || loadingOptions || modalOpen"
+        >
           Consultas que podés hacer
         </button>
       </div>
@@ -133,6 +146,7 @@
         <textarea
           #draftBox
           name="draft"
+          data-tour="composer-draft"
           [(ngModel)]="draft"
           rows="1"
           [placeholder]="awaitingGold() ? 'Usá el botón de la consulta asignada' : 'Escribí tu propia pregunta…'"
@@ -142,6 +156,7 @@
         <button
           class="btn btn-accent"
           type="submit"
+          data-tour="composer-send"
           [disabled]="busy || loadingOptions || awaitingGold() || !draft.trim()"
         >
           Enviar

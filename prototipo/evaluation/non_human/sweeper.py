@@ -3,10 +3,10 @@
 Por qué hace falta
 ------------------
 El compare puntúa RAGAS en el request (con timeout) y, si queda pending, encola
-**un** rescore en segundo plano **solo de ese run_id**. `_fill_conversation_ragas`
-solo corre al leer el radar de esa conversación. Si el hilo muere, la API
-reinicia, o la pregunta es vieja (trazas sin fila en `lab_ragas_scores`), el
-hueco **nunca** se vuelve a mirar.
+**un** rescore en segundo plano **solo de ese run_id** (single-flight).
+GET `/v1/compare/ragas` es solo lectura; el botón force/POST dispara scoring.
+Si el hilo muere, la API reinicia, o la pregunta es vieja, este barrido
+recupera huecos `pending/skipped/error`.
 
 Algoritmo (ciclo)
 -----------------
@@ -17,8 +17,8 @@ Cada T segundos, T ∈ [300, 480] (5–8 min; default 360):
    con pregunta+respuesta, orden `at` ASC (las más viejas primero).
    Lote ≤ `batch_limit` (default 24 ≈ 8 preguntas × 3 brazos).
    Agrupar por `run_id` y `ensure_ready_scores` (motor activo + ContentJudge).
-3. Huecos B: trazas con pregunta+respuesta+técnica sin RAGAS ready
-   (`backfill_ragas_onto_traces`: copia de DB o ContentJudge).
+3. Huecos B: trazas sin RAGAS del mismo participante
+   (`backfill_ragas_onto_traces`: solo copia DB, sin ContentJudge cruzado).
 4. Contar restantes. Si aún hay pending → próximo ciclo en 45 s (drain).
    Si no hay huecos → dormir T.
 

@@ -175,6 +175,8 @@ class CompareRequest(BaseModel):
     user_id: Optional[int] = 1
     participant_id: Optional[str] = None
     techniques: list[str] = Field(min_length=1, max_length=3)
+    # RTT estimado cliente→API (ms), medido en el navegador si está disponible.
+    client_rtt_ms: Optional[int] = Field(default=None, ge=0, le=600_000)
 
     @model_validator(mode="after")
     def require_text(self) -> "CompareRequest":
@@ -250,6 +252,10 @@ class CompareChoiceRequest(BaseModel):
     conversation_id: Optional[int] = None
     choice: Literal["A", "B", "C"]
     participant_id: Optional[str] = None
+    # Tiempo mirando A/B/C antes de confirmar (ms) y RTT de red del envío.
+    dwell_ms: Optional[int] = Field(default=None, ge=0, le=3_600_000)
+    client_rtt_ms: Optional[int] = Field(default=None, ge=0, le=600_000)
+    abandoned: Optional[bool] = None
 
 
 class CompareChoiceResponse(BaseModel):

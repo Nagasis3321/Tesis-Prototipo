@@ -292,12 +292,13 @@ class NonHumanAnalysisService:
         elif conversation_id is None:
             updated = self.rescore_pending_from_db()
 
+        terminal = {"ready", "ready_fallback"}
         remaining: list[dict[str, Any]] = []
         if run_id:
             remaining = [
                 row
                 for row in store.list_ragas(run_id=run_id, limit=50)
-                if (row.get("status") or "") != "ready"
+                if (row.get("status") or "") not in terminal
             ]
         elif conversation_id is not None:
             remaining = [
@@ -311,7 +312,7 @@ class NonHumanAnalysisService:
         if not remaining:
             return updated
 
-        # Primero el motor activo; lo que no quede ready → ContentJudge.
+        # Primero el motor activo; lo que no quede ready → ContentJudge (ready_fallback).
         still: list[dict[str, Any]] = []
         for row in remaining:
             try:
@@ -351,6 +352,8 @@ class NonHumanAnalysisService:
                 extras = dict(ragas.get("extras") or {})
                 extras["fallback_after"] = row.get("status") or "pending"
                 ragas["extras"] = extras
+                # Distinguible del juez LLM: no contaminar agregados de tesis.
+                ragas["status"] = "ready_fallback"
                 refreshed = store.update_ragas_score(str(row["score_id"]), ragas)
                 if refreshed:
                     updated.append(refreshed)

@@ -24,10 +24,13 @@ ENV HUGGINGFACE_HUB_CACHE=/app/.hf-cache
 ENV TRANSFORMERS_CACHE=/app/.hf-cache
 ENV SENTENCE_TRANSFORMERS_HOME=/app/.hf-cache
 ENV TOKENIZERS_PARALLELISM=false
-ENV OMP_NUM_THREADS=4
-ENV MKL_NUM_THREADS=4
-ENV OPENBLAS_NUM_THREADS=4
-ENV TESIS_TORCH_NUM_THREADS=4
+ENV OMP_NUM_THREADS=2
+ENV MKL_NUM_THREADS=2
+ENV OPENBLAS_NUM_THREADS=2
+ENV NUMEXPR_NUM_THREADS=2
+ENV TESIS_TORCH_NUM_THREADS=2
+# Menos arenas glibc → menos RSS bajo threads de torch/OMP.
+ENV MALLOC_ARENA_MAX=2
 
 # MiniLM (S4) + SentenceTransformer (pruning) en esta capa: rebuilds de código no re-descargan.
 RUN python -c "from langchain_huggingface import HuggingFaceEmbeddings as E; E(model_name='sentence-transformers/all-MiniLM-L6-v2')" \
