@@ -229,14 +229,56 @@ def _pack_useful(items: list[SentenceUnit], max_tokens: int) -> list[SentenceUni
     return sorted(kept, key=lambda s: s.order)
 
 
+def _local_snapshot_path(model_name: str) -> str | None:
+    """Resuelve snapshot en $HF_HOME/hub o $HF_HOME (layouts viejos/nuevos)."""
+    from pathlib import Path
+
+    slug = "models--" + model_name.replace("/", "--")
+    roots: list[Path] = []
+    hf_home = (os.environ.get("HF_HOME") or "").strip()
+    hub = (os.environ.get("HUGGINGFACE_HUB_CACHE") or "").strip()
+    if hub:
+        roots.append(Path(hub))
+    if hf_home:
+        roots.append(Path(hf_home) / "hub")
+        roots.append(Path(hf_home))
+    roots.append(Path("/app/.hf-cache/hub"))
+    roots.append(Path("/app/.hf-cache"))
+    seen: set[str] = set()
+    for root in roots:
+        key = str(root)
+        if key in seen:
+            continue
+        seen.add(key)
+        snaps = root / slug / "snapshots"
+        if not snaps.is_dir():
+            continue
+        children = sorted(p for p in snaps.iterdir() if p.is_dir())
+        if children:
+            return str(children[-1])
+    return None
+
+
 @lru_cache(maxsize=2)
 def _load_seq2seq(model_name: str, local_files_only: bool):
     """Carga perezosa tokenizer+modelo. Cache en proceso; no toca Docker."""
     from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=local_files_only)
-    model = AutoModelForSeq2SeqLM.from_pretrained(model_name, local_files_only=local_files_only)
-    return tokenizer, model
+    try:
+        tokenizer = AutoTokenizer.from_pretrained(
+            model_name, local_files_only=local_files_only
+        )
+        model = AutoModelForSeq2SeqLM.from_pretrained(
+            model_name, local_files_only=local_files_only
+        )
+        return tokenizer, model
+    except OSError:
+        local = _local_snapshot_path(model_name)
+        if not local:
+            raise
+        tokenizer = AutoTokenizer.from_pretrained(local, local_files_only=True)
+        model = AutoModelForSeq2SeqLM.from_pretrained(local, local_files_only=True)
+        return tokenizer, model
 
 
 def warm_seq2seq(model_name: str = _DEFAULT_MODEL) -> str:

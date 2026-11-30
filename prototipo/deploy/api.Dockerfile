@@ -17,11 +17,18 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu \
     && grep -ivE '^torch([=<>]|[[:space:]]|$)' /tmp/Requirements.txt > /tmp/Requirements.notorch.txt \
     && pip install --no-cache-dir -r /tmp/Requirements.notorch.txt \
-    && pip install --no-cache-dir -r /tmp/requirements-s-phases.txt
+    && pip install --no-cache-dir -r /tmp/requirements-s-phases.txt \
+    # Reafirmar stack HF coherente: ST 5.1 + CrossEncoder/DistilBART.
+    && pip install --no-cache-dir --force-reinstall \
+        "transformers==4.55.1" \
+        "huggingface-hub==0.34.4" \
+        "tokenizers==0.21.4" \
+        "datasets==2.21.0" \
+        "ragas==0.2.15"
 
+# HF_HOME solo: el hub vive en $HF_HOME/hub (layout canónico).
+# No pisar HUGGINGFACE_HUB_CACHE/TRANSFORMERS_CACHE al mismo path: rompe local_files_only.
 ENV HF_HOME=/app/.hf-cache
-ENV HUGGINGFACE_HUB_CACHE=/app/.hf-cache
-ENV TRANSFORMERS_CACHE=/app/.hf-cache
 ENV SENTENCE_TRANSFORMERS_HOME=/app/.hf-cache
 ENV TOKENIZERS_PARALLELISM=false
 ENV OMP_NUM_THREADS=2

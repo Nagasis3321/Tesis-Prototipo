@@ -18,12 +18,22 @@ openai>=1.40.0
 anthropic>=0.40.0
 
 # S7 — evaluación
-ragas>=0.2.10,<0.4
+# ragas/instructor tienden a subir transformers a 5.x y datasets a 5.x.
+# sentence-transformers 5.1 exige transformers<5; datasets>=4 exige
+# huggingface-hub>=1.x, incompatible con transformers 4.55. Pin coherente:
+# ragas>=0.3 exige datasets>=4 → hub>=1.x, incompatible con transformers 4.55/ST.
+ragas>=0.2.10,<0.3
 pandas>=2.2.0
 matplotlib>=3.8.0
 bert-score>=0.3.13
+transformers>=4.41.0,<5.0.0
+huggingface-hub>=0.34.0,<1.0.0
+tokenizers>=0.21.0,<0.23.0
+datasets>=2.14.0,<3.0.0
 
 # S7 — cache caliente del agente gestor de datos (opcional en runtime; fallback memoria)
 sqlalchemy>=2.0.0
 psycopg2-binary>=2.9.9
 redis>=5.0.0
+# Telemetría host por traza (ops_metrics); opcional pero recomendada en VPS.
+psutil>=5.9.0

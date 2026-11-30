@@ -66,20 +66,21 @@ if not get("PROTOTIPO_RELEASE"):
 if not get("PROTOTIPO_RAGAS_ENGINE"):
     set_key("PROTOTIPO_RAGAS_ENGINE", "llm")
 
-# Capacidad KVM8: solo si faltan (no pisa secretos ni overrides manuales).
+# Capacidad: defaults conservadores para VPS actual (2 vCPU).
+# En KVM8: subir TESIS_COMPARE_MAX_INFLIGHT / HEAVY_THREADS a mano o con TESIS_COMPOSE_KVM8=1.
 defaults = {
     "TESIS_TORCH_NUM_THREADS": "2",
-    "TESIS_TORCH_HEAVY_THREADS": "6",
-    "TESIS_LLMLINGUA2_MAX_BATCH": "4",
+    "TESIS_TORCH_HEAVY_THREADS": "2",
+    "TESIS_LLMLINGUA2_MAX_BATCH": "2",
     "OMP_NUM_THREADS": "2",
-    "TESIS_COMPARE_MAX_INFLIGHT": "4",
+    "TESIS_COMPARE_MAX_INFLIGHT": "2",
     "PROTOTIPO_RAGAS_SYNC": "0",
     "TESIS_STREAM_CHUNK_PAUSE_S": "0",
     "TESIS_ANSWER_CACHE": "0",
     "TESIS_S4_CACHE": "1",
     "TESIS_S5_CACHE": "1",
     "MALLOC_ARENA_MAX": "2",
-    "TESIS_HARDWARE_LABEL": "Hostinger KVM 8",
+    "TESIS_HARDWARE_LABEL": "Hostinger VPS",
 }
 for key, value in defaults.items():
     if not get(key):

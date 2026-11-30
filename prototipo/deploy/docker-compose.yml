@@ -34,6 +34,11 @@ services:
       TESIS_COMPARE_MAX_INFLIGHT: ${TESIS_COMPARE_MAX_INFLIGHT:-2}
       PROTOTIPO_RAGAS_SYNC: ${PROTOTIPO_RAGAS_SYNC:-0}
       TESIS_STREAM_CHUNK_PAUSE_S: ${TESIS_STREAM_CHUNK_PAUSE_S:-0}
+      # Layout canónico HF: pesos en $HF_HOME/hub (no apuntar CACHE=HF_HOME).
+      HF_HOME: /app/.hf-cache
+      HUGGINGFACE_HUB_CACHE: /app/.hf-cache/hub
+      TRANSFORMERS_CACHE: /app/.hf-cache/hub
+      SENTENCE_TRANSFORMERS_HOME: /app/.hf-cache
       ELMISIO_BACKEND_ROOT: /app/ChatBot_ElMisio-GitLab/backend
       TESIS_DATABASE_URL: postgresql://tesis:tesis@postgres:5432/tesis_lab
       TESIS_REDIS_URL: redis://redis:6379/0
