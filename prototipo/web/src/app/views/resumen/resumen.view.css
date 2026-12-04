@@ -239,11 +239,61 @@
   color: var(--muted);
 }
 
+.query-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.25rem;
+}
+
+.query-nav .query-count {
+  margin: 0;
+  min-width: 3.5rem;
+  text-align: center;
+}
+
+.nav-arrow {
+  display: inline-grid;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 1.15rem;
+  line-height: 1;
+  color: var(--text);
+  background: var(--bg-inset);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.nav-arrow:hover:not(:disabled),
+.nav-arrow:focus-visible:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  outline: none;
+}
+
+.nav-arrow:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .query-head h2 {
   margin: 0;
   font-size: 1.05rem;
   font-weight: 650;
   line-height: 1.35;
+}
+
+.cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
 }
 
 .answers-meta {
@@ -252,6 +302,72 @@
   align-items: center;
   justify-content: flex-end;
   gap: 0.45rem;
+}
+
+.vistas-wrap {
+  position: relative;
+}
+
+.vistas-btn.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-card));
+}
+
+.vistas-menu {
+  position: absolute;
+  top: calc(100% + 0.3rem);
+  right: 0;
+  z-index: 20;
+  min-width: 9.5rem;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.35rem;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-card);
+}
+
+.vistas-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  width: 100%;
+  margin: 0;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-align: left;
+  color: var(--text);
+  background: var(--bg-inset);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0.4rem 0.55rem;
+  cursor: pointer;
+  min-height: 2.25rem;
+  --opt: var(--accent);
+}
+
+.vistas-menu button[data-slot="a"] {
+  --opt: var(--series-a);
+}
+
+.vistas-menu button[data-slot="b"] {
+  --opt: var(--series-b);
+}
+
+.vistas-menu button[data-slot="c"] {
+  --opt: var(--series-c);
+}
+
+.vistas-menu button.on {
+  border-color: color-mix(in srgb, var(--opt) 55%, var(--line-strong));
+  background: color-mix(in srgb, var(--opt) 18%, var(--bg-card));
+}
+
+.vistas-opt {
+  font-size: 0.7rem;
+  opacity: 0.8;
 }
 
 .detail-scroll {

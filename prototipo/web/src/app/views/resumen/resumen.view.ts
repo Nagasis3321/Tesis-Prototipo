@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, inject, signal } from "@angular/core";
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { RouterLink } from "@angular/router";
 import { ChatService } from "../../chat.service";
@@ -70,6 +70,9 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   protected readonly optionsExpanded = signal(true);
   /** Sección de gráfico / info RAGAS expandida. */
   protected readonly chartExpanded = signal(false);
+  /** Índice 0-based de Vista 1/2/3 en el radar. */
+  protected readonly radarVista = signal(0);
+  protected readonly vistasOpen = signal(false);
   protected readonly ragasBusy = signal(false);
   protected readonly ragasBusyId = signal<number | null>(null);
   /** conversationIds encolados para cálculo forzado (FIFO, uno a la vez). */
@@ -79,6 +82,29 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   private ragasTimer: ReturnType<typeof setInterval> | null = null;
   private ragasTries = 0;
   private ragasPumping = false;
+  private vistaTurnKey = "";
+
+  constructor() {
+    effect(() => {
+      const turn = this.current();
+      const idx = this.selectedIndex();
+      const key = `${idx}:${turn?.conversationId ?? turn?.question ?? ""}`;
+      if (key === this.vistaTurnKey) {
+        return;
+      }
+      this.vistaTurnKey = key;
+      this.vistasOpen.set(false);
+      if (!turn) {
+        this.radarVista.set(0);
+        return;
+      }
+      const opts = this.optionsOf(turn);
+      const chosen = turn.choice
+        ? opts.findIndex((opt) => opt.label === turn.choice)
+        : -1;
+      this.radarVista.set(chosen >= 0 ? chosen : 0);
+    });
+  }
 
   protected readonly items = computed((): SessionTurn[] => {
     this.ragasTick();
@@ -114,21 +140,6 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
       }
     }
     return [...ids].sort((a, b) => methodLabel(a).localeCompare(methodLabel(b), "es"));
-  });
-
-  protected readonly rotationLine = computed((): string => {
-    const n = this.sessionMethods().length;
-    const q = this.items().length;
-    if (!q) {
-      return "";
-    }
-    if (n <= 1) {
-      return "Todavía solo aparece una política; con más consultas gold la terna rota.";
-    }
-    if (n < 6) {
-      return `En ${q} consulta${q === 1 ? "" : "s"} ya se usaron ${n} de las 6 políticas (ternas distintas por pregunta).`;
-    }
-    return `En ${q} consulta${q === 1 ? "" : "s"} se cubrieron las 6 políticas del experimento.`;
   });
 
   /** Aviso solo si hay consultas y alguna opción aún no tiene RAGAS ready. */
@@ -341,6 +352,34 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
     this.selectedIndex.set(index);
   }
 
+  canGoPrev(): boolean {
+    return this.selectedIndex() > 0;
+  }
+
+  canGoNext(): boolean {
+    return this.selectedIndex() < this.items().length - 1;
+  }
+
+  goRelative(delta: number): void {
+    const next = this.selectedIndex() + delta;
+    if (next < 0 || next >= this.items().length) {
+      return;
+    }
+    this.selectTurn(next);
+  }
+
+  toggleVistasMenu(): void {
+    this.vistasOpen.update((open) => !open);
+  }
+
+  setRadarVista(index: number): void {
+    this.radarVista.set(Math.max(0, index));
+    this.vistasOpen.set(false);
+    if (!this.chartExpanded()) {
+      this.chartExpanded.set(true);
+    }
+  }
+
   shortTitle(question: string): string {
     const title = this.questionTitle(question);
     return title.length > 48 ? `${title.slice(0, 46)}…` : title;
@@ -422,6 +461,7 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
       methodId: opt.methodId,
       ragas: opt.ragas ?? null,
       chosen: opt.label === turn.choice,
+      answer: opt.answer || turn.answer || "",
       tokensReceived: opt.tokensReceived,
       tokensReducedTo: opt.tokensReducedTo,
       tokensCut: opt.tokensCut,

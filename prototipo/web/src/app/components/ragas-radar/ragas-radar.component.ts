@@ -2,12 +2,15 @@ import { Component, Input, OnChanges } from "@angular/core";
 import { RagasScores } from "../../api.types";
 import { methodLabel } from "../../method-label";
 import { normalizeRagas, ragasMetric } from "../../ragas-normalize";
+import { displayAnswer } from "../../text-display";
+import { AnswerRichTextComponent } from "../answer-rich-text/answer-rich-text.component";
 
 export interface RagasRadarSeries {
   label: string;
   methodId: string | null;
   ragas?: RagasScores | null;
   chosen?: boolean;
+  answer?: string | null;
   tokensReceived?: number | null;
   tokensReducedTo?: number | null;
   tokensCut?: number | null;
@@ -47,6 +50,7 @@ interface PreparedSeries {
   values: Array<number | null>;
   points: string;
   facts: Array<{ label: string; value: string }>;
+  answer: string;
 }
 
 const AXES: AxisDef[] = [
@@ -60,6 +64,7 @@ const AXES: AxisDef[] = [
 @Component({
   selector: "app-ragas-radar",
   standalone: true,
+  imports: [AnswerRichTextComponent],
   templateUrl: "./ragas-radar.component.html",
   styleUrl: "./ragas-radar.component.css",
   host: { "[class.fill]": "fill" },
@@ -69,9 +74,15 @@ export class RagasRadarComponent implements OnChanges {
   @Input() title = "Comparación RAGAS";
   @Input() revealNames = true;
   @Input() fill = false;
+  /** Índice 0-based controlado desde Resumen (botón Vistas). */
+  @Input() vistaIndex = 0;
 
   compareCount: 2 | 3 = 3;
+  /** Índice 0-based de la opción en detalle (Vista 1/2/3). */
+  focusIndex = 0;
   selectedIds = new Set<string>();
+  sheetExpanded = false;
+  private seriesKey = "";
 
   readonly axes = AXES;
   /** Margen extra para que Fidelidad / Relevancia / Velocidad no se recorten. */
@@ -99,24 +110,34 @@ export class RagasRadarComponent implements OnChanges {
     this.refreshVisible();
   }
 
-  toggleSeries(id: string): void {
-    const next = new Set(this.selectedIds);
-    if (next.has(id)) {
-      if (next.size <= 2) {
-        return;
-      }
-      next.delete(id);
-    } else {
-      if (next.size >= this.compareCount) {
-        const drop = [...next].find((item) => item !== id);
-        if (drop) {
-          next.delete(drop);
-        }
-      }
-      next.add(id);
+  setVista(index: number): void {
+    if (index < 0 || index >= this.prepared.length || this.focusIndex === index) {
+      return;
     }
-    this.selectedIds = next;
+    this.focusIndex = index;
+    this.sheetExpanded = false;
+    this.ensureFocusSelected();
     this.refreshVisible();
+  }
+
+  vistaLabel(index: number): string {
+    return `Vista ${index + 1}`;
+  }
+
+  toggleSheet(): void {
+    this.sheetExpanded = !this.sheetExpanded;
+  }
+
+  collapseSheet(): void {
+    this.sheetExpanded = false;
+  }
+
+  focused(): PreparedSeries | null {
+    return this.prepared[this.focusIndex] ?? this.prepared[0] ?? null;
+  }
+
+  isFocus(id: string): boolean {
+    return this.focused()?.id === id;
   }
 
   isSelected(id: string): boolean {
@@ -172,9 +193,22 @@ export class RagasRadarComponent implements OnChanges {
     return "RAGAS sigue calculándose. El 0 del gráfico no es una nota: fidelidad, relevancia y precisión aparecen como — hasta que el juez termine.";
   }
 
+  answerPeek(row: PreparedSeries): string {
+    const text = (row.answer || "").replace(/\s+/g, " ").trim();
+    if (!text) {
+      return "Sin texto de respuesta para esta opción.";
+    }
+    if (text.length <= 96) {
+      return text;
+    }
+    return `${text.slice(0, 96).trim()}…`;
+  }
+
   private rebuild(): void {
     const items = (this.series || []).slice(0, 3);
-    const latencies = items.map((item) => this.totalMs(item)).filter((ms): ms is number => ms != null && ms > 0);
+    const latencies = items
+      .map((item) => this.totalMs(item))
+      .filter((ms): ms is number => ms != null && ms > 0);
     const minT = latencies.length ? Math.min(...latencies) : 0;
     this.prepared = items.map((item, index) => {
       const compression = this.compression01(item);
@@ -208,12 +242,27 @@ export class RagasRadarComponent implements OnChanges {
         values,
         points: this.polygon(plotValues),
         facts: this.factsFor(item, compression, total),
+        answer: displayAnswer(item.answer || ""),
       };
     });
     this.anyRagasReady = this.prepared.some((row) => row.ragasReady);
     this.compareCount = this.prepared.length >= 3 ? this.compareCount : 2;
     if (this.prepared.length < 2) {
       this.compareCount = 2;
+    }
+    const nextKey = this.prepared.map((row) => row.id).join("|");
+    const seriesChanged = nextKey !== this.seriesKey;
+    this.seriesKey = nextKey;
+    if (seriesChanged) {
+      this.sheetExpanded = false;
+    }
+    const max = Math.max(0, this.prepared.length - 1);
+    const nextFocus = Math.max(0, Math.min(Number(this.vistaIndex) || 0, max));
+    if (nextFocus !== this.focusIndex) {
+      this.focusIndex = nextFocus;
+      this.sheetExpanded = false;
+    } else if (this.focusIndex > max) {
+      this.focusIndex = max;
     }
     this.syncSelection(true);
     this.rings = [0.33, 0.66, 1].map((scale) => this.polygon(AXES.map(() => scale)));
@@ -222,7 +271,7 @@ export class RagasRadarComponent implements OnChanges {
       return { x2: x, y2: y };
     });
     this.axisLabels = AXES.map((axis, i) => {
-      const [x, y] = this.point(1.16, i);
+      const [x, y] = this.point(1.18, i);
       return { x, y, title: axis.title };
     });
     this.refreshVisible();
@@ -294,15 +343,18 @@ export class RagasRadarComponent implements OnChanges {
       return;
     }
     const max = Math.min(this.compareCount, ids.length);
+    const focusId = this.prepared[this.focusIndex]?.id ?? ids[0];
     const preferred = [
+      focusId,
       ...this.prepared.filter((row) => row.chosen).map((row) => row.id),
       ...ids,
     ];
     const unique: string[] = [];
     for (const id of preferred) {
-      if (!unique.includes(id)) {
-        unique.push(id);
+      if (!id || !ids.includes(id) || unique.includes(id)) {
+        continue;
       }
+      unique.push(id);
       if (unique.length >= max) {
         break;
       }
@@ -319,6 +371,9 @@ export class RagasRadarComponent implements OnChanges {
       return;
     }
     const kept = [...this.selectedIds].filter((id) => ids.includes(id));
+    if (!kept.includes(focusId)) {
+      kept.unshift(focusId);
+    }
     for (const id of unique) {
       if (kept.length >= max) {
         break;
@@ -328,6 +383,25 @@ export class RagasRadarComponent implements OnChanges {
       }
     }
     this.selectedIds = new Set(kept.slice(0, max));
+  }
+
+  private ensureFocusSelected(): void {
+    const focusId = this.prepared[this.focusIndex]?.id;
+    if (!focusId) {
+      return;
+    }
+    const next = new Set(this.selectedIds);
+    if (next.has(focusId)) {
+      return;
+    }
+    if (next.size >= this.compareCount) {
+      const drop = [...next].find((id) => id !== focusId);
+      if (drop) {
+        next.delete(drop);
+      }
+    }
+    next.add(focusId);
+    this.selectedIds = next;
   }
 
   private refreshVisible(): void {

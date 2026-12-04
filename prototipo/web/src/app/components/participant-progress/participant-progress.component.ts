@@ -5,7 +5,6 @@ import { TourViewId } from "../../guided-tour/guided-tour.steps";
 import { UiTourBypassService } from "../../guided-tour/ui-tour-bypass.service";
 import { LabStore } from "../../lab.store";
 import { ParticipantSessionStore } from "../../participant-session.store";
-import { UiStateService } from "../../ui-state.service";
 
 export type ParticipantStep = "ficha" | "chat" | "resumen" | "feedback";
 
@@ -21,15 +20,9 @@ const PATHS: Record<ParticipantStep, string> = {
   standalone: true,
   imports: [],
   template: `
-    <div class="chrome" [class.collapsed]="collapsed()" data-tour="progress">
+    <div class="chrome" data-tour="progress">
       <div class="chrome-bar">
-        <p class="chrome-label">
-          @if (collapsed()) {
-            Paso {{ indexOf(current) + 1 }} · {{ currentLabel() }}
-          } @else {
-            Progreso de la sesión
-          }
-        </p>
+        <p class="chrome-label">Progreso de la sesión</p>
 
         <div class="chrome-actions">
           <button
@@ -46,93 +39,43 @@ const PATHS: Record<ParticipantStep, string> = {
               <span class="guide-hint">recomendada</span>
             }
           </button>
-          <button
-            type="button"
-            class="chrome-bypass"
-            [class.on]="bypass.enabled()"
-            title="TEMPORAL: desbloquea Chat/Resumen/Cierre sin login (sacar después)"
-            (click)="toggleBypass()"
-          >
-            {{ bypass.enabled() ? "Prueba ON" : "Acceso prueba" }}
-          </button>
-          <button
-            type="button"
-            class="chrome-toggle"
-            [attr.aria-expanded]="!collapsed()"
-            [attr.aria-controls]="listId"
-            (click)="toggle()"
-          >
-            {{ collapsed() ? "Expandir" : "Comprimir" }}
-          </button>
           <button type="button" class="chrome-logout" (click)="logout()">
             Cerrar sesión
           </button>
         </div>
       </div>
 
-      @if (!collapsed()) {
-        <ol class="steps" [attr.id]="listId" aria-label="Progreso de la sesión">
-          @for (step of steps; track step.id) {
-            <li
-              [class.on]="step.id === current"
-              [class.done]="isDone(step.id)"
-              [class.ready]="isReady(step.id)"
-              [class.locked]="isLocked(step.id)"
-            >
-              @if (canGo(step.id)) {
-                <button
-                  type="button"
-                  [attr.aria-current]="step.id === current ? 'step' : null"
-                  [attr.title]="hint(step.id)"
-                  (click)="go(step.id)"
-                >
-                  <span class="n">{{ $index + 1 }}</span>
-                  {{ step.label }}
-                </button>
-              } @else {
-                <span
-                  class="idle"
-                  [attr.aria-current]="step.id === current ? 'step' : null"
-                  [attr.title]="hint(step.id)"
-                >
-                  <span class="n">{{ $index + 1 }}</span>
-                  {{ step.label }}
-                </span>
-              }
-            </li>
-          }
-        </ol>
-      } @else {
-        <ol class="steps compact" [attr.id]="listId" aria-label="Progreso de la sesión">
-          @for (step of steps; track step.id) {
-            <li
-              [class.on]="step.id === current"
-              [class.done]="isDone(step.id)"
-              [class.ready]="isReady(step.id)"
-              [class.locked]="isLocked(step.id)"
-            >
-              @if (canGo(step.id)) {
-                <button
-                  type="button"
-                  [attr.aria-current]="step.id === current ? 'step' : null"
-                  [attr.title]="hint(step.id)"
-                  (click)="go(step.id)"
-                >
-                  <span class="n">{{ $index + 1 }}</span>
-                </button>
-              } @else {
-                <span
-                  class="idle"
-                  [attr.aria-current]="step.id === current ? 'step' : null"
-                  [attr.title]="hint(step.id)"
-                >
-                  <span class="n">{{ $index + 1 }}</span>
-                </span>
-              }
-            </li>
-          }
-        </ol>
-      }
+      <ol class="steps" [attr.id]="listId" aria-label="Progreso de la sesión">
+        @for (step of steps; track step.id) {
+          <li
+            [class.on]="step.id === current"
+            [class.done]="isDone(step.id)"
+            [class.ready]="isReady(step.id)"
+            [class.locked]="isLocked(step.id)"
+          >
+            @if (canGo(step.id)) {
+              <button
+                type="button"
+                [attr.aria-current]="step.id === current ? 'step' : null"
+                [attr.title]="hint(step.id)"
+                (click)="go(step.id)"
+              >
+                <span class="n">{{ $index + 1 }}</span>
+                {{ step.label }}
+              </button>
+            } @else {
+              <span
+                class="idle"
+                [attr.aria-current]="step.id === current ? 'step' : null"
+                [attr.title]="hint(step.id)"
+              >
+                <span class="n">{{ $index + 1 }}</span>
+                {{ step.label }}
+              </span>
+            }
+          </li>
+        }
+      </ol>
     </div>
   `,
   styles: `
@@ -157,22 +100,13 @@ const PATHS: Record<ParticipantStep, string> = {
       text-transform: uppercase;
       min-width: 0;
     }
-    .chrome.collapsed .chrome-label {
-      text-transform: none;
-      letter-spacing: 0;
-      color: var(--text);
-      font-size: 0.82rem;
-      font-weight: 600;
-    }
     .chrome-actions {
       display: flex;
       align-items: center;
       gap: 0.4rem;
       flex-shrink: 0;
     }
-    .chrome-toggle,
-    .chrome-logout,
-    .chrome-bypass {
+    .chrome-logout {
       font: inherit;
       font-size: 0.72rem;
       letter-spacing: 0.02em;
@@ -183,14 +117,6 @@ const PATHS: Record<ParticipantStep, string> = {
       padding: 0.25rem 0.7rem;
       cursor: pointer;
       flex-shrink: 0;
-    }
-    .chrome-bypass {
-      color: var(--series-b);
-      border-color: color-mix(in srgb, var(--series-b) 45%, var(--line-strong));
-    }
-    .chrome-bypass.on {
-      background: color-mix(in srgb, var(--series-b) 22%, var(--bg-card));
-      font-weight: 700;
     }
     .chrome-guide {
       display: inline-flex;
@@ -246,12 +172,8 @@ const PATHS: Record<ParticipantStep, string> = {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
-    .chrome-toggle:hover,
-    .chrome-toggle:focus-visible,
     .chrome-logout:hover,
-    .chrome-logout:focus-visible,
-    .chrome-bypass:hover,
-    .chrome-bypass:focus-visible {
+    .chrome-logout:focus-visible {
       border-color: var(--accent);
       color: var(--accent);
       outline: none;
@@ -364,9 +286,7 @@ const PATHS: Record<ParticipantStep, string> = {
         flex-wrap: wrap;
         justify-content: flex-end;
       }
-      .chrome-toggle,
-      .chrome-logout,
-      .chrome-bypass {
+      .chrome-logout {
         min-height: 2.35rem;
         padding: 0.35rem 0.7rem;
       }
@@ -384,14 +304,12 @@ export class ParticipantProgressComponent implements OnChanges {
   private router = inject(Router);
   private lab = inject(LabStore);
   private session = inject(ParticipantSessionStore);
-  private ui = inject(UiStateService);
   protected readonly tour = inject(GuidedTourService);
   protected readonly bypass = inject(UiTourBypassService);
 
   @Input({ required: true }) current: ParticipantStep = "ficha";
 
   readonly listId = "participant-steps";
-  readonly collapsed = this.ui.participantChromeCollapsed;
 
   readonly steps: { id: ParticipantStep; label: string }[] = [
     { id: "ficha", label: "Registro" },
@@ -451,10 +369,6 @@ export class ParticipantProgressComponent implements OnChanges {
       : "Abrir guía de ayuda";
   }
 
-  toggle(): void {
-    this.ui.toggleParticipantChrome();
-  }
-
   startGuide(): void {
     // Chat + modal abierto → prioriza guía del comparador; si no, tour adaptativo de la vista.
     if (
@@ -465,13 +379,6 @@ export class ParticipantProgressComponent implements OnChanges {
       return;
     }
     this.tour.start(this.current as TourViewId);
-  }
-
-  toggleBypass(): void {
-    this.bypass.toggle();
-    if (this.bypass.enabled()) {
-      this.tour.markNewUser();
-    }
   }
 
   logout(): void {

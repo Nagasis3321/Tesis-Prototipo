@@ -1,111 +1,149 @@
-<section class="radar-card" aria-label="Comparación visual RAGAS y compresión">
+<section
+  class="radar-card"
+  [class.sheet-open]="sheetExpanded"
+  aria-label="Comparación visual RAGAS y compresión"
+>
   <header class="head">
     <div>
       <p class="kicker">Comparativa de opciones</p>
       <h3>{{ title }}</h3>
       <p class="lead">
-        Cada color es una opción A/B/C y su técnica. Los cinco ejes (0–100) son fidelidad, relevancia,
-        precisión del contexto, tokens comprimidos y velocidad (menos latencia = más afuera).
+        Cada color es una opción A/B/C y su técnica. La vista activa (botón Vistas arriba) se ve más
+        fuerte; las demás quedan más claras. Los cinco ejes (0–100) son fidelidad, relevancia,
+        precisión, compresión y velocidad.
       </p>
     </div>
     @if (prepared.length >= 2) {
-      <div class="modes" role="group" aria-label="Cantidad de opciones en el gráfico">
-        <button type="button" [class.on]="compareCount === 2" (click)="setCompareCount(2)">
-          Ver 2
-        </button>
-        <button
-          type="button"
-          [class.on]="compareCount === 3"
-          [disabled]="prepared.length < 3"
-          (click)="setCompareCount(3)"
-        >
-          Ver 3
-        </button>
+      <div class="toolbar">
+        <div class="modes" role="group" aria-label="Cantidad de opciones en el gráfico">
+          <button type="button" [class.on]="compareCount === 2" (click)="setCompareCount(2)">
+            Ver 2
+          </button>
+          <button
+            type="button"
+            [class.on]="compareCount === 3"
+            [disabled]="prepared.length < 3"
+            (click)="setCompareCount(3)"
+          >
+            Ver 3
+          </button>
+        </div>
       </div>
     }
   </header>
 
-  <div class="layout">
-    <div class="chart-wrap">
-      <svg
-        [attr.viewBox]="'0 0 ' + size + ' ' + size"
-        role="img"
-        [attr.aria-label]="title"
-      >
-        @for (ring of rings; track $index) {
-          <polygon class="ring" [attr.points]="ring" />
-        }
-        @for (line of axisLines; track $index) {
-          <line
-            class="spoke"
-            [attr.x1]="center"
-            [attr.y1]="center"
-            [attr.x2]="line.x2"
-            [attr.y2]="line.y2"
-          />
-        }
-        @for (row of visible; track row.id) {
-          @if (row.ready) {
-            <polygon
-              class="area"
-              [attr.data-slot]="row.slot"
-              [attr.points]="row.points"
+  <div class="stage">
+    <div class="layout">
+      <div class="chart-wrap">
+        <svg
+          [attr.viewBox]="'0 0 ' + size + ' ' + size"
+          role="img"
+          [attr.aria-label]="title"
+        >
+          @for (ring of rings; track $index) {
+            <polygon class="ring" [attr.points]="ring" />
+          }
+          @for (line of axisLines; track $index) {
+            <line
+              class="spoke"
+              [attr.x1]="center"
+              [attr.y1]="center"
+              [attr.x2]="line.x2"
+              [attr.y2]="line.y2"
             />
           }
+          @for (row of visible; track row.id) {
+            @if (row.ready) {
+              <polygon
+                class="area"
+                [class.focus]="isFocus(row.id)"
+                [class.dim]="!isFocus(row.id)"
+                [attr.data-slot]="row.slot"
+                [attr.points]="row.points"
+              />
+            }
+          }
+          @for (lab of axisLabels; track lab.title) {
+            <text class="axis" [attr.x]="lab.x" [attr.y]="lab.y">{{ lab.title }}</text>
+          }
+        </svg>
+        @if (!anyRagasReady) {
+          <p class="pending">{{ pendingCopy() }}</p>
         }
-        @for (lab of axisLabels; track lab.title) {
-          <text class="axis" [attr.x]="lab.x" [attr.y]="lab.y">{{ lab.title }}</text>
-        }
-      </svg>
-      @if (!anyRagasReady) {
-        <p class="pending">{{ pendingCopy() }}</p>
+      </div>
+
+      @if (focused(); as row) {
+        <aside class="detail" [attr.data-slot]="row.slot" aria-label="Detalle de la vista activa">
+          <div class="detail-head">
+            <span class="dot" aria-hidden="true"></span>
+            <div class="meta">
+              <strong>Opción {{ row.label }} · {{ row.methodLabel }}</strong>
+              @if (row.chosen) {
+                <em>Elegida por vos</em>
+              }
+            </div>
+          </div>
+
+          <dl class="scores" aria-label="Métricas del gráfico">
+            @for (axis of axes; track axis.key; let i = $index) {
+              <div>
+                <dt>{{ axis.title }}</dt>
+                <dd [class.na]="axisPending(row, i)">{{ axisDisplay(row, i) }}</dd>
+              </div>
+            }
+          </dl>
+
+          <dl class="facts" aria-label="Ficha técnica">
+            @for (fact of row.facts; track fact.label) {
+              <div>
+                <dt>{{ fact.label }}</dt>
+                <dd>{{ fact.value }}</dd>
+              </div>
+            }
+          </dl>
+
+          @if (row.status !== "ready") {
+            <p class="muted">{{ statusLabel(row) }}</p>
+          }
+        </aside>
       }
     </div>
 
-    <aside class="legend">
-      <p class="legend-title">Opciones, técnica y ficha</p>
-      <ul>
-        @for (row of prepared; track row.id) {
-          <li>
-            <button
-              type="button"
-              class="swatch"
-              [attr.data-slot]="row.slot"
-              [class.on]="isSelected(row.id)"
-              [class.chosen]="row.chosen"
-              [disabled]="prepared.length < 2"
-              (click)="toggleSeries(row.id)"
-            >
-              <span class="dot"></span>
-              <span class="meta">
-                <strong>Opción {{ row.label }} · {{ row.methodLabel }}</strong>
-                @if (row.chosen) {
-                  <em>Elegida por vos</em>
-                }
-              </span>
-            </button>
-            <dl class="scores">
-              @for (axis of axes; track axis.key; let i = $index) {
-                <div>
-                  <dt>{{ axis.title }}</dt>
-                  <dd [class.na]="axisPending(row, i)">{{ axisDisplay(row, i) }}</dd>
-                </div>
-              }
-            </dl>
-            <dl class="facts">
-              @for (fact of row.facts; track fact.label) {
-                <div>
-                  <dt>{{ fact.label }}</dt>
-                  <dd>{{ fact.value }}</dd>
-                </div>
-              }
-            </dl>
-            @if (row.status !== "ready") {
-              <p class="muted">{{ statusLabel(row) }}</p>
+    @if (focused(); as row) {
+      <div
+        class="answer-sheet"
+        [class.expanded]="sheetExpanded"
+        [attr.data-slot]="row.slot"
+      >
+        <button
+          type="button"
+          class="sheet-handle"
+          [attr.aria-expanded]="sheetExpanded"
+          [attr.aria-controls]="'radar-answer-' + row.id"
+          (click)="toggleSheet()"
+        >
+          <span class="handle-bar" aria-hidden="true"></span>
+          <span class="sheet-title">
+            Respuesta · Opción {{ row.label }}
+            <span class="sheet-hint">{{ sheetExpanded ? "Bajar" : "Subir" }}</span>
+          </span>
+          @if (!sheetExpanded) {
+            <span class="sheet-peek">{{ answerPeek(row) }}</span>
+          }
+        </button>
+        @if (sheetExpanded) {
+          <div class="sheet-body" [id]="'radar-answer-' + row.id">
+            @if (row.answer) {
+              <app-answer-rich-text [text]="row.answer" />
+            } @else {
+              <p class="muted">Sin texto de respuesta para esta opción.</p>
             }
-          </li>
+            <button type="button" class="sheet-close" (click)="collapseSheet()">
+              Bajar respuesta
+            </button>
+          </div>
         }
-      </ul>
-    </aside>
+      </div>
+    }
   </div>
 </section>

@@ -8,7 +8,7 @@
     [fill]="true"
     [collapsibleHeader]="true"
   >
-    <div actions data-tour="cta">
+    <div actions class="cta-actions" data-tour="cta">
       <a class="btn" routerLink="/participante/chat">Volver al chat</a>
       <a class="btn btn-accent" routerLink="/participante/feedback">Ir al cierre</a>
     </div>
@@ -27,7 +27,6 @@
             <p class="kicker">{{ items().length }} preguntas</p>
             @if (sessionMethods().length) {
               <div class="session-rot" aria-label="Políticas usadas en la sesión">
-                <p class="session-rot-line">{{ rotationLine() }}</p>
                 <div class="session-chips">
                   @for (id of sessionMethods(); track id) {
                     <span class="tech-chip session" [title]="id">{{ methodShortLabel(id) }}</span>
@@ -84,7 +83,27 @@
           @if (current(); as turn) {
             <header class="query-head">
               <div>
-                <p class="kicker">{{ selectedIndex() + 1 }} / {{ items().length }}</p>
+                <div class="query-nav" aria-label="Navegar preguntas">
+                  <button
+                    type="button"
+                    class="nav-arrow"
+                    aria-label="Pregunta anterior"
+                    [disabled]="!canGoPrev()"
+                    (click)="goRelative(-1)"
+                  >
+                    ‹
+                  </button>
+                  <p class="kicker query-count">{{ selectedIndex() + 1 }} / {{ items().length }}</p>
+                  <button
+                    type="button"
+                    class="nav-arrow"
+                    aria-label="Pregunta siguiente"
+                    [disabled]="!canGoNext()"
+                    (click)="goRelative(1)"
+                  >
+                    ›
+                  </button>
+                </div>
                 <h2>{{ turn.question }}</h2>
                 @if (methodsOf(turn).length) {
                   <p class="turn-methods">
@@ -102,18 +121,43 @@
                 @if (turn.utilidad && turn.completitud) {
                   <span class="muted">Útil {{ turn.utilidad }}/5 · completa {{ turn.completitud }}/5</span>
                 }
-                <button
-                  type="button"
-                  class="stats-btn ragas-btn"
-                  [disabled]="ragasButtonDisabled(turn)"
-                  [attr.aria-busy]="ragasBusyId() === turn.conversationId"
-                  (click)="forceRagas(turn)"
-                >
-                  {{ ragasButtonLabel(turn) }}
-                </button>
                 <button type="button" class="stats-btn" (click)="openStats(turn, selectedIndex())">
                   Ficha técnica
                 </button>
+                <div class="vistas-wrap">
+                  <button
+                    type="button"
+                    class="stats-btn vistas-btn"
+                    [class.on]="vistasOpen()"
+                    [attr.aria-expanded]="vistasOpen()"
+                    aria-controls="resumen-vistas-menu"
+                    (click)="toggleVistasMenu()"
+                  >
+                    Vistas
+                  </button>
+                  @if (vistasOpen()) {
+                    <div
+                      id="resumen-vistas-menu"
+                      class="vistas-menu"
+                      role="menu"
+                      aria-label="Vista del gráfico"
+                    >
+                      @for (opt of optionsOf(turn); track opt.label; let i = $index) {
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          [attr.aria-checked]="radarVista() === i"
+                          [class.on]="radarVista() === i"
+                          [attr.data-slot]="seriesSlot(opt.label)"
+                          (click)="setRadarVista(i)"
+                        >
+                          Vista {{ i + 1 }}
+                          <span class="vistas-opt">{{ opt.label }}</span>
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
               </div>
             </header>
 
@@ -279,6 +323,7 @@
                       [series]="radarSeries(turn)"
                       [title]="'RAGAS + compresión · ' + shortTitle(turn.question)"
                       [revealNames]="true"
+                      [vistaIndex]="radarVista()"
                     />
                   } @else {
                     <div class="radar-fallback">
