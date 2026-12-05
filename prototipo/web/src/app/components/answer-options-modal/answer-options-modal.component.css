@@ -49,6 +49,7 @@ header {
   margin-top: -0.15rem;
 }
 
+.guide-btn,
 .dismiss {
   flex-shrink: 0;
   font: inherit;
@@ -60,6 +61,81 @@ header {
   border-radius: 10px;
   padding: 0.45rem 0.7rem;
   cursor: pointer;
+}
+
+.guide-btn.on {
+  border-color: #10a37f;
+  color: #9ad7c4;
+  background: color-mix(in srgb, #10a37f 16%, #1f1f1f);
+}
+
+.guide-panel {
+  flex-shrink: 0;
+  margin-top: 0.75rem;
+  padding: 0.85rem 1rem 0.95rem;
+  border-radius: 14px;
+  background: #1a1a1a;
+  border: 1px solid #3a3a3a;
+  max-height: min(42dvh, 22rem);
+  overflow: auto;
+}
+
+.guide-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.55rem;
+}
+
+.guide-head h3 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 650;
+}
+
+.guide-close {
+  flex-shrink: 0;
+  font: inherit;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 10px;
+  border: 1px solid #3a3a3a;
+  background: #212121;
+  color: #ececec;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.guide-body {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.guide-body section h4 {
+  margin: 0 0 0.35rem;
+  font-size: 0.88rem;
+  font-weight: 650;
+  color: #9ad7c4;
+}
+
+.guide-body p,
+.guide-body li {
+  margin: 0 0 0.4rem;
+  color: #b4b4b4;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.guide-body ul {
+  margin: 0.35rem 0 0.45rem;
+  padding-left: 1.15rem;
+}
+
+.guide-body li strong {
+  color: #ececec;
+  font-weight: 650;
 }
 
 .kicker {
@@ -541,9 +617,20 @@ h2 {
     overflow-wrap: anywhere;
   }
 
+  .guide-btn,
   .dismiss {
     min-height: 2.75rem;
     padding: 0.55rem 0.85rem;
+  }
+
+  .header-aside {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .guide-panel {
+    max-height: min(48dvh, 24rem);
+    padding: 0.75rem 0.85rem 0.85rem;
   }
 
   .ends {

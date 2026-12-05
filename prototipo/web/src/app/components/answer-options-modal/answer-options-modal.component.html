@@ -15,11 +15,67 @@
               <app-cube-loader [compact]="true" />
             </div>
           }
+          <button
+            type="button"
+            class="guide-btn"
+            [class.on]="guideOpen"
+            [attr.aria-expanded]="guideOpen"
+            aria-controls="cmp-guide"
+            (click)="toggleGuide()"
+          >
+            Guía
+          </button>
           @if (closable) {
-            <button type="button" class="dismiss" (click)="close()">Volver al chat</button>
+            <button type="button" class="dismiss" (click)="close()">Cerrar</button>
           }
         </div>
       </header>
+
+      @if (guideOpen) {
+        <aside id="cmp-guide" class="guide-panel" role="region" aria-labelledby="cmp-guide-title">
+          <div class="guide-head">
+            <h3 id="cmp-guide-title">Cómo elegir y cómo marcar</h3>
+            <button type="button" class="guide-close" (click)="closeGuide()" aria-label="Cerrar guía">
+              ×
+            </button>
+          </div>
+          <div class="guide-body">
+            <section>
+              <h4>1. Elegí una respuesta a ciegas</h4>
+              <p>
+                Aparecen hasta tres opciones (A, B y C). No sabés qué técnica usó cada una: eso es a
+                propósito. Leé con calma; los datos útiles (organismo, fecha, horario) van marcados.
+              </p>
+              <p>
+                Tocá la opción que más te sirva para hacer el trámite. En el celular, usá A / B / C o
+                las flechas para ver cada respuesta a pantalla completa y después tocá el recuadro
+                para elegirla.
+              </p>
+            </section>
+            <section>
+              <h4>2. Marcá del 1 al 5</h4>
+              <p>
+                Después de elegir, aparecen dos escalas. No hay respuesta correcta: marcá lo que
+                sentís sobre <em>esa</em> opción.
+              </p>
+              <ul>
+                <li>
+                  <strong>¿Te sirve para hacer el trámite?</strong>
+                  1 = poco · 2 = algo · 3 = regular · 4 = bastante · 5 = mucho.
+                </li>
+                <li>
+                  <strong>¿Trae lo necesario (requisitos, lugar, horario)?</strong>
+                  1 = falta · 2 = incompleta · 3 = aceptable · 4 = casi todo · 5 = completa.
+                </li>
+              </ul>
+              <p>
+                Con ambas marcas hechas, tocá «Continuar con esta respuesta» (o «Guardar el cambio»
+                si estás revisando).
+              </p>
+            </section>
+          </div>
+        </aside>
+      }
 
       @if (loading && !answers.length) {
         <div class="status loading">
@@ -29,6 +85,12 @@
         <div class="status">
           @if (error) {
             <p class="err">{{ error }}</p>
+            @if (busyQueue) {
+              <p class="lead">
+                El sistema está atendiendo otras consultas. Esperá unos minutos y tocá
+                «Reintentar».
+              </p>
+            }
           } @else {
             <p class="lead">Todavía no hay respuestas.</p>
           }
@@ -132,7 +194,7 @@
                 @if (loading && !(item.answer || '').trim()) {
                   <div class="pending-block">
                     <span class="pulse" aria-hidden="true"></span>
-                    <p class="pending">La opción {{ item.label }} se escribe acá en cuanto llegue.</p>
+                    <p class="pending">La opción {{ item.label }} se está generando, por favor espere</p>
                   </div>
                 } @else {
                   <app-answer-rich-text [text]="item.answer" />

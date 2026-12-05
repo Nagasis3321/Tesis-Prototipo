@@ -30,6 +30,8 @@ export class AnswerOptionsModalComponent implements OnChanges {
   @Input() answers: CompareAnswer[] = [];
   @Input() loading = false;
   @Input() error = "";
+  /** Cola de compare llena (COMPARE_BUSY): mensaje de reintentar en unos minutos. */
+  @Input() busyQueue = false;
   @Input() picked: AnswerLabel | "" = "";
   @Input() closable = false;
   @Input() reviewing = false;
@@ -44,6 +46,8 @@ export class AnswerOptionsModalComponent implements OnChanges {
   utilidad = 0;
   completitud = 0;
   submitting = false;
+  /** Panel de ayuda: cómo elegir y qué significan las notas 1–5. */
+  guideOpen = false;
   /** Opción visible en el carrusel móvil (un solo recuadro). */
   viewingLabel: AnswerLabel | "" = "";
 
@@ -56,6 +60,7 @@ export class AnswerOptionsModalComponent implements OnChanges {
     }
     if (changes["open"]) {
       this.submitting = false;
+      this.guideOpen = false;
       if (this.open) {
         this.utilidad = this.seedUtilidad || 0;
         this.completitud = this.seedCompletitud || 0;
@@ -64,10 +69,19 @@ export class AnswerOptionsModalComponent implements OnChanges {
   }
 
   close(): void {
-    if (this.loading || !this.closable) {
+    if (!this.closable) {
       return;
     }
+    this.guideOpen = false;
     this.closed.emit();
+  }
+
+  toggleGuide(): void {
+    this.guideOpen = !this.guideOpen;
+  }
+
+  closeGuide(): void {
+    this.guideOpen = false;
   }
 
   view(label: AnswerLabel): void {
