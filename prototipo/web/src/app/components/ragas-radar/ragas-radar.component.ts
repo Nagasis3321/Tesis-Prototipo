@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges } from "@angular/core";
+import { Component, ElementRef, Input, OnChanges, ViewChild } from "@angular/core";
 import { RagasScores } from "../../api.types";
 import { methodLabel } from "../../method-label";
 import { normalizeRagas, ragasMetric } from "../../ragas-normalize";
@@ -77,12 +77,15 @@ export class RagasRadarComponent implements OnChanges {
   /** Índice 0-based controlado desde Resumen (botón Vistas). */
   @Input() vistaIndex = 0;
 
+  @ViewChild("answerSheet") private answerSheetRef?: ElementRef<HTMLElement>;
+
   compareCount: 2 | 3 = 3;
   /** Índice 0-based de la opción en detalle (Vista 1/2/3). */
   focusIndex = 0;
   selectedIds = new Set<string>();
   sheetExpanded = false;
   private seriesKey = "";
+  private scrollSheetPending = false;
 
   readonly axes = AXES;
   /** Margen extra para que Fidelidad / Relevancia / Velocidad no se recorten. */
@@ -125,11 +128,77 @@ export class RagasRadarComponent implements OnChanges {
   }
 
   toggleSheet(): void {
-    this.sheetExpanded = !this.sheetExpanded;
+    const opening = !this.sheetExpanded;
+    this.sheetExpanded = opening;
+    if (opening) {
+      this.queueScrollSheetIntoView();
+    } else {
+      this.scrollSheetPending = false;
+    }
   }
 
   collapseSheet(): void {
     this.sheetExpanded = false;
+    this.scrollSheetPending = false;
+  }
+
+  /** Tras expandir: el sheet ocupa alto en flujo y acerca la vista al contenido. */
+  private queueScrollSheetIntoView(): void {
+    this.scrollSheetPending = true;
+    const run = () => {
+      if (!this.scrollSheetPending) {
+        return;
+      }
+      this.scrollSheetIntoView();
+    };
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        run();
+        // Re-alinea cuando termina la animación de max-height.
+        window.setTimeout(() => {
+          if (!this.scrollSheetPending) {
+            return;
+          }
+          this.scrollSheetPending = false;
+          this.scrollSheetIntoView();
+        }, 240);
+      });
+    });
+  }
+
+  private scrollSheetIntoView(): void {
+    const root = this.answerSheetRef?.nativeElement;
+    if (!root) {
+      return;
+    }
+    const scroller = this.nearestScrollParent(root);
+    if (scroller) {
+      const parentRect = scroller.getBoundingClientRect();
+      const rootRect = root.getBoundingClientRect();
+      const pad = 12;
+      const delta = rootRect.top - parentRect.top - pad;
+      if (Math.abs(delta) > 2) {
+        scroller.scrollBy({ top: delta, behavior: "smooth" });
+      }
+      return;
+    }
+    root.scrollIntoView({ behavior: "smooth", block: "start", inline: "nearest" });
+  }
+
+  private nearestScrollParent(el: HTMLElement): HTMLElement | null {
+    let parent: HTMLElement | null = el.parentElement;
+    while (parent) {
+      const style = getComputedStyle(parent);
+      const oy = style.overflowY;
+      if (
+        (oy === "auto" || oy === "scroll" || oy === "overlay") &&
+        parent.scrollHeight > parent.clientHeight + 1
+      ) {
+        return parent;
+      }
+      parent = parent.parentElement;
+    }
+    return null;
   }
 
   focused(): PreparedSeries | null {

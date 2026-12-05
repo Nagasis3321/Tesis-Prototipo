@@ -7,11 +7,6 @@
     <div>
       <p class="kicker">Comparativa de opciones</p>
       <h3>{{ title }}</h3>
-      <p class="lead">
-        Cada color es una opción A/B/C y su técnica. La vista activa (botón Vistas arriba) se ve más
-        fuerte; las demás quedan más claras. Los cinco ejes (0–100) son fidelidad, relevancia,
-        precisión, compresión y velocidad.
-      </p>
     </div>
     @if (prepared.length >= 2) {
       <div class="toolbar">
@@ -111,6 +106,7 @@
 
     @if (focused(); as row) {
       <div
+        #answerSheet
         class="answer-sheet"
         [class.expanded]="sheetExpanded"
         [attr.data-slot]="row.slot"
@@ -125,7 +121,7 @@
           <span class="handle-bar" aria-hidden="true"></span>
           <span class="sheet-title">
             Respuesta · Opción {{ row.label }}
-            <span class="sheet-hint">{{ sheetExpanded ? "Bajar" : "Subir" }}</span>
+            <span class="sheet-hint">{{ sheetExpanded ? "Comprimir" : "Expandir" }}</span>
           </span>
           @if (!sheetExpanded) {
             <span class="sheet-peek">{{ answerPeek(row) }}</span>
@@ -139,7 +135,7 @@
               <p class="muted">Sin texto de respuesta para esta opción.</p>
             }
             <button type="button" class="sheet-close" (click)="collapseSheet()">
-              Bajar respuesta
+              Comprimir respuesta
             </button>
           </div>
         }

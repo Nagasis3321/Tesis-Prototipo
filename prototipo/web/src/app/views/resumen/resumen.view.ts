@@ -2,12 +2,10 @@ import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from "
 import { FormsModule } from "@angular/forms";
 import { RouterLink } from "@angular/router";
 import { ChatService } from "../../chat.service";
-import { AnswerRichTextComponent } from "../../components/answer-rich-text/answer-rich-text.component";
 import { AuditStatsModalComponent } from "../../components/audit-stats-modal/audit-stats-modal.component";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
 import { ParticipantProgressComponent } from "../../components/participant-progress/participant-progress.component";
 import { TipComponent } from "../../components/tip/tip.component";
-import { TIPS } from "../../metric-tips";
 import {
   RagasRadarComponent,
   RagasRadarSeries,
@@ -21,11 +19,9 @@ import {
   SessionTurn,
 } from "../../participant-session.store";
 import { mergeSessionTurns, turnsFromTraces as turnsFromTraceRows } from "../../session-from-traces";
-import { displayAnswer } from "../../text-display";
 import { methodLabel, methodShortLabel } from "../../method-label";
 import { campaignMethodsForTurn, methodFitsCompression } from "../../campaign-methods";
-import { AspectWinners, winnersForOptions } from "../../metric-winners";
-import { normalizeRagas, ragasMetric } from "../../ragas-normalize";
+import { normalizeRagas } from "../../ragas-normalize";
 
 interface QueryEntry {
   index: number;
@@ -44,7 +40,6 @@ interface QueryEntry {
     RouterLink,
     FormsModule,
     ParticipantProgressComponent,
-    AnswerRichTextComponent,
     RagasRadarComponent,
     AuditStatsModalComponent,
     TipComponent,
@@ -53,11 +48,9 @@ interface QueryEntry {
   styleUrl: "./resumen.view.css",
 })
 export class ResumenViewComponent implements OnInit, OnDestroy {
-  protected readonly tips = TIPS;
   protected readonly lab = inject(LabStore);
   protected readonly session = inject(ParticipantSessionStore);
   private readonly chatApi = inject(ChatService);
-  protected readonly displayAnswer = displayAnswer;
   protected readonly methodLabel = methodLabel;
   protected readonly methodShortLabel = methodShortLabel;
   protected readonly seriesSlot = optionSlot;
@@ -66,10 +59,8 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   protected statsTurn: SessionTurn | null = null;
   protected readonly selectedIndex = signal(0);
   protected readonly queryFilter = signal("");
-  /** Sección de opciones A/B/C expandida (independiente del gráfico). */
-  protected readonly optionsExpanded = signal(true);
-  /** Sección de gráfico / info RAGAS expandida. */
-  protected readonly chartExpanded = signal(false);
+  /** Sección de gráfico / info RAGAS expandida (única pieza de detalle). */
+  protected readonly chartExpanded = signal(true);
   /** Índice 0-based de Vista 1/2/3 en el radar. */
   protected readonly radarVista = signal(0);
   protected readonly vistasOpen = signal(false);
@@ -123,14 +114,6 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
     return rows[index];
   });
 
-  protected readonly currentWinners = computed((): Map<string, AspectWinners> => {
-    const turn = this.current();
-    if (!turn) {
-      return new Map();
-    }
-    return winnersForOptions(this.optionsOf(turn));
-  });
-
   /** Técnicas distintas vistas en toda la sesión (prueba de rotación). */
   protected readonly sessionMethods = computed((): string[] => {
     const ids = new Set<string>();
@@ -182,10 +165,6 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
 
   setQueryFilter(value: string): void {
     this.queryFilter.set(value);
-  }
-
-  toggleOptionsExpanded(): void {
-    this.optionsExpanded.update((open) => !open);
   }
 
   toggleChartExpanded(): void {
@@ -472,81 +451,6 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
       tokensIn: opt.tokensIn,
       tokensOut: opt.tokensOut,
     }));
-  }
-
-  protected isBest(opt: SessionOffered, aspect: keyof AspectWinners): boolean {
-    return this.currentWinners().get(opt.label)?.[aspect] === true;
-  }
-
-  protected compressionLine(opt: SessionOffered): string {
-    const pre = opt.tokensReceived;
-    const post = opt.tokensReducedTo;
-    if (pre != null && pre > 0 && post != null) {
-      const pct = Math.round((1 - post / pre) * 100);
-      return `${pct}% recortado`;
-    }
-    if (opt.compressionRatio != null && !Number.isNaN(opt.compressionRatio)) {
-      const pct = Math.round((1 - opt.compressionRatio) * 100);
-      return `${pct}% recortado`;
-    }
-    return "—";
-  }
-
-  protected tokensLine(opt: SessionOffered): string {
-    const pre = opt.tokensReceived;
-    const post = opt.tokensReducedTo;
-    if (pre == null && post == null) {
-      return "—";
-    }
-    return `${this.fmtNum(pre)} → ${this.fmtNum(post)} tok`;
-  }
-
-  protected ragasLine(opt: SessionOffered): string {
-    const ragas = normalizeRagas(opt.ragas);
-    if (!ragas || (ragas.status !== "ready" && ragas.status !== "ready_fallback")) {
-      if (ragas?.status === "pending" || opt.ragas?.status === "pending") {
-        return "Pendiente";
-      }
-      if (ragas?.status === "skipped" || opt.ragas?.status === "skipped") {
-        return "Omitido";
-      }
-      if (ragas?.status === "error" || opt.ragas?.status === "error") {
-        return "Error";
-      }
-      return "Sin evaluar";
-    }
-    return `F ${this.fmtRagas(ragasMetric(ragas, "faithfulness"))} · R ${this.fmtRagas(ragasMetric(ragas, "answer_relevancy"))} · P ${this.fmtRagas(ragasMetric(ragas, "context_precision"))}`;
-  }
-
-  protected fmtMs(value: number | null | undefined): string {
-    if (value == null || Number.isNaN(value)) {
-      return "—";
-    }
-    if (value >= 1000) {
-      return `${(value / 1000).toFixed(2)} s`;
-    }
-    return `${Math.round(value)} ms`;
-  }
-
-  protected fmtNum(value: number | null | undefined): string {
-    if (value == null || Number.isNaN(value)) {
-      return "—";
-    }
-    return String(Math.round(value));
-  }
-
-  protected fmtUsd(value: number | null | undefined): string {
-    if (value == null || Number.isNaN(value)) {
-      return "—";
-    }
-    return `$${value.toFixed(4)}`;
-  }
-
-  protected fmtRagas(value: number | null | undefined): string {
-    if (value == null || Number.isNaN(value)) {
-      return "—";
-    }
-    return value.toFixed(2);
   }
 
   private enrichTurn(turn: SessionTurn, index: number): SessionTurn {

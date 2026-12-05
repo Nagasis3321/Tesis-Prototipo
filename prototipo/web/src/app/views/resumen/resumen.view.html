@@ -82,7 +82,7 @@
         <div class="detail" data-tour="detail">
           @if (current(); as turn) {
             <header class="query-head">
-              <div>
+              <div class="query-copy">
                 <div class="query-nav" aria-label="Navegar preguntas">
                   <button
                     type="button"
@@ -119,176 +119,49 @@
                   <span class="pill">Elegiste la opción {{ turn.choice }}</span>
                 }
                 @if (turn.utilidad && turn.completitud) {
-                  <span class="muted">Útil {{ turn.utilidad }}/5 · completa {{ turn.completitud }}/5</span>
+                  <span class="muted likert-line">Útil {{ turn.utilidad }}/5 · completa {{ turn.completitud }}/5</span>
                 }
-                <button type="button" class="stats-btn" (click)="openStats(turn, selectedIndex())">
-                  Ficha técnica
-                </button>
-                <div class="vistas-wrap">
-                  <button
-                    type="button"
-                    class="stats-btn vistas-btn"
-                    [class.on]="vistasOpen()"
-                    [attr.aria-expanded]="vistasOpen()"
-                    aria-controls="resumen-vistas-menu"
-                    (click)="toggleVistasMenu()"
-                  >
-                    Vistas
+                <div class="answers-actions">
+                  <button type="button" class="stats-btn" (click)="openStats(turn, selectedIndex())">
+                    Ficha técnica
                   </button>
-                  @if (vistasOpen()) {
-                    <div
-                      id="resumen-vistas-menu"
-                      class="vistas-menu"
-                      role="menu"
-                      aria-label="Vista del gráfico"
+                  <div class="vistas-wrap">
+                    <button
+                      type="button"
+                      class="stats-btn vistas-btn"
+                      [class.on]="vistasOpen()"
+                      [attr.aria-expanded]="vistasOpen()"
+                      aria-controls="resumen-vistas-menu"
+                      (click)="toggleVistasMenu()"
                     >
-                      @for (opt of optionsOf(turn); track opt.label; let i = $index) {
-                        <button
-                          type="button"
-                          role="menuitemradio"
-                          [attr.aria-checked]="radarVista() === i"
-                          [class.on]="radarVista() === i"
-                          [attr.data-slot]="seriesSlot(opt.label)"
-                          (click)="setRadarVista(i)"
-                        >
-                          Vista {{ i + 1 }}
-                          <span class="vistas-opt">{{ opt.label }}</span>
-                        </button>
-                      }
-                    </div>
-                  }
-                </div>
-              </div>
-            </header>
-
-            <section
-              class="same-q"
-              [class.expanded]="optionsExpanded()"
-              [class.collapsed]="!optionsExpanded()"
-              aria-label="Técnicas de la misma pregunta"
-            >
-              <header class="panel-head">
-                <div>
-                  <p class="panel-kicker">Opciones de respuesta</p>
-                  <p class="same-q-comment">
-                    /* misma pregunta · {{ optionsOf(turn).length }} {{ optionsOf(turn).length === 1 ? "técnica" : "técnicas" }} */
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  class="panel-toggle"
-                  [attr.aria-expanded]="optionsExpanded()"
-                  (click)="toggleOptionsExpanded()"
-                >
-                  {{ optionsExpanded() ? "Comprimir" : "Expandir" }}
-                </button>
-              </header>
-              @if (optionsExpanded()) {
-                <div class="panel-body">
-                  <div class="option-list">
-                    @for (opt of optionsOf(turn); track opt.label) {
-                      <article
-                        class="option"
-                        [attr.data-slot]="seriesSlot(opt.label)"
-                        [class.chosen]="opt.label === turn.choice"
+                      Vistas
+                    </button>
+                    @if (vistasOpen()) {
+                      <div
+                        id="resumen-vistas-menu"
+                        class="vistas-menu"
+                        role="menu"
+                        aria-label="Vista del gráfico"
                       >
-                        <div class="option-bar">
-                          <div class="option-id">
-                            <span class="opt-dot" aria-hidden="true"></span>
-                            <div>
-                              <strong>Opción {{ opt.label }}</strong>
-                              <p class="tech">{{ methodLabel(opt.methodId) }}</p>
-                            </div>
-                          </div>
-                          @if (opt.label === turn.choice) {
-                            <span class="pill">Elegida</span>
-                          }
-                        </div>
-                        <dl class="ficha">
-                          <div [class.best]="isBest(opt, 'compressionPct')">
-                            <dt><app-tip [text]="tips.compresionPct" label="Compresión">Compresión</app-tip></dt>
-                            <dd [attr.title]="tips.compresionPct">
-                              {{ compressionLine(opt) }}
-                              @if (isBest(opt, "compressionPct")) {
-                                <span class="best-tag">mejor</span>
-                              }
-                            </dd>
-                          </div>
-                          <div [class.best]="isBest(opt, 'tokensReducedTo') || isBest(opt, 'tokensCut')">
-                            <dt>
-                              <app-tip
-                                text="Tokens de contexto antes → después de comprimir, y cuántos se cortaron."
-                                label="Contexto"
-                              >Contexto</app-tip>
-                            </dt>
-                            <dd title="Tokens de contexto antes → después de comprimir, y cuántos se cortaron.">
-                              {{ tokensLine(opt) }}
-                              @if (isBest(opt, "tokensReducedTo") || isBest(opt, "tokensCut")) {
-                                <span class="best-tag">mejor</span>
-                              }
-                            </dd>
-                          </div>
-                          <div [class.best]="isBest(opt, 'reduceMs')">
-                            <dt><app-tip [text]="tips.tComp" label="T_comp">T_comp</app-tip></dt>
-                            <dd [attr.title]="tips.tComp">
-                              {{ fmtMs(opt.reduceMs) }}
-                              @if (isBest(opt, "reduceMs")) {
-                                <span class="best-tag">mejor</span>
-                              }
-                            </dd>
-                          </div>
-                          <div [class.best]="isBest(opt, 'llmMs')">
-                            <dt><app-tip [text]="tips.tInf" label="T_inf">T_inf</app-tip></dt>
-                            <dd [attr.title]="tips.tInf">
-                              {{ fmtMs(opt.llmMs ?? opt.latencyMs) }}
-                              @if (isBest(opt, "llmMs")) {
-                                <span class="best-tag">mejor</span>
-                              }
-                            </dd>
-                          </div>
-                          <div [class.best]="isBest(opt, 'tokensIn')">
-                            <dt><app-tip [text]="tips.tokensInOut" label="Tokens LLM">Tokens LLM</app-tip></dt>
-                            <dd [attr.title]="tips.tokensInOut">
-                              {{ fmtNum(opt.tokensIn) }} in · {{ fmtNum(opt.tokensOut) }} out
-                              @if (isBest(opt, "tokensIn")) {
-                                <span class="best-tag">mejor</span>
-                              }
-                            </dd>
-                          </div>
-                          <div [class.best]="isBest(opt, 'ragas')">
-                            <dt>
-                              <app-tip
-                                text="Scores automáticos RAGAS (p. ej. Faithfulness / Relevancy). 0–1; más alto suele ser mejor anclaje al contexto."
-                                label="RAGAS"
-                              >RAGAS</app-tip>
-                            </dt>
-                            <dd title="Scores automáticos RAGAS (Faithfulness / Relevancy), escala 0–1.">
-                              {{ ragasLine(opt) }}
-                              @if (isBest(opt, "ragas")) {
-                                <span class="best-tag">mejor</span>
-                              }
-                            </dd>
-                          </div>
-                          <div [class.best]="isBest(opt, 'costClaudeUsd') || isBest(opt, 'costGroqUsd')">
-                            <dt><app-tip [text]="tips.usdConsulta" label="Costo est.">Costo est.</app-tip></dt>
-                            <dd [attr.title]="tips.usdConsulta">
-                              Claude {{ fmtUsd(opt.costClaudeUsd) }} · Groq {{ fmtUsd(opt.costGroqUsd) }}
-                              @if (isBest(opt, "costClaudeUsd") || isBest(opt, "costGroqUsd")) {
-                                <span class="best-tag">mejor</span>
-                              }
-                            </dd>
-                          </div>
-                        </dl>
-                        <div class="answer-body">
-                          <p class="tiny">Respuesta</p>
-                          <app-answer-rich-text [text]="displayAnswer(opt.answer || turn.answer)" />
-                        </div>
-                      </article>
+                        @for (opt of optionsOf(turn); track opt.label; let i = $index) {
+                          <button
+                            type="button"
+                            role="menuitemradio"
+                            [attr.aria-checked]="radarVista() === i"
+                            [class.on]="radarVista() === i"
+                            [attr.data-slot]="seriesSlot(opt.label)"
+                            (click)="setRadarVista(i)"
+                          >
+                            Vista {{ i + 1 }}
+                            <span class="vistas-opt">{{ opt.label }}</span>
+                          </button>
+                        }
+                      </div>
                     }
                   </div>
                 </div>
-              }
-            </section>
+              </div>
+            </header>
 
             <div
               class="chart-pane"
@@ -298,7 +171,7 @@
               aria-label="Gráfico e información comparativa"
             >
               <header class="panel-head">
-                <div>
+                <div class="panel-copy">
                   <p class="panel-kicker">
                     <app-tip
                       text="Radar comparativo de las opciones A/B/C: ejes de RAGAS y compresión. Expandí para ver el contraste entre técnicas de esta pregunta."
@@ -324,6 +197,7 @@
                       [title]="'RAGAS + compresión · ' + shortTitle(turn.question)"
                       [revealNames]="true"
                       [vistaIndex]="radarVista()"
+                      [fill]="true"
                     />
                   } @else {
                     <div class="radar-fallback">
