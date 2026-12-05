@@ -3,6 +3,7 @@ import { RouterLink } from "@angular/router";
 import { FormsModule } from "@angular/forms";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
 import { ParticipantProgressComponent } from "../../components/participant-progress/participant-progress.component";
+import { FeedbackDataService } from "../../feedback-data.service";
 import { LabStore } from "../../lab.store";
 import { ParticipantSessionStore, SessionTurn } from "../../participant-session.store";
 import { displayAnswer } from "../../text-display";
@@ -106,6 +107,7 @@ export interface ParticularMetricGroup {
 export class FeedbackViewComponent implements OnInit {
   protected readonly lab = inject(LabStore);
   protected readonly session = inject(ParticipantSessionStore);
+  private readonly feedbackData = inject(FeedbackDataService);
   protected readonly methodLabel = methodLabel;
   overall = 0;
   failed = "";
@@ -113,6 +115,8 @@ export class FeedbackViewComponent implements OnInit {
   comment = "";
   saved = false;
   scope: FeedbackScope = "global";
+  /** Estado de carga de métricas del corte (idle/loading/ready/error). */
+  protected readonly metricsPhase = computed(() => this.feedbackData.phase());
 
   private readonly claudeUsdPerMIn = 3;
   private readonly claudeUsdPerMOut = 15;
@@ -375,8 +379,8 @@ export class FeedbackViewComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.lab.refresh();
-    void this.lab.refreshParticipantSession(this.lab.current()?.id);
+    // Si Resumen ya prefetcheó, esto solo aplica cache; si no, carga en paralelo.
+    this.feedbackData.ensure(this.lab.current()?.id);
   }
 
   setOverall(n: number): void {

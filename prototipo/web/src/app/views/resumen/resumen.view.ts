@@ -10,6 +10,7 @@ import {
   RagasRadarComponent,
   RagasRadarSeries,
 } from "../../components/ragas-radar/ragas-radar.component";
+import { FeedbackDataService } from "../../feedback-data.service";
 import { LabStore } from "../../lab.store";
 import { TraceRow } from "../../lab.types";
 import {
@@ -50,6 +51,7 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   protected readonly lab = inject(LabStore);
   protected readonly session = inject(ParticipantSessionStore);
   private readonly chatApi = inject(ChatService);
+  private readonly feedbackData = inject(FeedbackDataService);
   protected readonly methodLabel = methodLabel;
   protected readonly methodShortLabel = methodShortLabel;
   protected statsOpen = false;
@@ -251,11 +253,13 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.lab.refresh();
-    void this.lab.refreshParticipantSession(this.lab.current()?.id).then(() => {
+    const pid = this.lab.current()?.id;
+    // Sesión del participante (radar/resumen) + prefetch paralelo del cierre.
+    void this.lab.refreshParticipantSession(pid).then(() => {
       this.session.syncFromLab();
       this.refreshRagas();
     });
+    this.feedbackData.prefetch(pid);
     // 8 s: GET ragas es solo lectura; el sweeper/enqueue puntúa en background.
     this.ragasTimer = setInterval(() => this.refreshRagas(), 8000);
   }

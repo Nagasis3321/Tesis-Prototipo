@@ -206,17 +206,53 @@ export class LabStore {
     };
   });
 
+  /** @deprecated Preferí AdminLabDataService.enter(view): stats primero + prefetch paralelo. */
   refresh(): void {
     if (!this.auth.hasAccess() && !this.auth.hasRefresh()) {
       return;
     }
+    this.http.get<unknown>(`${this.base}/stats`).subscribe({
+      next: (payload) => {
+        const raw = payload as { methods?: unknown; totals?: unknown };
+        if (Array.isArray(raw.methods)) {
+          this.setRemoteMethods(deepCamel(raw.methods) as MethodStat[]);
+        }
+        if (raw.totals && typeof raw.totals === "object") {
+          this.setRemoteTotals(deepCamel(raw.totals) as LabTotals);
+        }
+        this.markOnline();
+      },
+      error: () => undefined,
+    });
     this.http.get<unknown>(`${this.base}/bundle`).subscribe({
-      next: (bundle) => this.apply(bundle),
-      error: () => this.online.set(false),
+      next: (bundle) => this.applyBundle(bundle),
+      error: () => this.markOffline(),
     });
     this.refreshMetrics();
     this.refreshAudit();
     this.refreshBlockedIps();
+  }
+
+  setRemoteMethods(methods: MethodStat[]): void {
+    this.remoteMethods.set(methods);
+    this.remoteTechniques.set(methods);
+  }
+
+  setRemoteTotals(totals: LabTotals): void {
+    this.remoteTotals.set(totals);
+  }
+
+  markOnline(): void {
+    this.online.set(true);
+  }
+
+  markOffline(): void {
+    this.online.set(false);
+  }
+
+  /** Aplica un bundle ya bajado (AdminDataHub / refresh). */
+  applyBundle(bundle: unknown): void {
+    this.apply(bundle);
   }
 
   refreshMetrics(): void {
@@ -273,25 +309,29 @@ export class LabStore {
     }
     this.http.get<unknown>(`${this.base}/session/metrics`, { params }).subscribe({
       next: (payload) => {
-        this.sessionMetrics.set(deepCamel(payload) as SessionMetrics);
-        const metrics = this.sessionMetrics();
-        if (metrics?.general?.techniques?.length) {
-          this.remoteMethods.set(metrics.general.techniques);
-          this.remoteTechniques.set(metrics.general.techniques);
-        }
-        if (metrics?.general?.totals) {
-          this.remoteTotals.set(metrics.general.totals);
-        }
-        const pid = (participantId || metrics?.participantId || "").trim();
-        const particular = metrics?.particular?.traces;
-        if (pid && particular?.length) {
-          this.mergeParticipantTraces(pid, particular);
-          this.syncParticipantSession(particular);
-        } else {
-          this.syncParticipantSession();
-        }
+        this.applySessionMetrics(deepCamel(payload) as SessionMetrics, participantId);
       },
     });
+  }
+
+  /** Aplica un payload de /session/metrics (FeedbackDataService / refresh). */
+  applySessionMetrics(metrics: SessionMetrics, participantId?: string | null): void {
+    this.sessionMetrics.set(metrics);
+    if (metrics?.general?.techniques?.length) {
+      this.setRemoteMethods(metrics.general.techniques);
+    }
+    const totalsPayload = metrics?.general?.totals;
+    if (totalsPayload && typeof totalsPayload.nResponses === "number") {
+      this.setRemoteTotals(totalsPayload);
+    }
+    const pid = (participantId || metrics?.participantId || "").trim();
+    const particular = metrics?.particular?.traces ?? [];
+    if (pid && particular.length) {
+      this.mergeParticipantTraces(pid, particular);
+      this.syncParticipantSession(particular);
+    } else {
+      this.syncParticipantSession();
+    }
   }
 
   /** Recarga trazas del participante desde DB y reconstruye chat/resumen. */
@@ -306,13 +346,7 @@ export class LabStore {
         .get<unknown>(`${this.base}/session/metrics`, { params: { participant_id: pid } })
         .subscribe({
           next: (payload) => {
-            this.sessionMetrics.set(deepCamel(payload) as SessionMetrics);
-            const metrics = this.sessionMetrics();
-            const particular = metrics?.particular?.traces ?? [];
-            if (particular.length) {
-              this.mergeParticipantTraces(pid, particular);
-            }
-            this.syncParticipantSession(particular.length ? particular : undefined);
+            this.applySessionMetrics(deepCamel(payload) as SessionMetrics, pid);
             resolve();
           },
           error: () => {
@@ -346,24 +380,6 @@ export class LabStore {
   resetLocal(): void {
     this.state.set(structuredClone(INITIAL_LAB));
     this.online.set(false);
-    // #region agent log
-    fetch("http://127.0.0.1:7384/ingest/4562f0ed-9bd1-4152-b378-ccb078651fec", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "23bb71" },
-      body: JSON.stringify({
-        sessionId: "23bb71",
-        runId: "debt-clean",
-        hypothesisId: "H1",
-        location: "lab.store.ts:resetLocal",
-        message: "local_seed_reset",
-        data: {
-          seedParticipants: INITIAL_LAB.participants.length,
-          currentId: INITIAL_LAB.currentId || "",
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
   }
 
   protocolChips(): PageChip[] {
@@ -426,6 +442,11 @@ export class LabStore {
                 firstName: input.firstName || person?.firstName,
                 lastName: input.lastName || person?.lastName,
               });
+              // Prefetch async de trazas (no bloquea login/registro).
+              const pid = person?.id;
+              if (pid) {
+                void this.refreshParticipantSession(pid);
+              }
             }
             resolve({ found, created });
           },
@@ -452,6 +473,14 @@ export class LabStore {
 
   assignBlock(): Promise<void> {
     return this.postAsync("/assign", { participant_id: this.current()?.id });
+  }
+
+  /** No llama `/assign` si identify (u otro paso) ya dejó goldQueryIds. */
+  ensureAssigned(): Promise<void> {
+    if (this.current()?.assigned?.goldQueryIds?.length) {
+      return Promise.resolve();
+    }
+    return this.assignBlock();
   }
 
   setCurrent(id: string): void {
@@ -516,43 +545,6 @@ export class LabStore {
       query: extra?.query || "",
       conversation_id: extra?.conversationId ?? null,
     });
-    // #region agent log
-    fetch("http://127.0.0.1:7384/ingest/4562f0ed-9bd1-4152-b378-ccb078651fec", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "23bb71" },
-      body: JSON.stringify({
-        sessionId: "23bb71",
-        hypothesisId: "B",
-        location: "lab.store.ts:saveLikert",
-        message: "front_likert",
-        data: {
-          hasQuery: !!(extra?.query || "").trim(),
-          hasConversation: extra?.conversationId != null,
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
-    // #region agent log
-    fetch("http://127.0.0.1:7384/ingest/4562f0ed-9bd1-4152-b378-ccb078651fec", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "23bb71" },
-      body: JSON.stringify({
-        sessionId: "23bb71",
-        runId: "debt-clean",
-        hypothesisId: "H4",
-        location: "lab.store.ts:saveLikert",
-        message: "likert_current_binding",
-        data: {
-          currentId: this.current()?.id || "",
-          stateCurrentId: this.state().currentId || "",
-          firstId: this.state().participants[0]?.id || null,
-          boundEqualsState: (this.current()?.id || "") === (this.state().currentId || ""),
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
   }
 
   saveCompare(
@@ -724,26 +716,8 @@ export class LabStore {
     if (!mapped.protocol) {
       return;
     }
-    if (!mapped.gold?.length) {
-      mapped.gold = this.state().gold;
-    }
-    mapped.participants = mapped.participants ?? [];
-    mapped.traces = mapped.traces ?? [];
-    mapped.feedback = mapped.feedback ?? [];
-    mapped.snapshots = (mapped.snapshots ?? []).map((row) => {
-      const snap = row as unknown as Record<string, unknown>;
-      return {
-        ...row,
-        id: String(snap.id || snap.snapshotId || ""),
-      };
-    });
-    mapped.currentId = mapped.currentId ?? "";
-    mapped.lastTurn = mapped.lastTurn ?? null;
-    mapped.protocol = {
-      ...mapped.protocol,
-      goldPerSession: mapped.protocol.goldPerSession || 10,
-    };
-    mapped.participants = mapped.participants.map((row) => ({
+    const prev = this.state();
+    const participants = (mapped.participants ?? []).map((row) => ({
       ...row,
       firstName: row.firstName ?? "",
       lastName: row.lastName ?? "",
@@ -757,34 +731,30 @@ export class LabStore {
           }
         : null,
     }));
-    this.state.set(mapped);
+    const snapshots = (mapped.snapshots ?? []).map((row) => {
+      const snap = row as unknown as Record<string, unknown>;
+      return {
+        ...row,
+        id: String(snap.id || snap.snapshotId || ""),
+      };
+    });
+    // Lean: el chat/ficha no usan data_ledger ni blobs admin; no los meter en el signal.
+    const lean: LabState = {
+      protocol: {
+        ...mapped.protocol,
+        goldPerSession: mapped.protocol.goldPerSession || 10,
+      },
+      gold: mapped.gold?.length ? mapped.gold : prev.gold,
+      participants,
+      traces: mapped.traces ?? [],
+      feedback: mapped.feedback ?? [],
+      snapshots,
+      currentId: mapped.currentId ?? "",
+      lastTurn: mapped.lastTurn ?? null,
+    };
+    this.state.set(lean);
     this.online.set(true);
-    this.syncParticipantSession(mapped.traces);
-    // #region agent log
-    const exact = mapped.participants.find((p) => p.id === mapped.currentId);
-    fetch("http://127.0.0.1:7384/ingest/4562f0ed-9bd1-4152-b378-ccb078651fec", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "23bb71" },
-      body: JSON.stringify({
-        sessionId: "23bb71",
-        runId: "debt-clean",
-        hypothesisId: "H1",
-        location: "lab.store.ts:apply",
-        message: "lab_state_applied",
-        data: {
-          nParticipants: mapped.participants.length,
-          currentId: mapped.currentId || "",
-          exactMatch: !!exact,
-          firstId: mapped.participants[0]?.id || null,
-          ghostSeed: mapped.participants.some((p) =>
-            ["P-1001", "P-1002", "P-1003"].includes(p.id),
-          ),
-          seedParticipantCount: INITIAL_LAB.participants.length,
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
+    this.syncParticipantSession(lean.traces);
   }
 
   private mergeParticipantTraces(participantId: string, traces: TraceRow[]): void {

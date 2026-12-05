@@ -92,6 +92,12 @@
         </div>
 
         @if (scope === 'global') {
+          @if (metricsPhase() === 'loading' && !globalRows().length) {
+            <p class="note">Cargando estadísticas del corte…</p>
+          }
+          @if (metricsPhase() === 'error' && !globalRows().length) {
+            <p class="note">No se pudieron cargar las estadísticas. Probá de nuevo en unos segundos.</p>
+          }
           @if (globalSavings(); as g) {
             <div class="kpis global-kpis" aria-label="Resumen global del corte">
               <div class="kpi"><span>Participantes</span><b>{{ g.participants }}</b></div>

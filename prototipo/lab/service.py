@@ -16,6 +16,7 @@ from prototipo.data.agent import data_agent
 from prototipo.data.ids import durable_id
 from prototipo.data.ledger import (
     assign_techniques,
+    empty_ledger,
     put_pending_blind,
     record_chat_hit,
     record_compare_choice,
@@ -320,28 +321,128 @@ class LabService:
         )
 
     def session_bundle(self, participant_id: Optional[str] = None) -> dict[str, Any]:
-        full = self.store.snapshot()
+        # copy=False: el wire state se arma sin mutar el cache; evita deepcopy del ledger.
+        full = self.store.snapshot(copy=False)
         pid = participant_id if participant_id is not None else (full.get("current_id") or "")
         pid = str(pid or "")
 
         def compute() -> dict[str, Any]:
-            scoped = self._scope_state(full, pid)
-            payload = self._payload(full, include_alerts=False)
-            payload["state"] = scoped
-            payload["users"] = []
-            payload["quota"] = data_agent().quota_of(full, pid) if pid else None
-            return payload
+            # Lean: identify/profile/consent/assign no deben serializar el ledger global
+            # ni stats admin. Las trazas las baja el chat vía /session/metrics.
+            return {
+                "state": self._participant_wire_state(full, pid),
+                "totals": {},
+                "methods": [],
+                "users": [],
+                "alerts": [],
+                "suggested_queries": [dict(item) for item in SUGGESTED_EXTRA],
+                "quota": data_agent().quota_of(full, pid) if pid else None,
+            }
 
         return data_agent().hot_session(full, pid, compute)
 
     def _payload(self, state: dict[str, Any], *, include_alerts: bool) -> dict[str, Any]:
         return {
-            "state": state,
+            "state": self._slim_state_for_wire(state),
             "totals": totals(state),
             "methods": method_stats(state),
             "users": user_stats(state),
             "alerts": alerts(state) if include_alerts else [],
             "suggested_queries": [dict(item) for item in SUGGESTED_EXTRA],
+        }
+
+    def _slim_state_for_wire(
+        self,
+        state: dict[str, Any],
+        *,
+        strip_trace_context: bool | None = None,
+    ) -> dict[str, Any]:
+        """Copia el snapshot para HTTP sin payloads enormes (pending_blind / contextos).
+
+        El SPA admin no consume textos de `pending_blind.answers` ni contextos
+        comprimidos masivos: con ~1k compares el bundle llegaba a cientos de MB y
+        el panel quedaba en cero porque el navegador no terminaba `/lab/bundle`.
+        """
+        out = dict(state)
+        out.pop("snapshot_payloads", None)
+        traces_in = out.get("traces") or []
+        if strip_trace_context is None:
+            strip_trace_context = len(traces_in) > 40
+
+        ledger_in = out.get("data_ledger")
+        if isinstance(ledger_in, dict):
+            ledger = dict(ledger_in)
+            pending = ledger.get("pending_blind") or {}
+            slim_pending: dict[str, Any] = {}
+            if isinstance(pending, dict):
+                for key, row in pending.items():
+                    if not isinstance(row, dict):
+                        continue
+                    slim_pending[str(key)] = {
+                        "conversation_id": row.get("conversation_id"),
+                        "participant_id": row.get("participant_id"),
+                        "question": row.get("question"),
+                        "retrieved": row.get("retrieved"),
+                        "at": row.get("at"),
+                        "blind": row.get("blind"),
+                        # answers omite textos de brazos (eran ~100 KB c/u).
+                        "answers": {
+                            label: {
+                                "method_id": (arm or {}).get("method_id")
+                                if isinstance(arm, dict)
+                                else None
+                            }
+                            for label, arm in (row.get("answers") or {}).items()
+                        },
+                    }
+            ledger["pending_blind"] = slim_pending
+
+            slim_runs: list[dict[str, Any]] = []
+            for run in ledger.get("compare_runs") or []:
+                if not isinstance(run, dict):
+                    continue
+                row = dict(run)
+                arms_out: list[Any] = []
+                for arm in row.get("arms") or []:
+                    if not isinstance(arm, dict):
+                        arms_out.append(arm)
+                        continue
+                    slim_arm = dict(arm)
+                    slim_arm.pop("answer", None)
+                    slim_arm.pop("compressed_context", None)
+                    slim_arm.pop("retrieved_context", None)
+                    arms_out.append(slim_arm)
+                row["arms"] = arms_out
+                slim_runs.append(row)
+            ledger["compare_runs"] = slim_runs
+            out["data_ledger"] = ledger
+
+        if strip_trace_context:
+            traces_out: list[dict[str, Any]] = []
+            for trace in traces_in:
+                if not isinstance(trace, dict):
+                    continue
+                row = dict(trace)
+                # El admin lista métricas; el texto comprimido se consulta vía export/BI.
+                row.pop("compressed_context", None)
+                traces_out.append(row)
+            out["traces"] = traces_out
+        return out
+
+    def _participant_wire_state(self, state: dict[str, Any], pid: str) -> dict[str, Any]:
+        """Estado mínimo para SPA participante (login/registro/ficha/chat bootstrap)."""
+        people = [p for p in (state.get("participants") or []) if pid and p.get("id") == pid]
+        feedback = [f for f in (state.get("feedback") or []) if pid and f.get("participant_id") == pid]
+        return {
+            "protocol": state.get("protocol") or {},
+            "gold": state.get("gold") or [],
+            "participants": people,
+            "traces": [],
+            "feedback": feedback,
+            "snapshots": [],
+            "current_id": pid if people else "",
+            "last_turn": (state.get("last_turn") if people else None),
+            "data_ledger": empty_ledger(),
         }
 
     def _scope_state(self, state: dict[str, Any], pid: str) -> dict[str, Any]:
@@ -357,7 +458,9 @@ class LabService:
         out["current_id"] = pid if people else ""
         if not people:
             out["last_turn"] = None
-        return out
+        # Métricas/session: sin ledger global; conserva trazas del participante.
+        out["data_ledger"] = empty_ledger()
+        return self._slim_state_for_wire(out, strip_trace_context=True)
 
     def current(self, state: Optional[dict[str, Any]] = None) -> Optional[dict[str, Any]]:
         snap = state or self.store.snapshot()
@@ -377,7 +480,7 @@ class LabService:
                 person["status"] = "in_progress"
             return state
 
-        self.store.mutate(mut)
+        self.store.mutate(mut, light=True)
         return self.session_bundle(participant_id)
 
     def save_profile(self, profile: dict[str, Any], participant_id: Optional[str] = None) -> dict[str, Any]:
@@ -439,7 +542,7 @@ class LabService:
             self._ensure_assignment(person, state)
             return state
 
-        self.store.mutate(mut)
+        self.store.mutate(mut, light=True)
         return self.session_bundle(participant_id)
 
     def assign_block(self, participant_id: Optional[str] = None) -> dict[str, Any]:
@@ -448,7 +551,7 @@ class LabService:
             self._ensure_assignment(person, state)
             return state
 
-        self.store.mutate(mut)
+        self.store.mutate(mut, light=True)
         return self.session_bundle(participant_id)
 
     def _ensure_assignment(self, person: dict[str, Any], state: dict[str, Any]) -> None:
@@ -688,7 +791,30 @@ class LabService:
             resolved_pid = str(person["id"])
             return state
 
-        self.store.mutate(mut)
+        # Login miss: no escribir estado (evita deepcopy/persist del ledger).
+        if not create:
+            snap = self.store.snapshot(copy=False)
+            people = snap.get("participants") or []
+            probe = None
+            if email_n and dni_n:
+                by_email = _find_by_email(people, email_n)
+                by_dni = _find_by_dni(people, dni_n)
+                if by_email is not None and by_dni is not None and by_email.get("id") == by_dni.get("id"):
+                    probe = by_email
+            elif dni_n:
+                probe = _find_by_dni(people, dni_n)
+            elif email_n:
+                probe = _find_by_email(people, email_n)
+            if probe is None:
+                payload = self.session_bundle("")
+                payload["found"] = False
+                payload["created"] = False
+                payload["participant_id"] = ""
+                return payload
+            if probe.get("status") in {"excluded", "deleted"}:
+                raise LabError(code="LAB_IDENTIFY_EXCLUDED")
+
+        self.store.mutate(mut, light=True)
         pid = resolved_pid if (found or created) else ""
         payload = self.session_bundle(pid)
         payload["found"] = found
@@ -1841,10 +1967,21 @@ class LabService:
         return {"traces": rows[-cap:], "n": len(rows)}
 
     def session_metrics(self, participant_id: Optional[str] = None) -> dict[str, Any]:
+        """Métricas públicas del cierre: corte global + particular del participante.
+
+        No exige token admin. El front las pide en diferido desde Resumen/Cierre.
+        """
         state = self.store.snapshot()
-        pid = str(participant_id or state.get("current_id") or "")
-        scoped = self._scope_state(state, pid) if pid else self._scope_state(state, "")
+        pid = str(participant_id or state.get("current_id") or "").strip()
+        scoped = self._scope_state(state, pid) if pid else {"traces": [], "participants": []}
         users = [u for u in user_stats(state) if u.get("id") == pid] if pid else []
+        traces_out: list[dict[str, Any]] = []
+        for trace in scoped.get("traces") or []:
+            if not isinstance(trace, dict):
+                continue
+            row = dict(trace)
+            row.pop("compressed_context", None)
+            traces_out.append(row)
         return {
             "participant_id": pid,
             "general": {
@@ -1853,8 +1990,8 @@ class LabService:
             },
             "particular": {
                 "user": users[0] if users else None,
-                "techniques": method_stats(scoped),
-                "traces": scoped.get("traces") or [],
+                "techniques": method_stats(scoped) if pid else [],
+                "traces": traces_out,
             },
         }
 
