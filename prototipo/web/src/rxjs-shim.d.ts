@@ -1,5 +1,12 @@
 declare module "rxjs" {
   export class Observable<T> {
+    constructor(
+      subscribe?: (subscriber: {
+        next: (value: T) => void;
+        error: (err: unknown) => void;
+        complete: () => void;
+      }) => void | (() => void),
+    );
     subscribe(
       observer?:
         | ((value: T) => void)
