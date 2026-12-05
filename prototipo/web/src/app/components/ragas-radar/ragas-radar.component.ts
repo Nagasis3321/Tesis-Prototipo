@@ -1,4 +1,12 @@
-import { Component, ElementRef, Input, OnChanges, ViewChild } from "@angular/core";
+import {
+  Component,
+  ElementRef,
+  EventEmitter,
+  Input,
+  OnChanges,
+  Output,
+  ViewChild,
+} from "@angular/core";
 import { RagasScores } from "../../api.types";
 import { methodLabel } from "../../method-label";
 import { normalizeRagas, ragasMetric } from "../../ragas-normalize";
@@ -74,12 +82,14 @@ export class RagasRadarComponent implements OnChanges {
   @Input() title = "Comparación RAGAS";
   @Input() revealNames = true;
   @Input() fill = false;
-  /** Índice 0-based controlado desde Resumen (botón Vistas). */
+  /** Índice 0-based controlado desde Resumen. */
   @Input() vistaIndex = 0;
+  @Output() vistaIndexChange = new EventEmitter<number>();
 
   @ViewChild("answerSheet") private answerSheetRef?: ElementRef<HTMLElement>;
 
-  compareCount: 2 | 3 = 3;
+  compareCount: 1 | 2 | 3 = 3;
+  readonly compareOptions: Array<1 | 2 | 3> = [1, 2, 3];
   /** Índice 0-based de la opción en detalle (Vista 1/2/3). */
   focusIndex = 0;
   selectedIds = new Set<string>();
@@ -104,7 +114,10 @@ export class RagasRadarComponent implements OnChanges {
     this.rebuild();
   }
 
-  setCompareCount(count: 2 | 3): void {
+  setCompareCount(count: 1 | 2 | 3): void {
+    if (count < 1 || count > 3 || this.prepared.length < count) {
+      return;
+    }
     if (this.compareCount === count) {
       return;
     }
@@ -113,18 +126,42 @@ export class RagasRadarComponent implements OnChanges {
     this.refreshVisible();
   }
 
-  setVista(index: number): void {
-    if (index < 0 || index >= this.prepared.length || this.focusIndex === index) {
+  selectVista(index: number): void {
+    this.applyVista(index, true);
+  }
+
+  selectSeries(row: PreparedSeries): void {
+    const index = this.prepared.findIndex((item) => item.id === row.id);
+    if (index < 0) {
+      return;
+    }
+    this.applyVista(index, true);
+  }
+
+  get visibleDimmed(): PreparedSeries[] {
+    return this.visible.filter((row) => !this.isFocus(row.id));
+  }
+
+  get visibleFocus(): PreparedSeries[] {
+    return this.visible.filter((row) => this.isFocus(row.id));
+  }
+
+  private applyVista(index: number, emit: boolean): void {
+    if (index < 0 || index >= this.prepared.length) {
+      return;
+    }
+    if (this.focusIndex === index) {
+      this.ensureFocusSelected();
+      this.refreshVisible();
       return;
     }
     this.focusIndex = index;
     this.sheetExpanded = false;
     this.ensureFocusSelected();
     this.refreshVisible();
-  }
-
-  vistaLabel(index: number): string {
-    return `Vista ${index + 1}`;
+    if (emit) {
+      this.vistaIndexChange.emit(index);
+    }
   }
 
   toggleSheet(): void {
@@ -315,10 +352,8 @@ export class RagasRadarComponent implements OnChanges {
       };
     });
     this.anyRagasReady = this.prepared.some((row) => row.ragasReady);
-    if (this.prepared.length <= 1) {
-      this.compareCount = 2;
-    } else if (this.prepared.length < 3) {
-      this.compareCount = 2;
+    if (this.compareCount > this.prepared.length) {
+      this.compareCount = Math.max(1, this.prepared.length) as 1 | 2 | 3;
     }
     const nextKey = this.prepared.map((row) => row.id).join("|");
     const seriesChanged = nextKey !== this.seriesKey;
@@ -429,7 +464,7 @@ export class RagasRadarComponent implements OnChanges {
         break;
       }
     }
-    while (unique.length < Math.min(2, ids.length)) {
+    while (unique.length < max) {
       const extra = ids.find((id) => !unique.includes(id));
       if (!extra) {
         break;

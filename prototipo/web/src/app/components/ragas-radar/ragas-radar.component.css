@@ -187,6 +187,72 @@ h3 {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 0.45rem;
+}
+
+.chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem 0.65rem;
+  width: 100%;
+  max-width: 22rem;
+  margin: 0 auto;
+}
+
+.chart-controls .modes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.chart-controls .modes button {
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-inset);
+  color: var(--text);
+  padding: 0.28rem 0.62rem;
+  cursor: pointer;
+  min-height: 1.85rem;
+  min-width: 1.85rem;
+  line-height: 1;
+}
+
+.chart-controls .modes button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.chart-controls .vistas button {
+  --opt: var(--accent);
+}
+
+.chart-controls .vistas button[data-slot="a"] {
+  --opt: var(--series-a);
+}
+
+.chart-controls .vistas button[data-slot="b"] {
+  --opt: var(--series-b);
+}
+
+.chart-controls .vistas button[data-slot="c"] {
+  --opt: var(--series-c);
+}
+
+.chart-controls .vistas button.on {
+  background: color-mix(in srgb, var(--opt) 88%, var(--bg-card));
+  border-color: var(--opt);
+  color: #0b0b0f;
+}
+
+.chart-controls .count button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 svg {
@@ -210,11 +276,13 @@ svg {
   fill: none;
   stroke: color-mix(in srgb, var(--text) 28%, transparent);
   stroke-width: 1;
+  pointer-events: none;
 }
 
 .spoke {
   stroke: color-mix(in srgb, var(--text) 28%, transparent);
   stroke-width: 1;
+  pointer-events: none;
 }
 
 .area {
@@ -224,6 +292,17 @@ svg {
   transition: fill-opacity 0.15s ease, stroke-opacity 0.15s ease, stroke-width 0.15s ease;
 }
 
+.area.hit {
+  cursor: pointer;
+  pointer-events: auto;
+  outline: none;
+}
+
+.area.hit:focus-visible {
+  stroke-width: 3.2;
+  stroke-opacity: 1;
+}
+
 .area.focus {
   fill-opacity: 0.48;
   stroke-opacity: 1;
@@ -231,9 +310,14 @@ svg {
 }
 
 .area.dim {
-  fill-opacity: 0.12;
-  stroke-opacity: 0.38;
+  fill-opacity: 0.14;
+  stroke-opacity: 0.42;
   stroke-width: 1.6;
+}
+
+.area.dim:hover {
+  fill-opacity: 0.24;
+  stroke-opacity: 0.7;
 }
 
 .area[data-slot="a"] {
@@ -257,6 +341,7 @@ svg {
   font-weight: 650;
   text-anchor: middle;
   dominant-baseline: middle;
+  pointer-events: none;
 }
 
 .pending {

@@ -330,72 +330,6 @@
   overflow-wrap: anywhere;
 }
 
-.vistas-wrap {
-  position: relative;
-}
-
-.vistas-btn.on {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, var(--bg-card));
-}
-
-.vistas-menu {
-  position: absolute;
-  top: calc(100% + 0.3rem);
-  right: 0;
-  z-index: 20;
-  min-width: 9.5rem;
-  display: grid;
-  gap: 0.25rem;
-  padding: 0.35rem;
-  border-radius: 10px;
-  border: 1px solid var(--line-strong);
-  background: var(--bg-card);
-}
-
-.vistas-menu button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.55rem;
-  width: 100%;
-  margin: 0;
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 650;
-  text-align: left;
-  color: var(--text);
-  background: var(--bg-inset);
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 0.4rem 0.55rem;
-  cursor: pointer;
-  min-height: 2.25rem;
-  --opt: var(--accent);
-}
-
-.vistas-menu button[data-slot="a"] {
-  --opt: var(--series-a);
-}
-
-.vistas-menu button[data-slot="b"] {
-  --opt: var(--series-b);
-}
-
-.vistas-menu button[data-slot="c"] {
-  --opt: var(--series-c);
-}
-
-.vistas-menu button.on {
-  border-color: color-mix(in srgb, var(--opt) 55%, var(--line-strong));
-  background: color-mix(in srgb, var(--opt) 18%, var(--bg-card));
-}
-
-.vistas-opt {
-  font-size: 0.7rem;
-  opacity: 0.8;
-}
-
 .detail-scroll {
   flex: 1;
   min-height: 0;
@@ -924,14 +858,6 @@
     flex: 1 1 auto;
     text-align: center;
     justify-content: center;
-  }
-
-  .vistas-wrap {
-    flex: 1 1 auto;
-  }
-
-  .vistas-wrap .vistas-btn {
-    width: 100%;
   }
 
   .panel-head {

@@ -9,7 +9,6 @@ import { TipComponent } from "../../components/tip/tip.component";
 import {
   RagasRadarComponent,
   RagasRadarSeries,
-  seriesSlot as optionSlot,
 } from "../../components/ragas-radar/ragas-radar.component";
 import { LabStore } from "../../lab.store";
 import { TraceRow } from "../../lab.types";
@@ -53,7 +52,6 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   private readonly chatApi = inject(ChatService);
   protected readonly methodLabel = methodLabel;
   protected readonly methodShortLabel = methodShortLabel;
-  protected readonly seriesSlot = optionSlot;
   protected statsOpen = false;
   protected statsIndex = 0;
   protected statsTurn: SessionTurn | null = null;
@@ -63,7 +61,6 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   protected readonly chartExpanded = signal(true);
   /** Índice 0-based de Vista 1/2/3 en el radar. */
   protected readonly radarVista = signal(0);
-  protected readonly vistasOpen = signal(false);
   protected readonly ragasBusy = signal(false);
   protected readonly ragasBusyId = signal<number | null>(null);
   /** conversationIds encolados para cálculo forzado (FIFO, uno a la vez). */
@@ -84,7 +81,6 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
         return;
       }
       this.vistaTurnKey = key;
-      this.vistasOpen.set(false);
       if (!turn) {
         this.radarVista.set(0);
         return;
@@ -347,13 +343,8 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
     this.selectTurn(next);
   }
 
-  toggleVistasMenu(): void {
-    this.vistasOpen.update((open) => !open);
-  }
-
   setRadarVista(index: number): void {
     this.radarVista.set(Math.max(0, index));
-    this.vistasOpen.set(false);
     if (!this.chartExpanded()) {
       this.chartExpanded.set(true);
     }

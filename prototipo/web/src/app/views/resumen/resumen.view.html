@@ -125,40 +125,6 @@
                   <button type="button" class="stats-btn" (click)="openStats(turn, selectedIndex())">
                     Ficha técnica
                   </button>
-                  <div class="vistas-wrap">
-                    <button
-                      type="button"
-                      class="stats-btn vistas-btn"
-                      [class.on]="vistasOpen()"
-                      [attr.aria-expanded]="vistasOpen()"
-                      aria-controls="resumen-vistas-menu"
-                      (click)="toggleVistasMenu()"
-                    >
-                      Vistas
-                    </button>
-                    @if (vistasOpen()) {
-                      <div
-                        id="resumen-vistas-menu"
-                        class="vistas-menu"
-                        role="menu"
-                        aria-label="Vista del gráfico"
-                      >
-                        @for (opt of optionsOf(turn); track opt.label; let i = $index) {
-                          <button
-                            type="button"
-                            role="menuitemradio"
-                            [attr.aria-checked]="radarVista() === i"
-                            [class.on]="radarVista() === i"
-                            [attr.data-slot]="seriesSlot(opt.label)"
-                            (click)="setRadarVista(i)"
-                          >
-                            Vista {{ i + 1 }}
-                            <span class="vistas-opt">{{ opt.label }}</span>
-                          </button>
-                        }
-                      </div>
-                    }
-                  </div>
                 </div>
               </div>
             </header>
@@ -197,6 +163,7 @@
                       [title]="'RAGAS + compresión · ' + shortTitle(turn.question)"
                       [revealNames]="true"
                       [vistaIndex]="radarVista()"
+                      (vistaIndexChange)="setRadarVista($event)"
                       [fill]="true"
                     />
                   } @else {

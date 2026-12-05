@@ -8,23 +8,6 @@
       <p class="kicker">Comparativa de opciones</p>
       <h3>{{ title }}</h3>
     </div>
-    @if (prepared.length >= 2) {
-      <div class="toolbar">
-        <div class="modes" role="group" aria-label="Cantidad de opciones en el gráfico">
-          <button type="button" [class.on]="compareCount === 2" (click)="setCompareCount(2)">
-            Ver 2
-          </button>
-          <button
-            type="button"
-            [class.on]="compareCount === 3"
-            [disabled]="prepared.length < 3"
-            (click)="setCompareCount(3)"
-          >
-            Ver 3
-          </button>
-        </div>
-      </div>
-    }
   </header>
 
   <div class="stage">
@@ -47,14 +30,33 @@
               [attr.y2]="line.y2"
             />
           }
-          @for (row of visible; track row.id) {
+          @for (row of visibleDimmed; track row.id) {
             @if (row.ready) {
               <polygon
-                class="area"
-                [class.focus]="isFocus(row.id)"
-                [class.dim]="!isFocus(row.id)"
+                class="area dim hit"
                 [attr.data-slot]="row.slot"
                 [attr.points]="row.points"
+                tabindex="0"
+                role="button"
+                [attr.aria-label]="'Ver datos de opción ' + row.label"
+                (click)="selectSeries(row)"
+                (keydown.enter)="selectSeries(row)"
+                (keydown.space)="$event.preventDefault(); selectSeries(row)"
+              />
+            }
+          }
+          @for (row of visibleFocus; track row.id) {
+            @if (row.ready) {
+              <polygon
+                class="area focus hit"
+                [attr.data-slot]="row.slot"
+                [attr.points]="row.points"
+                tabindex="0"
+                role="button"
+                [attr.aria-label]="'Opción ' + row.label + ' activa'"
+                (click)="selectSeries(row)"
+                (keydown.enter)="selectSeries(row)"
+                (keydown.space)="$event.preventDefault(); selectSeries(row)"
               />
             }
           }
@@ -62,6 +64,38 @@
             <text class="axis" [attr.x]="lab.x" [attr.y]="lab.y">{{ lab.title }}</text>
           }
         </svg>
+
+        @if (prepared.length) {
+          <div class="chart-controls">
+            <div class="modes vistas" role="tablist" aria-label="Respuesta a visualizar">
+              @for (row of prepared; track row.id; let i = $index) {
+                <button
+                  type="button"
+                  role="tab"
+                  [attr.aria-selected]="focusIndex === i"
+                  [class.on]="focusIndex === i"
+                  [attr.data-slot]="row.slot"
+                  (click)="selectVista(i)"
+                >
+                  {{ row.label }}
+                </button>
+              }
+            </div>
+            <div class="modes count" role="group" aria-label="Cantidad en el gráfico">
+              @for (n of compareOptions; track n) {
+                <button
+                  type="button"
+                  [class.on]="compareCount === n"
+                  [disabled]="prepared.length < n"
+                  (click)="setCompareCount(n)"
+                >
+                  {{ n }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+
         @if (!anyRagasReady) {
           <p class="pending">{{ pendingCopy() }}</p>
         }
