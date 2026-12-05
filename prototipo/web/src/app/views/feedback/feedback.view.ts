@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject } from "@angular/core";
+import { Component, computed, effect, inject, untracked } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { FormsModule } from "@angular/forms";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
@@ -119,11 +119,11 @@ export class FeedbackViewComponent {
   protected readonly metricsPhase = computed(() => this.feedbackData.phase());
 
   constructor() {
-    // Reactivo: LabStore.current puede llegar después del hard-refresh;
-    // cae a participantId de sessionStorage y dispara la carga diferida.
+    // Solo reacciona al id (string). untracked evita que applySessionMetrics
+    // (que muta LabStore) re-dispare el effect y cuelgue el tab.
     effect(() => {
       const pid = this.lab.current()?.id || this.session.participantId() || null;
-      this.feedbackData.ensure(pid, false);
+      untracked(() => this.feedbackData.ensure(pid, false));
     });
   }
 

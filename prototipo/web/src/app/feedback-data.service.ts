@@ -21,6 +21,8 @@ export class FeedbackDataService {
   private readonly session = inject(ParticipantSessionStore);
   private readonly base = "/api/v1/lab";
   private readonly byParticipant = new Map<string, DeferredResource<SessionMetrics>>();
+  /** Evita re-aplicar el mismo fetch (effect/prefetch no deben ciclar LabStore). */
+  private readonly appliedAt = new Map<string, number>();
 
   readonly phase = computed(() => this.active()?.state() ?? ("idle" as LoadState));
 
@@ -29,23 +31,17 @@ export class FeedbackDataService {
     this.resourceFor(this.resolvePid(participantId)).prefetch(force);
   }
 
-  /** Carga (o reusa cache) y aplica al LabStore dentro del callback HTTP. */
+  /**
+   * Carga (o reusa cache). La aplicación al LabStore ocurre una sola vez
+   * en el next de HttpClient — no en cada ensure()/effect.
+   */
   ensure(participantId?: string | null, force = false): void {
     const pid = this.resolvePid(participantId);
     const res = this.resourceFor(pid);
     if (!force && res.isFresh()) {
-      const cached = res.snapshot();
-      if (cached) {
-        this.lab.applySessionMetrics(cached, pid || cached.participantId || null);
-      }
       return;
     }
-    void res
-      .watch(force)
-      .then((metrics) => {
-        this.lab.applySessionMetrics(metrics, pid || metrics.participantId || null);
-      })
-      .catch(() => undefined);
+    void res.watch(force).catch(() => undefined);
   }
 
   loadState(participantId?: string | null): LoadState {
@@ -68,6 +64,15 @@ export class FeedbackDataService {
     return this.resourceFor(this.resolvePid());
   }
 
+  private applyOnce(pid: string, metrics: SessionMetrics, fetchedAt: number): void {
+    const key = pid || GLOBAL_KEY;
+    if (fetchedAt > 0 && this.appliedAt.get(key) === fetchedAt) {
+      return;
+    }
+    this.appliedAt.set(key, fetchedAt);
+    this.lab.applySessionMetrics(metrics, pid || metrics.participantId || null);
+  }
+
   private resourceFor(pid: string): DeferredResource<SessionMetrics> {
     const key = pid || GLOBAL_KEY;
     let res = this.byParticipant.get(key);
@@ -79,9 +84,9 @@ export class FeedbackDataService {
             this.http.get<unknown>(`${this.base}/session/metrics`, { params }).subscribe({
               next: (payload) => {
                 const metrics = deepCamel(payload) as SessionMetrics;
-                // Aplicar ya en el next de HttpClient (zona Angular).
-                this.lab.applySessionMetrics(metrics, pid || metrics.participantId || null);
                 ok(metrics);
+                // Tras ok(): fetchedAt ya está seteado → una sola aplicación.
+                this.applyOnce(pid, metrics, res!.fetchedAt());
               },
               error: fail,
             });
