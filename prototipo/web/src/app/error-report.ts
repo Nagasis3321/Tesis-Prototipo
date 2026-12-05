@@ -36,6 +36,23 @@ function readDetail(raw: unknown): ApiErrorDetail | null {
   return null;
 }
 
+/** Textos de framework / genéricos que no ayudan al participante. */
+const OPAQUE_MESSAGES = new Set([
+  "method not allowed",
+  "not found",
+  "internal server error",
+  "bad request",
+  "unauthorized",
+  "forbidden",
+  "error interno del servidor",
+  "error desconocido",
+]);
+
+function isOpaqueMessage(message: string): boolean {
+  const key = message.trim().replace(/\.$/, "").toLowerCase();
+  return !key || OPAQUE_MESSAGES.has(key);
+}
+
 /** Extrae code/message/where/hint desde HttpErrorResponse, Error o payload suelto. */
 export function parseApiError(err: unknown): ParsedApiError {
   const http = err as {
@@ -50,11 +67,15 @@ export function parseApiError(err: unknown): ParsedApiError {
   const structured = readDetail(http?.error) || readDetail(err);
 
   if (structured) {
+    const code = structured.code || codeFromHttpStatus(status);
+    const fallback = CLIENT_DEFAULTS[code] || "Ocurrió un problema";
+    const message = isOpaqueMessage(structured.message) ? fallback : structured.message;
+    const hint = structured.hint || CLIENT_HINTS[code] || "";
     return {
-      code: structured.code,
-      message: structured.message,
+      code,
+      message,
       where: structured.where || "",
-      hint: structured.hint || "",
+      hint,
       httpStatus: status,
     };
   }
@@ -69,33 +90,87 @@ export function parseApiError(err: unknown): ParsedApiError {
   }
 
   if (typeof http?.error === "string" && http.error.trim()) {
+    const code = codeFromHttpStatus(status);
+    const raw = http.error.trim();
     return {
-      code: "VAL_REQUEST_BODY_INVALID",
-      message: http.error.trim(),
+      code,
+      message: isOpaqueMessage(raw) ? CLIENT_DEFAULTS[code] || raw : raw,
       where: "",
-      hint: "",
+      hint: CLIENT_HINTS[code] || "",
       httpStatus: status,
     };
   }
 
   if (isRecord(http?.error) && typeof http.error["detail"] === "string") {
+    const code = codeFromHttpStatus(status);
+    const raw = String(http.error["detail"]);
     return {
-      code: "VAL_REQUEST_BODY_INVALID",
-      message: String(http.error["detail"]),
+      code,
+      message: isOpaqueMessage(raw) ? CLIENT_DEFAULTS[code] || raw : raw,
       where: "",
-      hint: "",
+      hint: CLIENT_HINTS[code] || "",
       httpStatus: status,
     };
+  }
+
+  if (status != null && status >= 400) {
+    return clientError(codeFromHttpStatus(status), undefined, status);
   }
 
   return clientError("FE_NETWORK_ERROR", "Error desconocido.", status);
 }
 
-/** Texto para UI según catálogo: `mensaje. [CODIGO]`. */
+function codeFromHttpStatus(status: number | null): string {
+  if (status === 401) {
+    return "AUTH_TOKEN_MISSING";
+  }
+  if (status === 403) {
+    return "SEC_IP_BLOCKED";
+  }
+  if (status === 404) {
+    return "HTTP_NOT_FOUND";
+  }
+  if (status === 405) {
+    return "HTTP_METHOD_NOT_ALLOWED";
+  }
+  if (status === 408 || status === 504) {
+    return "FE_TIMEOUT";
+  }
+  if (status === 422) {
+    return "VAL_REQUEST_BODY_INVALID";
+  }
+  if (status === 503) {
+    return "INFRA_HEALTH_UNREACHABLE";
+  }
+  if (status != null && status >= 500) {
+    return "INFRA_INTERNAL_ERROR";
+  }
+  if (status != null && status >= 400) {
+    return "VAL_REQUEST_BODY_INVALID";
+  }
+  return "FE_NETWORK_ERROR";
+}
+
+/**
+ * Texto para UI: mensaje accionable + hint (si aporta) + código para soporte.
+ * Ej: `Esta operación no acepta ese método HTTP. Usá POST… [HTTP_METHOD_NOT_ALLOWED]`
+ */
 export function formatErrorForUi(parsed: ParsedApiError): string {
   const code = (parsed.code || "FE_NETWORK_ERROR").trim();
-  const message = (parsed.message || "Error desconocido.").trim().replace(/\.$/, "");
-  return `${message}. [${code}]`;
+  let message = (parsed.message || CLIENT_DEFAULTS[code] || "Ocurrió un problema").trim();
+  if (isOpaqueMessage(message)) {
+    message = CLIENT_DEFAULTS[code] || "Ocurrió un problema";
+  }
+  message = message.replace(/\.$/, "");
+  const hint = (parsed.hint || CLIENT_HINTS[code] || "").trim().replace(/\.$/, "");
+  let text = message;
+  if (hint) {
+    const overlap = hint.toLowerCase().slice(0, Math.min(28, hint.length));
+    if (overlap && !message.toLowerCase().includes(overlap)) {
+      text = `${message}. ${hint}`;
+    }
+  }
+  return `${text}. [${code}]`;
 }
 
 export function formatApiError(err: unknown): string {
@@ -117,6 +192,7 @@ const CLIENT_DEFAULTS: Record<string, string> = {
   COMPARE_UI_NEED_QUERY_AND_TECHS: "Hace falta una consulta y al menos dos técnicas",
   CHAT_OPTIONS_EMPTY_QUERY_UI: "Hace falta una consulta",
   CHAT_GENERATION_FAILED: "No se pudieron generar las respuestas",
+  COMPARE_BUSY: "Hay mucha demanda ahora. Probá de nuevo en unos minutos",
   AUTH_FRONTEND_SESSION_LOST: "Tu sesión de administrador ya no es válida",
   AUTH_FRONTEND_GUARD_BLOCKED: "No hay sesión de administrador activa",
   LAB_HIPOTESIS_BOARD_FAILED: "No se pudo cargar el tablero. ¿Estás autenticada como admin?",
@@ -130,6 +206,23 @@ const CLIENT_DEFAULTS: Record<string, string> = {
   FE_CATALOG_FALLBACK: "No se pudo cargar el catálogo; se usa respaldo local",
   FE_PROMPTS_FALLBACK: "No se pudieron cargar los prompts; se usa respaldo local",
   INFRA_HEALTH_UNREACHABLE: "No se pudo consultar el estado del servicio",
+  INFRA_INTERNAL_ERROR: "Algo falló en el servidor. Probá de nuevo en un momento",
+  HTTP_METHOD_NOT_ALLOWED: "Esta operación no acepta ese método HTTP",
+  HTTP_NOT_FOUND: "No encontramos ese recurso",
+  VAL_REQUEST_BODY_INVALID: "Los datos enviados no son válidos",
+  AUTH_TOKEN_MISSING: "Hace falta iniciar sesión de administrador",
+  SEC_IP_BLOCKED: "Acceso bloqueado",
+};
+
+const CLIENT_HINTS: Record<string, string> = {
+  HTTP_METHOD_NOT_ALLOWED: "Usá el flujo de la app (p. ej. registrarte desde la ficha), no abras la URL del API a mano",
+  HTTP_NOT_FOUND: "Revisá la URL o el id",
+  INFRA_INTERNAL_ERROR: "Si se repite, anotá el código, la hora y qué estabas haciendo",
+  VAL_REQUEST_BODY_INVALID: "Revisá los campos requeridos e intentá de nuevo",
+  FE_NETWORK_ERROR: "Revisá la conexión y que el servicio esté disponible",
+  FE_TIMEOUT: "Reintentá; el modelo puede estar saturado",
+  LAB_IDENTIFY_NOT_FOUND: "Registráte con nombre y apellido o revisá el DNI",
+  COMPARE_BUSY: "Esperá un momento y reintentá",
 };
 
 export function clientError(
@@ -141,7 +234,7 @@ export function clientError(
     code,
     message: message || CLIENT_DEFAULTS[code] || code,
     where: "",
-    hint: "",
+    hint: CLIENT_HINTS[code] || "",
     httpStatus,
   };
 }

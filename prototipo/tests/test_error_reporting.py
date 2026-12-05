@@ -83,6 +83,9 @@ FORCED_CODES = (
     "LAB_ASSIGN_FAILED",
     "VAL_REQUEST_BODY_INVALID",
     "VAL_COMPARE_MAX_TECHNIQUES",
+    "HTTP_METHOD_NOT_ALLOWED",
+    "HTTP_NOT_FOUND",
+    "INFRA_INTERNAL_ERROR",
 )
 
 
@@ -354,6 +357,9 @@ def test_hard_codes_via_api_error_raise():
         "RESEARCH_RAGAS_INSTANCE_NOT_FOUND",
         "INFRA_DB_DOWN",
         "INFRA_KB_MISSING",
+        "INFRA_INTERNAL_ERROR",
+        "HTTP_METHOD_NOT_ALLOWED",
+        "HTTP_NOT_FOUND",
         "FE_NETWORK_ERROR",
         "FE_TIMEOUT",
         "FE_FLOW_CHAT_LOAD",
@@ -368,3 +374,21 @@ def test_hard_codes_via_api_error_raise():
         _assert_detail(body, code)
         http = http_exception_from_api(ApiError(code, where=f"force/{code}"))
         _assert_api_http(http, code)
+
+
+def test_http_method_not_allowed_on_identify_get(raw_client):
+    """GET /identify debe ser 405 tipado, no VAL_REQUEST_BODY_INVALID."""
+    resp = raw_client.get("/v1/lab/identify")
+    assert resp.status_code == 405
+    detail = resp.json()["detail"]
+    _assert_detail(detail, "HTTP_METHOD_NOT_ALLOWED")
+    assert "method not allowed" not in str(detail.get("message") or "").casefold()
+    assert detail.get("hint")
+
+
+def test_http_not_found_unknown_route(raw_client):
+    resp = raw_client.get("/v1/lab/ruta-que-no-existe-xyz")
+    assert resp.status_code == 404
+    detail = resp.json()["detail"]
+    _assert_detail(detail, "HTTP_NOT_FOUND")
+    assert "not found" not in str(detail.get("message") or "").casefold()

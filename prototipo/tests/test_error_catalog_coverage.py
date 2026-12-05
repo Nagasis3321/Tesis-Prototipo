@@ -15,7 +15,7 @@ TESTS_DIR = Path(__file__).resolve().parent
 
 def test_catalog_tiene_al_menos_45_codigos():
     assert len(ALL_ERRORS) >= 45
-    assert len(ALL_ERRORS) == 85
+    assert len(ALL_ERRORS) == 89
     assert len(ERRORS) == len(ALL_ERRORS)
     assert ERROR_CATALOG is ERRORS or set(ERROR_CATALOG) == set(ERRORS)
 

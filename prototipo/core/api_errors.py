@@ -54,6 +54,20 @@ _MESSAGE_TO_CODE: dict[str, str] = {
     "acceso bloqueado.": "SEC_IP_BLOCKED",
 }
 
+# Textos genéricos de Starlette/FastAPI: no sirven al usuario; preferimos el del catálogo.
+_OPAQUE_HTTP_MESSAGES = frozenset(
+    {
+        "method not allowed",
+        "not found",
+        "internal server error",
+        "bad request",
+        "unauthorized",
+        "forbidden",
+        "error interno del servidor.",
+        "error interno del servidor",
+    }
+)
+
 
 class ApiError(Exception):
     """Error de puerto HTTP con código del catálogo canónico."""
@@ -93,6 +107,38 @@ def _code_from_message(message: str) -> Optional[str]:
     if key.startswith("no hay métricas para la técnica"):
         return "LAB_METRICS_TECHNIQUE_NOT_FOUND"
     return None
+
+
+def _code_from_status(status_code: int) -> str:
+    """Código canónico por status HTTP cuando el detail no trae code propio."""
+    if status_code == 401:
+        return "AUTH_TOKEN_MISSING"
+    if status_code == 403:
+        return "SEC_IP_BLOCKED"
+    if status_code == 404:
+        return "HTTP_NOT_FOUND"
+    if status_code == 405:
+        return "HTTP_METHOD_NOT_ALLOWED"
+    if status_code == 408 or status_code == 504:
+        return "FE_TIMEOUT"
+    if status_code == 422:
+        return "VAL_REQUEST_BODY_INVALID"
+    if status_code == 503:
+        return "INFRA_HEALTH_UNREACHABLE"
+    if status_code >= 500:
+        return "INFRA_INTERNAL_ERROR"
+    if status_code >= 400:
+        return "VAL_REQUEST_BODY_INVALID"
+    return "INFRA_INTERNAL_ERROR"
+
+
+def _user_message_for(code: str, raw_message: str) -> str:
+    """Evita filtrar al usuario textos opacos de framework (Method Not Allowed, etc.)."""
+    edef = ERRORS.get(code)
+    key = (raw_message or "").strip().casefold()
+    if not key or key in _OPAQUE_HTTP_MESSAGES:
+        return edef.message if edef else (raw_message or code)
+    return raw_message
 
 
 def map_prototipo_error(exc: PrototipoError, *, where: str = "") -> ApiError:
@@ -147,13 +193,16 @@ def api_error_from_exception(exc: BaseException, *, where: str = "") -> ApiError
     if not code:
         code = _code_from_message(message)
     if not code and isinstance(exc, ValueError):
-        code = _code_from_message(message) or "SEC_IP_REQUIRED"
+        code = _code_from_message(message) or "VAL_REQUEST_BODY_INVALID"
     if not code:
-        code = "VAL_REQUEST_BODY_INVALID"
+        if status is not None:
+            code = _code_from_status(int(status))
+        else:
+            code = "INFRA_INTERNAL_ERROR"
 
     return ApiError(
         code,
-        message=message or None,
+        message=_user_message_for(code, message or ""),
         where=exc_where,
         hint=hint,
         status_code=int(status) if status is not None else None,
@@ -223,13 +272,21 @@ def _where_from_request(request: Optional[Request], fallback: str = "") -> str:
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
-        return json_error_response(
+        resp = json_error_response(
             exc.code,
             where=exc.where or _where_from_request(request),
             message=exc.message,
             hint=exc.hint,
             status_code=exc.status_code,
         )
+        if exc.code == "COMPARE_BUSY":
+            try:
+                from prototipo.http.compare_limits import compare_retry_after_seconds
+
+                resp.headers["Retry-After"] = str(compare_retry_after_seconds())
+            except Exception:
+                resp.headers["Retry-After"] = "120"
+        return resp
 
     try:
         from prototipo.lab.auth import AuthError
@@ -297,19 +354,16 @@ def register_exception_handlers(app: FastAPI) -> None:
                     }
                 },
             )
-        message = detail if isinstance(detail, str) else str(detail or "Error HTTP.")
+        message = detail if isinstance(detail, str) else str(detail or "")
         mapped = _code_from_message(message)
-        code = mapped or "VAL_REQUEST_BODY_INVALID"
-        if not mapped:
-            if exc.status_code == 401:
-                code = "AUTH_TOKEN_MISSING"
-            elif exc.status_code == 403:
-                code = "SEC_IP_BLOCKED"
-            elif exc.status_code == 404:
-                code = "LAB_PARTICIPANT_NOT_FOUND"
-            elif exc.status_code == 503:
-                code = "INFRA_DB_DOWN"
-        return json_error_response(code, where=where, message=message, status_code=exc.status_code)
+        code = mapped or _code_from_status(exc.status_code)
+        # 403 "Acceso bloqueado." ya mapea a SEC_IP_BLOCKED vía mensaje.
+        return json_error_response(
+            code,
+            where=where,
+            message=_user_message_for(code, message),
+            status_code=exc.status_code,
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -335,15 +389,21 @@ def register_exception_handlers(app: FastAPI) -> None:
                 code = "LAB_RATING_VALIDATION"
                 msg = ERRORS[code].message
             else:
-                msg = err_msg
+                # Mensajes Pydantic en inglés no ayudan: catálogo + detalle corto.
+                msg = ERRORS[code].message
+                if err_msg and err_msg.casefold() not in _OPAQUE_HTTP_MESSAGES:
+                    short = err_msg.strip()
+                    if len(short) <= 160:
+                        msg = f"{msg} ({short})"
         return json_error_response(code, where=where, message=msg, status_code=ERRORS[code].status)
 
     @app.exception_handler(Exception)
     async def _unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
         _LOG.exception("Error no controlado en %s", _where_from_request(request))
         return json_error_response(
-            "VAL_REQUEST_BODY_INVALID",
+            "INFRA_INTERNAL_ERROR",
             where=_where_from_request(request),
-            message="Error interno del servidor.",
+            message=ERRORS["INFRA_INTERNAL_ERROR"].message,
+            hint=ERRORS["INFRA_INTERNAL_ERROR"].hint,
             status_code=500,
         )

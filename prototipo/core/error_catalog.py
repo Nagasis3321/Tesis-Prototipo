@@ -1,4 +1,4 @@
-"""Catálogo canónico de códigos de error HTTP del prototipo (85).
+"""Catálogo canónico de códigos de error HTTP del prototipo (89).
 
 Fuente de verdad alineada con `docs/ERROR_CATALOG.md`.
 
@@ -99,6 +99,13 @@ _e("COMPARE_TECHNIQUES_EMPTY_CORE", 400, "Hace falta al menos una técnica de co
 _e("COMPARE_UNKNOWN_METHOD", 400, "El método de compresión no está en el catálogo externo.", where="POST /v1/compare", hint="Usá technique ids del catálogo.")
 _e("COMPARE_UNKNOWN_SEQUENCE", 400, "No hay una secuencia de compresión con ese nombre.", where="POST /v1/compare", hint="Revisá compression/sequences/.")
 _e("COMPARE_MODEL_FAILED", 502, "No se pudo generar la respuesta con el modelo.", where="POST /v1/compare", hint="Revisá el LLM y reintentá.")
+_e(
+    "COMPARE_BUSY",
+    503,
+    "Hay mucha demanda ahora. Probá de nuevo en unos minutos.",
+    where="POST /v1/compare",
+    hint="La cola de consultas está llena; esperá un momento y reintentá.",
+)
 _e("COMPARE_BLIND_NOT_FOUND", 404, "No hay una comparación ciega para esa conversación o etiqueta.", where="POST /v1/compare/choice", hint="Generá la comparación antes de elegir A/B/C.")
 _e("COMPARE_UI_NEED_QUERY_AND_TECHS", 400, "Hace falta una consulta y al menos dos técnicas.", where="vista /comparacion", hint="Completá consulta y ≥2 técnicas.")
 _e("COMPARE_RUN_NOT_FOUND", 404, "No hay una corrida compare para esa conversación.", where="research/audit", hint="Generá la comparación antes de consultar.")
@@ -125,9 +132,30 @@ _e("INFRA_UNSUPPORTED_REPRESENTATION", 400, "Representación no soportada por el
 _e("INFRA_UNKNOWN_COMPONENT", 500, "Componente de pipeline no registrado.", where="Registry.build_pipeline", hint="Revisá el nombre en el registry.")
 _e("INFRA_REQUIRES_QUERY", 400, "La técnica requiere una consulta de usuario.", where="RequiresQueryError", hint="Enviá message/question.")
 
-# --- VAL / FE ---
+# --- VAL / HTTP genéricos / FE ---
 _e("VAL_REQUEST_BODY_INVALID", 422, "El cuerpo de la solicitud no cumple el esquema.", where="/v1/*", hint="Revisá tipos y campos requeridos.")
 _e("VAL_COMPARE_MAX_TECHNIQUES", 422, "Como máximo 3 techniques.", where="POST /v1/compare", hint="Enviá como máximo 3 técnicas.")
+_e(
+    "HTTP_METHOD_NOT_ALLOWED",
+    405,
+    "Esta operación no acepta ese método HTTP.",
+    where="/v1/*",
+    hint="Usá el método documentado (p. ej. POST /v1/lab/identify, no GET).",
+)
+_e(
+    "HTTP_NOT_FOUND",
+    404,
+    "No encontramos ese recurso.",
+    where="/v1/*",
+    hint="Revisá la URL o el id; puede que el endpoint no exista.",
+)
+_e(
+    "INFRA_INTERNAL_ERROR",
+    500,
+    "Algo falló en el servidor. Probá de nuevo en un momento.",
+    where="/v1/*",
+    hint="Si se repite, anotá el código, la hora y qué estabas haciendo.",
+)
 _e("FE_NETWORK_ERROR", 0, "Error de red al hablar con la API.", where="HttpClient", hint="Revisá red, CORS y que el backend esté levantado.")
 _e("FE_TIMEOUT", 0, "La solicitud a la API superó el tiempo de espera.", where="HttpClient", hint="Reintentá; el modelo puede estar saturado.")
 _e("FE_FLOW_BRIEFING_LOAD", 503, "No se pudo cargar el briefing del participante.", where="vista /briefing", hint="Completá identify/assign o reintentá.")
@@ -141,7 +169,7 @@ _e("FE_PROMPTS_FALLBACK", 503, "No se pudieron cargar los prompts; se usa respal
 ALL_ERRORS: tuple[ErrorDef, ...] = tuple(ERRORS.values())
 ERROR_CATALOG: Mapping[str, ErrorDef] = ERRORS
 
-assert len(ERRORS) == 85, f"Se esperaban 85 códigos canónicos, hay {len(ERRORS)}"
+assert len(ERRORS) == 89, f"Se esperaban 89 códigos canónicos, hay {len(ERRORS)}"
 
 
 def get_error(code: str) -> ErrorDef:

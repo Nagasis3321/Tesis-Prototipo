@@ -19,7 +19,11 @@ Inventario exhaustivo de códigos de error que el sistema **debe** emitir con el
 - En UI, el usuario debe ver al menos: **mensaje + código** (p. ej. `Usuario o contraseña incorrectos. [AUTH_LOGIN_BAD_CREDENTIALS]`).
 - Módulo de referencia (constantes): `prototipo/core/error_catalog.py`.
 
-**Total de códigos en este catálogo: 85** (fuente de verdad: `len(ALL_ERRORS)` en `error_catalog.py`).
+**Total de códigos en este catálogo: 89** (fuente de verdad: `len(ALL_ERRORS)` en `error_catalog.py`).
+
+En UI el texto preferido es **mensaje + hint (si aporta) + código**, p. ej.  
+`Esta operación no acepta ese método HTTP. Usá el flujo de la app… [HTTP_METHOD_NOT_ALLOWED]`.  
+No mostrar textos opacos del framework (`Method Not Allowed`, `Error interno del servidor`) sin recodificar.
 
 ---
 
@@ -500,6 +504,16 @@ Inventario exhaustivo de códigos de error que el sistema **debe** emitir con el
 | **trigger** | Excepción del LLM al armar ramas A/B/C. |
 | **ui_message** | `No se pudo generar la respuesta con el modelo. [COMPARE_MODEL_FAILED]` |
 
+### COMPARE_BUSY
+| Campo | Valor |
+|--------|--------|
+| **code** | `COMPARE_BUSY` |
+| **http_status** | 503 |
+| **message** | Hay mucha demanda ahora. Probá de nuevo en unos minutos. |
+| **where** | `POST /v1/compare` |
+| **trigger** | Cupo CPU + cola de admisión (`TESIS_COMPARE_ADMIT_QUEUE`) llenos. |
+| **ui_message** | `Hay mucha demanda ahora. Probá de nuevo en unos minutos. [COMPARE_BUSY]` |
+
 ### COMPARE_BLIND_NOT_FOUND
 | Campo | Valor |
 |--------|--------|
@@ -967,7 +981,8 @@ Inventario exhaustivo de códigos de error que el sistema **debe** emitir con el
 | 43 | COMPARE_UNKNOWN_METHOD | 400 |
 | 44 | COMPARE_UNKNOWN_SEQUENCE | 400 |
 | 45 | COMPARE_MODEL_FAILED | 502 |
-| 46 | COMPARE_BLIND_NOT_FOUND | 404 |
+| 46 | COMPARE_BUSY | 503 |
+| 47 | COMPARE_BLIND_NOT_FOUND | 404 |
 | 47 | COMPARE_UI_NEED_QUERY_AND_TECHS | 400 |
 | 48 | COMPARE_RUN_NOT_FOUND | 404 |
 | 49 | RESEARCH_MODULE_PENDING | 503 |
@@ -998,27 +1013,51 @@ Inventario exhaustivo de códigos de error que el sistema **debe** emitir con el
 | 74 | INFRA_REQUIRES_QUERY | 400 |
 | 75 | VAL_REQUEST_BODY_INVALID | 422 |
 | 76 | VAL_COMPARE_MAX_TECHNIQUES | 422 |
-| 77 | FE_NETWORK_ERROR | 0 |
-| 78 | FE_TIMEOUT | 0 |
-| 79 | FE_FLOW_BRIEFING_LOAD | 503 |
-| 80 | FE_FLOW_FICHA_LOAD | 503 |
-| 81 | FE_FLOW_CHAT_LOAD | 503 |
-| 82 | FE_FLOW_COMPARE_LOAD | 503 |
-| 83 | FE_FLOW_RESUMEN_LOAD | 503 |
-| 84 | FE_CATALOG_FALLBACK | 503 |
-| 85 | FE_PROMPTS_FALLBACK | 503 |
+| 77 | HTTP_METHOD_NOT_ALLOWED | 405 |
+| 78 | HTTP_NOT_FOUND | 404 |
+| 79 | INFRA_INTERNAL_ERROR | 500 |
+| 80 | FE_NETWORK_ERROR | 0 |
+| 81 | FE_TIMEOUT | 0 |
+| 82 | FE_FLOW_BRIEFING_LOAD | 503 |
+| 83 | FE_FLOW_FICHA_LOAD | 503 |
+| 84 | FE_FLOW_CHAT_LOAD | 503 |
+| 85 | FE_FLOW_COMPARE_LOAD | 503 |
+| 86 | FE_FLOW_RESUMEN_LOAD | 503 |
+| 87 | FE_CATALOG_FALLBACK | 503 |
+| 88 | FE_PROMPTS_FALLBACK | 503 |
+| 89 | COMPARE_BUSY | 503 |
+
+### HTTP_METHOD_NOT_ALLOWED
+| Campo | Valor |
+|--------|--------|
+| **code** | `HTTP_METHOD_NOT_ALLOWED` |
+| **status** | `405` |
+| **where** | Cualquier `/v1/*` con método incorrecto (p. ej. `GET /v1/lab/identify`) |
+| **message** | Esta operación no acepta ese método HTTP. |
+| **hint** | Usá el método documentado (p. ej. POST /v1/lab/identify, no GET). |
+
+### HTTP_NOT_FOUND
+| Campo | Valor |
+|--------|--------|
+| **code** | `HTTP_NOT_FOUND` |
+| **status** | `404` |
+| **where** | Ruta `/v1/*` inexistente |
+| **message** | No encontramos ese recurso. |
+| **hint** | Revisá la URL o el id; puede que el endpoint no exista. |
+
+### INFRA_INTERNAL_ERROR
+| Campo | Valor |
+|--------|--------|
+| **code** | `INFRA_INTERNAL_ERROR` |
+| **status** | `500` |
+| **where** | Exception no controlada en `/v1/*` |
+| **message** | Algo falló en el servidor. Probá de nuevo en un momento. |
+| **hint** | Si se repite, anotá el código, la hora y qué estabas haciendo. |
 
 ---
 
-## Gaps críticos actuales vs este catálogo (top 10)
+## Gaps residuales vs este catálogo
 
-1. **`detail` es string plano en todos los handlers** (`http/auth._raise`, `http/lab._call`, `chat`/`compare`/`research`/`middleware`): ningún endpoint emite `{code,message,where,hint}`.
-2. **422 de FastAPI** (`RequestValidationError`) no se normaliza: el front recibe lista de `loc/msg` sin código `VAL_*`.
-3. **Login/consentimiento/chat solo leen `detail` string**: si llega objeto estructurado, muestran `JSON.stringify` o mensaje genérico (no el `code`).
-4. **Sesión expirada vs token inválido** se mezclan en UI: el interceptor trata todo 401 igual; no distingue `AUTH_SESSION_EXPIRED` de `AUTH_TOKEN_INVALID`.
-5. **Identify “no encontrado”** (`create=false`) hoy no levanta 404 explícito: el servicio devuelve bundle vacío → falta `LAB_IDENTIFY_NOT_FOUND`.
-6. **Health degradado no es error HTTP**: `db_ok`/`cache_ok`/`redis_ok=false` siguen en 200; no hay `INFRA_*` accionable para el tester.
-7. **Modo eco y catálogo/prompts fallback** se silencian en UI sin código (`CHAT_API_ECHO_MODE`, `FE_CATALOG_FALLBACK`, `FE_PROMPTS_FALLBACK`).
-8. **IP bloqueada** responde `{"detail":"Acceso bloqueado."}` sin `SEC_IP_BLOCKED` ni hint.
-9. **Errores de red/timeout** no tienen código cliente canónico: Angular no mapea status 0 a `FE_NETWORK_ERROR` / `FE_TIMEOUT`.
-10. **Pasos del flujo** (briefing/ficha/chat/comparación/resumen) no tienen carga fallida tipada: fallos genéricos o silenciosos vs `FE_FLOW_*`.
+1. **Health degradado** (`db_ok`/`cache_ok`/`redis_ok=false`) sigue en HTTP 200; no emite `INFRA_*` accionable.
+2. **Sesión expirada vs token inválido** en el interceptor admin: conviene distinguir `AUTH_SESSION_EXPIRED` de `AUTH_TOKEN_INVALID` en UI.
+3. Ampliar cobertura de códigos en vistas que aún muestran solo `formatApiError` sin hint contextual.
