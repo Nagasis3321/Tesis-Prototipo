@@ -24,22 +24,21 @@
 
 .tip:hover,
 .tip:focus,
-.tip:focus-visible {
+.tip:focus-visible,
+.tip.open {
   color: var(--accent-text);
 }
 
 .tip-pop {
   display: none;
-  position: absolute;
-  left: 0;
-  top: calc(100% + 0.35rem);
-  z-index: 40;
-  width: max(12rem, min(22rem, 70vw));
+  position: fixed;
+  z-index: 10050;
+  max-width: calc(100vw - 1rem);
   padding: 0.55rem 0.7rem;
   border-radius: 10px;
-  background: var(--accent-mid);
-  border: 1px solid var(--accent-line);
-  color: var(--text);
+  background: var(--accent-mid, #163038);
+  border: 1px solid var(--accent-line, #2a5a66);
+  color: var(--text, #f2f2f2);
   font-size: 0.78rem;
   font-weight: 400;
   letter-spacing: normal;
@@ -48,25 +47,21 @@
   box-shadow: 0 10px 24px #04101866;
   pointer-events: none;
   text-align: left;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.tip-pop.open {
+  display: block;
 }
 
 .tip-pop strong {
   display: block;
   margin-bottom: 0.2rem;
   font-size: 0.8rem;
-  color: var(--accent-text);
+  color: var(--accent-text, #7dd3c0);
   text-transform: none;
   letter-spacing: normal;
-}
-
-.tip:hover .tip-pop,
-.tip:focus .tip-pop,
-.tip:focus-visible .tip-pop {
-  display: block;
-}
-
-.tip.tip-block .tip-pop {
-  width: min(18rem, 80vw);
 }
 
 /* Dentro de KPI: el rótulo y la cifra siguen el estilo global. */

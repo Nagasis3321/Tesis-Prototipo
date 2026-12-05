@@ -473,7 +473,7 @@ svg {
   flex-direction: column;
   justify-content: space-between;
   gap: 0.15rem;
-  overflow: hidden;
+  overflow: visible;
   box-sizing: border-box;
 }
 
