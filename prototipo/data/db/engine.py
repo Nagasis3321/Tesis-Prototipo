@@ -52,6 +52,9 @@ def dialect_name(url: str) -> str:
 
 def make_engine(url: Optional[str] = None) -> Engine:
     target = url or database_url()
+    # SQLAlchemy reciente resuelve postgresql:// → psycopg (v3). En el VPS usamos psycopg2.
+    if target.startswith("postgresql://"):
+        target = "postgresql+psycopg2://" + target[len("postgresql://") :]
     kwargs: dict = {"future": True, "pool_pre_ping": True}
     if target.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
