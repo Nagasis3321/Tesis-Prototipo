@@ -65,14 +65,18 @@ export class TrazasViewComponent implements OnInit {
           this.opsCount.set(body.count ?? (body.rows || []).length);
           this.opsBusy.set(false);
         },
-        error: (err) => {
-          const detail = err?.error?.detail;
-          const msg =
-            (typeof detail === "object" && detail?.message) ||
-            detail ||
-            err?.message ||
-            "No se pudieron cargar los logs de infraestructura.";
-          this.opsError.set(String(msg));
+        error: (err: unknown) => {
+          const e = err as { error?: { detail?: unknown }; message?: string };
+          const detail = e?.error?.detail;
+          let msg = "No se pudieron cargar los logs de infraestructura.";
+          if (typeof detail === "object" && detail && "message" in detail) {
+            msg = String((detail as { message?: string }).message || msg);
+          } else if (typeof detail === "string" && detail) {
+            msg = detail;
+          } else if (e?.message) {
+            msg = e.message;
+          }
+          this.opsError.set(msg);
           this.opsRows.set([]);
           this.opsCount.set(0);
           this.opsBusy.set(false);
