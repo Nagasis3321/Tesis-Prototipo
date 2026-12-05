@@ -149,28 +149,28 @@ export class FeedbackViewComponent {
     },
     {
       id: "g-recv",
-      label: "Tokens sin recortar",
-      text: "Suma del contexto recuperado en las veces que esa técnica fue elegida.",
+      label: "Contexto recuperado",
+      text: "Suma de tokens del contexto traído de la KB (antes de reducir) en las veces que esa técnica fue elegida.",
     },
     {
       id: "g-cut",
-      label: "Tokens recortados",
-      text: "Suma de tokens que esa técnica sacó del contexto en esas selecciones.",
+      label: "Tokens eliminados",
+      text: "Suma de tokens que esa técnica sacó del contexto en esas selecciones (recuperado − final).",
     },
     {
       id: "g-left",
-      label: "Tokens finales",
+      label: "Contexto al modelo",
       text: "Suma del contexto ya reducido que entró al LLM cuando esa técnica ganó.",
     },
     {
       id: "g-usd",
-      label: "USD con recorte",
-      text: "Costo estimado acumulado (prompt recortado + respuesta) de esas selecciones.",
+      label: "Costo con recorte",
+      text: "Costo estimado acumulado (prompt ya reducido + respuesta) de esas selecciones. No es una factura de la API.",
     },
     {
       id: "g-full",
-      label: "USD sin recortar",
-      text: "Qué habría costado el mismo conjunto de selecciones sin reducir el contexto.",
+      label: "Costo sin recorte",
+      text: "Qué habría costado el mismo conjunto de selecciones si el prompt entraba completo, sin reducir.",
     },
   ];
 

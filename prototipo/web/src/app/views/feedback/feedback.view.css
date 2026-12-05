@@ -219,6 +219,73 @@ table.data tr.mine td:first-child {
   padding: 0.7rem 0.75rem;
 }
 
+.winner-stat .stat-tip {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.22em;
+}
+
+.winner-stat .stat-tip:hover,
+.winner-stat .stat-tip:focus,
+.winner-stat .stat-tip:focus-visible {
+  color: var(--text);
+  outline: none;
+}
+
+.winner-stat .stat-tip-pop {
+  display: none;
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  left: 0;
+  z-index: 60;
+  width: min(19rem, 78vw);
+  background: var(--bg-side);
+  color: var(--faint);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 0.65rem 0.75rem 0.7rem;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  font-size: 0.8rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.45;
+  white-space: normal;
+  text-align: left;
+}
+
+.winner-stat .stat-tip-pop strong {
+  display: block;
+  margin-bottom: 0.3rem;
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.winner-stat .stat-tip-pop em {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.winner-stat .stat-tip:hover .stat-tip-pop,
+.winner-stat .stat-tip:focus .stat-tip-pop,
+.winner-stat .stat-tip:focus-visible .stat-tip-pop {
+  display: block;
+}
+
+.savings .winner-stat:nth-child(n + 3) .stat-tip-pop,
+.winner .winner-stat:nth-child(n + 4) .stat-tip-pop {
+  left: auto;
+  right: 0;
+}
+
 table.data.metrics th.col-tip {
   position: relative;
   cursor: help;

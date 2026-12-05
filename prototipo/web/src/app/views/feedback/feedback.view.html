@@ -129,15 +129,39 @@
                 </p>
               </div>
               <div class="winner-stat">
-                <span>Tokens sin recortar</span>
+                <span class="stat-tip" tabindex="0">
+                  Contexto recuperado
+                  <span class="stat-tip-pop" role="tooltip">
+                    <strong>Contexto recuperado</strong>
+                    Este monto es <em>{{ fmtTok(g.tokensReceived) }}</em>:
+                    suma de todos los tokens traídos de la base de conocimiento en las
+                    selecciones del corte, antes de aplicar cualquier técnica de reducción.
+                  </span>
+                </span>
                 <b>{{ fmtTok(g.tokensReceived) }}</b>
               </div>
               <div class="winner-stat">
-                <span>Tokens recortados</span>
+                <span class="stat-tip" tabindex="0">
+                  Tokens eliminados
+                  <span class="stat-tip-pop" role="tooltip">
+                    <strong>Tokens eliminados</strong>
+                    Este monto es <em>{{ fmtTok(g.tokensCut) }}</em>:
+                    cuántos tokens se sacaron del contexto al reducir (recuperado − final).
+                    Es el “ahorro” de tokens del corte unificado.
+                  </span>
+                </span>
                 <b>{{ fmtTok(g.tokensCut) }}</b>
               </div>
               <div class="winner-stat">
-                <span>Tokens finales</span>
+                <span class="stat-tip" tabindex="0">
+                  Contexto al modelo
+                  <span class="stat-tip-pop" role="tooltip">
+                    <strong>Contexto al modelo</strong>
+                    Este monto es <em>{{ fmtTok(g.tokensReducedTo) }}</em>:
+                    tokens que efectivamente entraron al LLM como prompt ya reducido,
+                    sumados en todas las selecciones del corte.
+                  </span>
+                </span>
                 <b>{{ fmtTok(g.tokensReducedTo) }}</b>
               </div>
             </article>
@@ -155,27 +179,75 @@
                 </p>
               </div>
               <div class="winner-stat">
-                <span>Tiempo medio</span>
+                <span class="stat-tip" tabindex="0">
+                  Latencia media
+                  <span class="stat-tip-pop" role="tooltip">
+                    <strong>Latencia media</strong>
+                    Este valor es <em>{{ fmtMs(winner.latencySelectedMean ?? winner.latencyMean) }}</em>:
+                    tiempo promedio de punta a punta (recuperar + reducir + generar) en las
+                    veces que el grupo eligió {{ methodLabel(winner.methodId) }}.
+                  </span>
+                </span>
                 <b>{{ fmtMs(winner.latencySelectedMean ?? winner.latencyMean) }}</b>
               </div>
               <div class="winner-stat">
-                <span>Tokens recortados</span>
+                <span class="stat-tip" tabindex="0">
+                  Tokens eliminados
+                  <span class="stat-tip-pop" role="tooltip">
+                    <strong>Tokens eliminados</strong>
+                    Este monto es <em>{{ fmtTok(winner.tokensCutSelectedTotal) }}</em>:
+                    suma de tokens que {{ methodLabel(winner.methodId) }} sacó del contexto
+                    solo en las selecciones donde ganó.
+                  </span>
+                </span>
                 <b>{{ fmtTok(winner.tokensCutSelectedTotal) }}</b>
               </div>
               <div class="winner-stat">
-                <span>USD con ese método</span>
+                <span class="stat-tip" tabindex="0">
+                  Costo con recorte
+                  <span class="stat-tip-pop" role="tooltip">
+                    <strong>Costo con recorte</strong>
+                    Este monto es <em>{{ fmtUsdLabel(winner.costClaudeUsdSelectedTotal) }}</em>:
+                    costo estimado acumulado (prompt ya reducido + respuesta) cuando el grupo
+                    eligió {{ methodLabel(winner.methodId) }}. No es una factura de la API.
+                  </span>
+                </span>
                 <b>{{ fmtUsdLabel(winner.costClaudeUsdSelectedTotal) }}</b>
               </div>
               <div class="winner-stat">
-                <span>Hubiese sido (sin recortar)</span>
+                <span class="stat-tip" tabindex="0">
+                  Contexto recuperado
+                  <span class="stat-tip-pop" role="tooltip">
+                    <strong>Contexto recuperado</strong>
+                    Este monto es <em>{{ fmtTok(winner.tokensReceivedSelectedTotal) }}</em>:
+                    tokens del contexto original (sin reducir) en las selecciones ganadas por
+                    {{ methodLabel(winner.methodId) }}.
+                  </span>
+                </span>
                 <b>{{ fmtTok(winner.tokensReceivedSelectedTotal) }}</b>
               </div>
               <div class="winner-stat">
-                <span>Quedaron</span>
+                <span class="stat-tip" tabindex="0">
+                  Contexto al modelo
+                  <span class="stat-tip-pop" role="tooltip">
+                    <strong>Contexto al modelo</strong>
+                    Este monto es <em>{{ fmtTok(winner.tokensReducedToSelectedTotal) }}</em>:
+                    tokens que entraron al LLM tras aplicar {{ methodLabel(winner.methodId) }},
+                    sumados en esas mismas selecciones.
+                  </span>
+                </span>
                 <b>{{ fmtTok(winner.tokensReducedToSelectedTotal) }}</b>
               </div>
               <div class="winner-stat">
-                <span>USD sin recortar</span>
+                <span class="stat-tip" tabindex="0">
+                  Costo sin recorte
+                  <span class="stat-tip-pop" role="tooltip">
+                    <strong>Costo sin recorte</strong>
+                    Este monto es <em>{{ fmtUsdLabel(winner.costFullUsdSelectedTotal) }}</em>:
+                    qué habría costado el mismo conjunto de selecciones si el prompt hubiera
+                    entrado completo, sin reducir el contexto.
+                  </span>
+                </span>
                 <b>{{ fmtUsdLabel(winner.costFullUsdSelectedTotal) }}</b>
               </div>
             </article>
