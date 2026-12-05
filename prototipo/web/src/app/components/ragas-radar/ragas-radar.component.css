@@ -613,20 +613,6 @@ svg {
   max-width: 100%;
 }
 
-.sheet-close {
-  align-self: flex-start;
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 650;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong);
-  background: var(--bg-inset);
-  color: var(--text);
-  padding: 0.45rem 0.85rem;
-  cursor: pointer;
-  min-height: 2.5rem;
-}
-
 .radar-card.sheet-open .layout {
   /* El sheet ya no tapa: el radar sigue usable arriba */
   opacity: 1;

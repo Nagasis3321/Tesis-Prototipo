@@ -184,11 +184,6 @@ export class RagasRadarComponent implements OnChanges {
     }
   }
 
-  collapseSheet(): void {
-    this.sheetExpanded = false;
-    this.scrollSheetPending = false;
-  }
-
   /** Tras expandir: el sheet ocupa alto en flujo y acerca la vista al contenido. */
   private queueScrollSheetIntoView(): void {
     this.scrollSheetPending = true;
