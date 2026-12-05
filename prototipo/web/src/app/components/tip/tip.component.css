@@ -1,14 +1,14 @@
-:host {
+app-tip {
   display: inline;
   max-width: 100%;
 }
 
-:host(.host-block) {
+app-tip.app-tip-host-block {
   display: block;
   width: 100%;
 }
 
-.tip {
+.app-tip-trigger {
   position: relative;
   display: inline;
   cursor: help;
@@ -16,23 +16,24 @@
   outline: none;
 }
 
-.tip.tip-block {
+.app-tip-trigger.app-tip-block {
   display: block;
   width: 100%;
   border-bottom: none;
 }
 
-.tip:hover,
-.tip:focus,
-.tip:focus-visible,
-.tip.open {
+.app-tip-trigger:hover,
+.app-tip-trigger:focus,
+.app-tip-trigger:focus-visible,
+.app-tip-trigger.app-tip-open {
   color: var(--accent-text);
 }
 
-.tip-pop {
-  display: none;
+/* Vive en document.body: no depende del overflow del panel móvil. */
+.app-tip-pop {
   position: fixed;
   z-index: 10050;
+  display: block;
   max-width: calc(100vw - 1rem);
   padding: 0.55rem 0.7rem;
   border-radius: 10px;
@@ -53,15 +54,11 @@
   overscroll-behavior: contain;
 }
 
-.tip-pop.open {
-  display: block;
-}
-
-.tip-pop.above {
+.app-tip-pop.app-tip-pop-above {
   box-shadow: 0 -8px 24px #04101855;
 }
 
-.tip-pop strong {
+.app-tip-pop strong {
   display: block;
   margin-bottom: 0.2rem;
   font-size: 0.8rem;
@@ -70,15 +67,14 @@
   letter-spacing: normal;
 }
 
-/* Dentro de KPI: el rótulo y la cifra siguen el estilo global. */
-.tip.tip-block ::ng-deep > span:first-child {
+.app-tip-trigger.app-tip-block > span:first-child {
   color: var(--muted);
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
-.tip.tip-block ::ng-deep > b {
+.app-tip-trigger.app-tip-block > b {
   display: block;
   font-size: 1.2rem;
   font-weight: 600;
@@ -88,7 +84,7 @@
   letter-spacing: normal;
 }
 
-.tip.tip-block ::ng-deep > small {
+.app-tip-trigger.app-tip-block > small {
   display: block;
   margin-top: 0.2rem;
   color: var(--muted);

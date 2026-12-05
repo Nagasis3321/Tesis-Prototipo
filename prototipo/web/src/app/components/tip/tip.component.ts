@@ -6,27 +6,30 @@ import {
   Input,
   OnDestroy,
   ViewChild,
+  ViewEncapsulation,
 } from "@angular/core";
 
 /** Etiqueta o cifra con explicación al posar / enfocar. */
 @Component({
   selector: "app-tip",
   standalone: true,
+  encapsulation: ViewEncapsulation.None,
   template: `
     <span
-      class="tip"
-      [class.tip-block]="block"
-      [class.open]="open"
+      class="app-tip-trigger"
+      [class.app-tip-block]="block"
+      [class.app-tip-open]="open"
       tabindex="0"
       [attr.aria-label]="ariaLabel || text"
     >
       <ng-content />
+    </span>
+    @if (open) {
       <span
         #pop
-        class="tip-pop"
+        class="app-tip-pop"
+        [class.app-tip-pop-above]="placeAbove"
         role="tooltip"
-        [class.open]="open"
-        [class.above]="placeAbove"
         [style.left.px]="popLeft"
         [style.top.px]="popTop"
         [style.width.px]="popWidth"
@@ -37,7 +40,7 @@ import {
         }
         {{ text }}
       </span>
-    </span>
+    }
   `,
   styleUrl: "./tip.component.css",
 })
@@ -60,128 +63,234 @@ export class TipComponent implements OnDestroy {
   popWidth = 280;
   popMaxHeight = 240;
 
+  private static active: TipComponent | null = null;
+  private popOnBody: HTMLElement | null = null;
+
   private readonly onScroll = (): void => {
     if (this.open) {
-      this.open = false;
+      this.close();
     }
   };
 
-  @HostBinding("class.host-block")
+  private readonly onTouchOutside = (event: Event): void => {
+    if (!this.open) {
+      return;
+    }
+    const target = event.target as Node | null;
+    if (!target) {
+      return;
+    }
+    if (this.host.nativeElement.contains(target) || this.popOnBody?.contains(target)) {
+      return;
+    }
+    this.close();
+  };
+
+  @HostBinding("class.app-tip-host-block")
   get hostBlock(): boolean {
     return this.block;
   }
 
   constructor(private readonly host: ElementRef<HTMLElement>) {
     document.addEventListener("scroll", this.onScroll, true);
+    document.addEventListener("touchstart", this.onTouchOutside, { passive: true, capture: true });
   }
 
   ngOnDestroy(): void {
     document.removeEventListener("scroll", this.onScroll, true);
+    document.removeEventListener("touchstart", this.onTouchOutside, true);
+    this.detachPop();
+    if (TipComponent.active === this) {
+      TipComponent.active = null;
+    }
   }
 
   @HostListener("mouseenter")
+  onMouseEnter(): void {
+    if (this.canHover()) {
+      this.show();
+    }
+  }
+
   @HostListener("focusin")
-  onEnter(): void {
-    this.open = true;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => this.place());
-    });
+  onFocusIn(): void {
+    if (this.canHover()) {
+      this.show();
+    }
+  }
+
+  @HostListener("click", ["$event"])
+  onClick(event: MouseEvent): void {
+    if (this.canHover()) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.open) {
+      this.close();
+    } else {
+      this.show();
+    }
   }
 
   @HostListener("mouseleave")
+  onMouseLeave(): void {
+    if (this.canHover()) {
+      this.close();
+    }
+  }
+
   @HostListener("focusout")
-  onLeave(): void {
-    this.open = false;
+  onFocusOut(): void {
+    if (this.canHover()) {
+      this.close();
+    }
   }
 
   @HostListener("window:resize")
   onResize(): void {
-    if (!this.open) {
+    if (this.open) {
+      this.place();
+    }
+  }
+
+  private canHover(): boolean {
+    return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  }
+
+  private show(): void {
+    if (TipComponent.active && TipComponent.active !== this) {
+      TipComponent.active.close();
+    }
+    TipComponent.active = this;
+    this.open = true;
+    requestAnimationFrame(() => {
+      this.attachPop();
+      requestAnimationFrame(() => this.place());
+    });
+  }
+
+  private close(): void {
+    this.open = false;
+    this.detachPop();
+    if (TipComponent.active === this) {
+      TipComponent.active = null;
+    }
+  }
+
+  /** Mueve el globo a body para evitar overflow del panel móvil. */
+  private attachPop(): void {
+    const pop = this.popRef?.nativeElement;
+    if (!pop) {
       return;
     }
-    this.place();
+    if (pop.parentElement !== document.body) {
+      document.body.appendChild(pop);
+    }
+    this.popOnBody = pop;
+  }
+
+  private detachPop(): void {
+    if (this.popOnBody?.parentElement === document.body) {
+      this.popOnBody.remove();
+    }
+    this.popOnBody = null;
   }
 
   private place(): void {
     if (!this.open) {
       return;
     }
-    const trigger = this.host.nativeElement.querySelector(".tip") as HTMLElement | null;
-    const pop = this.popRef?.nativeElement;
+    const trigger = this.host.nativeElement.querySelector(".app-tip-trigger") as HTMLElement | null;
+    const pop = this.popOnBody ?? this.popRef?.nativeElement;
     if (!trigger || !pop) {
       return;
     }
 
     const pad = 10;
     const gap = 8;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const maxW = Math.min(this.block ? 288 : 352, Math.max(160, vw - pad * 2));
+    const vv = window.visualViewport;
+    const vw = vv?.width ?? window.innerWidth;
+    const vh = vv?.height ?? window.innerHeight;
+    const offsetTop = vv?.offsetTop ?? 0;
+    const offsetLeft = vv?.offsetLeft ?? 0;
+
+    const maxW = Math.min(this.block ? 288 : 320, Math.max(160, vw - pad * 2));
     const rect = trigger.getBoundingClientRect();
 
-    const spaceBelow = Math.max(0, vh - pad - (rect.bottom + gap));
-    const spaceAbove = Math.max(0, rect.top - gap - pad);
-    // Filas bajas (T_inf / Total): preferí arriba si hay más aire o si abajo no alcanza.
-    const preferAbove =
-      rect.top > vh * 0.42 || spaceAbove >= spaceBelow || spaceBelow < 96;
+    const blocker = this.nearestBlocker(trigger);
+    const blockerTop = blocker ? blocker.getBoundingClientRect().top : Number.POSITIVE_INFINITY;
+    const spaceBelowViewport = Math.max(0, offsetTop + vh - pad - (rect.bottom + gap));
+    const spaceUntilBlocker = Math.max(0, blockerTop - (rect.bottom + gap));
+    const spaceBelow = Math.min(spaceBelowViewport, spaceUntilBlocker);
+    const spaceAbove = Math.max(0, rect.top - offsetTop - gap - pad);
 
-    this.placeAbove = preferAbove && spaceAbove >= 48;
+    // Si el asa de respuesta (u otro bloque) está cerca, abrir arriba.
+    this.placeAbove = spaceBelow < 88 || spaceAbove >= spaceBelow;
+    if (this.placeAbove && spaceAbove < 48 && spaceBelow >= 48) {
+      this.placeAbove = false;
+    }
+
     this.popMaxHeight = Math.max(
-      72,
-      Math.min(280, this.placeAbove ? spaceAbove : spaceBelow || spaceAbove),
+      64,
+      Math.min(240, this.placeAbove ? spaceAbove : Math.max(spaceBelow, 64)),
     );
     this.popWidth = maxW;
-
     pop.style.width = `${maxW}px`;
     pop.style.maxHeight = `${this.popMaxHeight}px`;
 
-    const popH = Math.min(Math.max(pop.offsetHeight, 48), this.popMaxHeight);
+    const popH = Math.min(Math.max(pop.offsetHeight, 56), this.popMaxHeight);
 
     let left = rect.left;
-    if (left + maxW > vw - pad) {
-      left = Math.min(rect.right, vw - pad) - maxW;
+    if (left + maxW > offsetLeft + vw - pad) {
+      left = Math.min(rect.right, offsetLeft + vw - pad) - maxW;
     }
-    left = Math.max(pad, Math.min(left, vw - pad - maxW));
+    left = Math.max(offsetLeft + pad, Math.min(left, offsetLeft + vw - pad - maxW));
 
     let top: number;
     if (this.placeAbove) {
-      top = rect.top - gap - popH;
-      if (top < pad) {
-        top = pad;
-      }
+      top = Math.max(offsetTop + pad, rect.top - gap - popH);
     } else {
       top = rect.bottom + gap;
-      if (top + popH > vh - pad) {
+      const limit = Math.min(offsetTop + vh - pad, Number.isFinite(blockerTop) ? blockerTop - gap : offsetTop + vh - pad);
+      if (top + popH > limit) {
         if (spaceAbove >= 48) {
           this.placeAbove = true;
-          this.popMaxHeight = Math.max(72, Math.min(280, spaceAbove));
+          this.popMaxHeight = Math.max(64, Math.min(240, spaceAbove));
           pop.style.maxHeight = `${this.popMaxHeight}px`;
-          const flippedH = Math.min(Math.max(pop.offsetHeight, 48), this.popMaxHeight);
-          top = Math.max(pad, rect.top - gap - flippedH);
+          const flippedH = Math.min(Math.max(pop.offsetHeight, 56), this.popMaxHeight);
+          top = Math.max(offsetTop + pad, rect.top - gap - flippedH);
         } else {
-          top = Math.max(pad, vh - pad - popH);
+          top = Math.max(offsetTop + pad, limit - popH);
         }
       }
     }
 
     this.popLeft = Math.round(left);
     this.popTop = Math.round(top);
+  }
 
-    // Segunda pasada con altura real ya pintada.
-    requestAnimationFrame(() => {
-      if (!this.open || !this.popRef?.nativeElement) {
+  /** Asa de respuesta u otro bloque justo debajo en el mismo radar/panel. */
+  private nearestBlocker(trigger: HTMLElement): HTMLElement | null {
+    const root =
+      trigger.closest(".radar-card") ||
+      trigger.closest(".panel-body") ||
+      trigger.closest(".detail") ||
+      document.body;
+    const candidates = root.querySelectorAll<HTMLElement>(".answer-sheet, .sheet-handle");
+    const triggerBottom = trigger.getBoundingClientRect().bottom;
+    let best: HTMLElement | null = null;
+    let bestTop = Number.POSITIVE_INFINITY;
+    Array.from(candidates).forEach((el) => {
+      if (el.contains(trigger) || trigger.contains(el)) {
         return;
       }
-      const el = this.popRef.nativeElement;
-      const h = el.offsetHeight;
-      if (this.placeAbove) {
-        const nextTop = Math.max(pad, rect.top - gap - h);
-        if (nextTop !== this.popTop) {
-          this.popTop = Math.round(nextTop);
-        }
-      } else if (this.popTop + h > vh - pad) {
-        this.popTop = Math.round(Math.max(pad, vh - pad - h));
+      const top = el.getBoundingClientRect().top;
+      if (top >= triggerBottom - 1 && top < bestTop) {
+        best = el;
+        bestTop = top;
       }
     });
+    return best;
   }
 }
