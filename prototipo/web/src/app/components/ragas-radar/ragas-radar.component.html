@@ -5,8 +5,14 @@
 >
   <header class="head">
     <div>
-      <p class="kicker">Comparativa de opciones</p>
-      <h3>{{ title }}</h3>
+      <p class="kicker">
+        <app-tip [text]="tips.radarSection" label="Comparativa de opciones">
+          Comparativa de opciones
+        </app-tip>
+      </p>
+      <h3>
+        <app-tip [text]="tips.radarSection" [label]="title">{{ title }}</app-tip>
+      </h3>
     </div>
   </header>
 
@@ -67,31 +73,43 @@
 
         @if (prepared.length) {
           <div class="chart-controls">
-            <div class="modes vistas" role="tablist" aria-label="Respuesta a visualizar">
-              @for (row of prepared; track row.id; let i = $index) {
-                <button
-                  type="button"
-                  role="tab"
-                  [attr.aria-selected]="focusIndex === i"
-                  [class.on]="focusIndex === i"
-                  [attr.data-slot]="row.slot"
-                  (click)="selectVista(i)"
-                >
-                  {{ row.label }}
-                </button>
-              }
+            <div class="ctrl-block">
+              <span class="ctrl-label">
+                <app-tip [text]="tips.radarVista" label="Respuesta">Respuesta</app-tip>
+              </span>
+              <div class="modes vistas" role="tablist" aria-label="Respuesta a visualizar">
+                @for (row of prepared; track row.id; let i = $index) {
+                  <button
+                    type="button"
+                    role="tab"
+                    [attr.aria-selected]="focusIndex === i"
+                    [class.on]="focusIndex === i"
+                    [attr.data-slot]="row.slot"
+                    [attr.title]="tips.radarVista"
+                    (click)="selectVista(i)"
+                  >
+                    {{ row.label }}
+                  </button>
+                }
+              </div>
             </div>
-            <div class="modes count" role="group" aria-label="Cantidad en el gráfico">
-              @for (n of compareOptions; track n) {
-                <button
-                  type="button"
-                  [class.on]="compareCount === n"
-                  [disabled]="prepared.length < n"
-                  (click)="setCompareCount(n)"
-                >
-                  {{ n }}
-                </button>
-              }
+            <div class="ctrl-block">
+              <span class="ctrl-label">
+                <app-tip [text]="tips.radarCount" label="Cantidad">Cantidad</app-tip>
+              </span>
+              <div class="modes count" role="group" aria-label="Cantidad en el gráfico">
+                @for (n of compareOptions; track n) {
+                  <button
+                    type="button"
+                    [class.on]="compareCount === n"
+                    [disabled]="prepared.length < n"
+                    [attr.title]="tips.radarCount"
+                    (click)="setCompareCount(n)"
+                  >
+                    {{ n }}
+                  </button>
+                }
+              </div>
             </div>
           </div>
         }
@@ -106,7 +124,11 @@
           <div class="detail-head">
             <span class="dot" aria-hidden="true"></span>
             <div class="meta">
-              <strong>Opción {{ row.label }} · {{ row.methodLabel }}</strong>
+              <strong>
+                <app-tip [text]="tips.tecnicaRadar" [label]="'Opción ' + row.label">
+                  Opción {{ row.label }} · {{ row.methodLabel }}
+                </app-tip>
+              </strong>
               @if (row.chosen) {
                 <em>Elegida por vos</em>
               }
@@ -115,8 +137,10 @@
 
           <dl class="scores" aria-label="Métricas del gráfico">
             @for (axis of axes; track axis.key; let i = $index) {
-              <div>
-                <dt>{{ axis.title }}</dt>
+              <div [attr.title]="axis.tip">
+                <dt>
+                  <app-tip [text]="axis.tip" [label]="axis.title">{{ axis.title }}</app-tip>
+                </dt>
                 <dd [class.na]="axisPending(row, i)">{{ axisDisplay(row, i) }}</dd>
               </div>
             }
@@ -124,8 +148,10 @@
 
           <dl class="facts" aria-label="Ficha técnica">
             @for (fact of row.facts; track fact.label) {
-              <div>
-                <dt>{{ fact.label }}</dt>
+              <div [attr.title]="fact.tip">
+                <dt>
+                  <app-tip [text]="fact.tip" [label]="fact.label">{{ fact.label }}</app-tip>
+                </dt>
                 <dd>{{ fact.value }}</dd>
               </div>
             }
@@ -150,13 +176,11 @@
           class="sheet-handle"
           [attr.aria-expanded]="sheetExpanded"
           [attr.aria-controls]="'radar-answer-' + row.id"
+          [attr.title]="tips.respuestaSheet"
           (click)="toggleSheet()"
         >
           <span class="handle-bar" aria-hidden="true"></span>
-          <span class="sheet-title">
-            Respuesta · Opción {{ row.label }}
-            <span class="sheet-hint">{{ sheetExpanded ? "Comprimir" : "Expandir" }}</span>
-          </span>
+          <span class="sheet-title">Respuesta · Opción {{ row.label }}</span>
           @if (!sheetExpanded) {
             <span class="sheet-peek">{{ answerPeek(row) }}</span>
           }

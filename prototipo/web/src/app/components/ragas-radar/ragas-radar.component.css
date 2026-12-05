@@ -193,12 +193,29 @@ h3 {
 .chart-controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  gap: 0.45rem 0.65rem;
+  gap: 0.45rem 0.75rem;
   width: 100%;
   max-width: 22rem;
   margin: 0 auto;
+}
+
+.ctrl-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.22rem;
+  min-width: 0;
+}
+
+.ctrl-label {
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+  line-height: 1.2;
 }
 
 .chart-controls .modes {
@@ -428,6 +445,9 @@ svg {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.3rem;
   margin: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .facts {
@@ -436,6 +456,9 @@ svg {
   grid-template-rows: auto auto;
   gap: 0.3rem;
   margin: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .facts div,
@@ -443,12 +466,15 @@ svg {
   background: var(--bg-inset);
   color: var(--text);
   border-radius: 8px;
-  padding: 0.32rem 0.4rem;
+  padding: 0.4rem 0.45rem;
   min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
-  gap: 0.1rem;
+  justify-content: space-between;
+  gap: 0.15rem;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .facts dt,
@@ -460,18 +486,20 @@ svg {
   color: var(--muted);
   line-height: 1.25;
   overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .facts dd,
 .scores dd {
   margin: 0;
-  font-size: clamp(0.72rem, 0.68rem + 0.22cqi, 0.82rem);
+  font-size: clamp(0.76rem, 0.7rem + 0.28cqi, 0.92rem);
   font-variant-numeric: tabular-nums;
   font-weight: 650;
-  line-height: 1.3;
+  line-height: 1.25;
   color: var(--text);
   overflow-wrap: anywhere;
-  text-wrap: balance;
+  word-break: break-word;
+  min-width: 0;
 }
 
 .scores dd.na {
@@ -544,19 +572,11 @@ svg {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
   gap: 0.25rem 0.65rem;
   font-size: clamp(0.78rem, 0.74rem + 0.2cqi, 0.86rem);
   font-weight: 650;
   line-height: 1.3;
   min-width: 0;
-}
-
-.sheet-hint {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--muted);
-  flex-shrink: 0;
 }
 
 .sheet-peek {
@@ -574,13 +594,23 @@ svg {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: 0 0.85rem 0.85rem;
+  padding: 0.35rem 0.85rem 0.85rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
   -webkit-overflow-scrolling: touch;
   overflow-wrap: anywhere;
   line-height: 1.45;
+}
+
+.scores dt app-tip,
+.facts dt app-tip,
+.meta strong app-tip,
+.sheet-title app-tip,
+.kicker app-tip,
+.head h3 app-tip,
+.ctrl-label app-tip {
+  max-width: 100%;
 }
 
 .sheet-close {

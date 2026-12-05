@@ -40,7 +40,7 @@ import { extractFacts, parseAnswer, RichBlock } from "../../answer-highlight";
       flex-wrap: wrap;
       gap: 0.35rem;
       list-style: none;
-      margin: 0 0 0.7rem;
+      margin: 0.65rem 0 0.75rem;
       padding: 0;
     }
     .facts li {

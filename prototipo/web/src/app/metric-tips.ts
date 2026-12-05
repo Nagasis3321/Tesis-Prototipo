@@ -36,6 +36,24 @@ export const TIPS = {
     "% de tokens de contexto recortados antes de armar el prompt. Más alto = más agresiva la reducción. No mide calidad.",
   faithfulness:
     "Faithfulness RAGAS (0–1): proporción de afirmaciones de la respuesta que el juez automático considera respaldadas por el contexto comprimido. Más alto = más anclada al contexto; más bajo = más riesgo de inventar. No es Likert ni 'calidad' subjetiva.",
+  answerRelevancy:
+    "Answer relevancy RAGAS (0–1): qué tan alineada está la respuesta con la pregunta del usuario según el juez automático. Más alto = responde más al punto; más bajo = se desvía o rellena con lo irrelevante.",
+  contextPrecision:
+    "Context precision RAGAS (0–1): qué tan útiles fueron los fragmentos del contexto comprimido para armar la respuesta. Más alto = el contexto retenido era pertinente; más bajo = quedó mucho ruido o poco material útil.",
+  velocidadRadar:
+    "Velocidad relativa (0–100 %): compara el tiempo total de esta opción con la más rápida de A/B/C en esta pregunta. 100 % = la más rápida; un valor más bajo = tardó más.",
+  contextoTokens:
+    "Tokens de contexto antes → después de comprimir (pre → post). Muestra cuánto texto recuperado entró a la técnica y cuánto quedó para el prompt.",
+  tecnicaRadar:
+    "Nombre de la política de compresión usada en esta opción (p. ej. identity, LLMLingua-2, rerank + LLMLingua-2).",
+  radarSection:
+    "Radar de esta pregunta: compara las opciones A/B/C en fidelidad, relevancia, precisión (RAGAS), % de compresión y velocidad relativa. El detalle y la ficha corresponden a la opción activa.",
+  radarVista:
+    "Elegí qué respuesta (A, B o C) se muestra en el detalle, la ficha y el texto expandible. También podés tocar el polígono del radar.",
+  radarCount:
+    "Cuántas técnicas se dibujan a la vez en el radar (1, 2 o 3). La opción activa siempre queda incluida.",
+  respuestaSheet:
+    "Texto completo de la respuesta generada para la opción activa. Tocá el asa para expandir o comprimir.",
   winRate: "Porcentaje de veces que esa política fue la elegida por el tester en el compare.",
   tComp:
     "T_comp: tiempo local de comprimir el contexto (etapa S5) en este hardware. No incluye la llamada al LLM.",

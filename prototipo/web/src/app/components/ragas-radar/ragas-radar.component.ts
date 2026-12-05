@@ -9,9 +9,11 @@ import {
 } from "@angular/core";
 import { RagasScores } from "../../api.types";
 import { methodLabel } from "../../method-label";
+import { TIPS } from "../../metric-tips";
 import { normalizeRagas, ragasMetric } from "../../ragas-normalize";
 import { displayAnswer } from "../../text-display";
 import { AnswerRichTextComponent } from "../answer-rich-text/answer-rich-text.component";
+import { TipComponent } from "../tip/tip.component";
 
 export interface RagasRadarSeries {
   label: string;
@@ -33,6 +35,13 @@ export interface RagasRadarSeries {
 interface AxisDef {
   key: "faithfulness" | "answer_relevancy" | "context_precision" | "compression" | "speed";
   title: string;
+  tip: string;
+}
+
+interface FactRow {
+  label: string;
+  value: string;
+  tip: string;
 }
 
 export type SeriesSlot = "a" | "b" | "c";
@@ -57,22 +66,22 @@ interface PreparedSeries {
   status: string;
   values: Array<number | null>;
   points: string;
-  facts: Array<{ label: string; value: string }>;
+  facts: FactRow[];
   answer: string;
 }
 
 const AXES: AxisDef[] = [
-  { key: "faithfulness", title: "Fidelidad" },
-  { key: "answer_relevancy", title: "Relevancia" },
-  { key: "context_precision", title: "Precisión" },
-  { key: "compression", title: "Compresión" },
-  { key: "speed", title: "Velocidad" },
+  { key: "faithfulness", title: "Fidelidad", tip: TIPS.faithfulness },
+  { key: "answer_relevancy", title: "Relevancia", tip: TIPS.answerRelevancy },
+  { key: "context_precision", title: "Precisión", tip: TIPS.contextPrecision },
+  { key: "compression", title: "Compresión", tip: TIPS.compresionPct },
+  { key: "speed", title: "Velocidad", tip: TIPS.velocidadRadar },
 ];
 
 @Component({
   selector: "app-ragas-radar",
   standalone: true,
-  imports: [AnswerRichTextComponent],
+  imports: [AnswerRichTextComponent, TipComponent],
   templateUrl: "./ragas-radar.component.html",
   styleUrl: "./ragas-radar.component.css",
   host: { "[class.fill]": "fill" },
@@ -88,6 +97,7 @@ export class RagasRadarComponent implements OnChanges {
 
   @ViewChild("answerSheet") private answerSheetRef?: ElementRef<HTMLElement>;
 
+  readonly tips = TIPS;
   compareCount: 1 | 2 | 3 = 3;
   readonly compareOptions: Array<1 | 2 | 3> = [1, 2, 3];
   /** Índice 0-based de la opción en detalle (Vista 1/2/3). */
@@ -386,21 +396,22 @@ export class RagasRadarComponent implements OnChanges {
     item: RagasRadarSeries,
     compression: number | null,
     totalMs: number | null,
-  ): Array<{ label: string; value: string }> {
+  ): FactRow[] {
     const pre = item.tokensReceived;
     const post = item.tokensReducedTo;
     const tokens =
       pre != null && post != null ? `${this.fmtInt(pre)} → ${this.fmtInt(post)} tok` : "—";
     return [
-      { label: "Técnica", value: methodLabel(item.methodId) },
+      { label: "Técnica", value: methodLabel(item.methodId), tip: TIPS.tecnicaRadar },
       {
         label: "Compresión",
         value: compression == null ? "—" : `${Math.round(compression * 100)} %`,
+        tip: TIPS.compresionPct,
       },
-      { label: "Contexto", value: tokens },
-      { label: "T_comp", value: this.fmtMs(item.reduceMs) },
-      { label: "T_inf", value: this.fmtMs(item.llmMs ?? item.latencyMs) },
-      { label: "Total", value: this.fmtMs(totalMs) },
+      { label: "Contexto", value: tokens, tip: TIPS.contextoTokens },
+      { label: "T_comp", value: this.fmtMs(item.reduceMs), tip: TIPS.tComp },
+      { label: "T_inf", value: this.fmtMs(item.llmMs ?? item.latencyMs), tip: TIPS.tInf },
+      { label: "Total", value: this.fmtMs(totalMs), tip: TIPS.tTotal },
     ];
   }
 
