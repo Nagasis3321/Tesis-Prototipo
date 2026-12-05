@@ -18,7 +18,8 @@ services:
       - ./observability/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
       - loki-data:/loki
     ports:
-      - "127.0.0.1:3100:3100"
+      # Host 3101: en este VPS 3100 ya lo usa forestal_prod_api.
+      - "127.0.0.1:3101:3100"
     restart: unless-stopped
     mem_limit: 768m
     mem_reservation: 384m
