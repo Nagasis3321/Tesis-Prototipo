@@ -26,9 +26,11 @@ import {
         class="tip-pop"
         role="tooltip"
         [class.open]="open"
+        [class.above]="placeAbove"
         [style.left.px]="popLeft"
         [style.top.px]="popTop"
         [style.width.px]="popWidth"
+        [style.maxHeight.px]="popMaxHeight"
       >
         @if (label) {
           <strong>{{ label }}</strong>
@@ -52,9 +54,11 @@ export class TipComponent implements OnDestroy {
   @ViewChild("pop") private popRef?: ElementRef<HTMLElement>;
 
   open = false;
+  placeAbove = false;
   popLeft = 0;
   popTop = 0;
   popWidth = 280;
+  popMaxHeight = 240;
 
   private readonly onScroll = (): void => {
     if (this.open) {
@@ -108,33 +112,76 @@ export class TipComponent implements OnDestroy {
       return;
     }
 
-    const pad = 8;
-    const gap = 6;
+    const pad = 10;
+    const gap = 8;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const maxW = Math.min(this.block ? 288 : 352, Math.max(160, vw - pad * 2));
-    this.popWidth = maxW;
-    pop.style.width = `${maxW}px`;
-
     const rect = trigger.getBoundingClientRect();
-    const popH = Math.max(pop.offsetHeight, 48);
+
+    const spaceBelow = Math.max(0, vh - pad - (rect.bottom + gap));
+    const spaceAbove = Math.max(0, rect.top - gap - pad);
+    // Filas bajas (T_inf / Total): preferí arriba si hay más aire o si abajo no alcanza.
+    const preferAbove =
+      rect.top > vh * 0.42 || spaceAbove >= spaceBelow || spaceBelow < 96;
+
+    this.placeAbove = preferAbove && spaceAbove >= 48;
+    this.popMaxHeight = Math.max(
+      72,
+      Math.min(280, this.placeAbove ? spaceAbove : spaceBelow || spaceAbove),
+    );
+    this.popWidth = maxW;
+
+    pop.style.width = `${maxW}px`;
+    pop.style.maxHeight = `${this.popMaxHeight}px`;
+
+    const popH = Math.min(Math.max(pop.offsetHeight, 48), this.popMaxHeight);
 
     let left = rect.left;
     if (left + maxW > vw - pad) {
-      left = vw - pad - maxW;
+      left = Math.min(rect.right, vw - pad) - maxW;
     }
-    left = Math.max(pad, left);
+    left = Math.max(pad, Math.min(left, vw - pad - maxW));
 
-    const below = rect.bottom + gap;
-    const above = rect.top - gap - popH;
-    let top = below;
-    if (below + popH > vh - pad && above >= pad) {
-      top = above;
-    } else if (below + popH > vh - pad) {
-      top = Math.max(pad, vh - pad - popH);
+    let top: number;
+    if (this.placeAbove) {
+      top = rect.top - gap - popH;
+      if (top < pad) {
+        top = pad;
+      }
+    } else {
+      top = rect.bottom + gap;
+      if (top + popH > vh - pad) {
+        if (spaceAbove >= 48) {
+          this.placeAbove = true;
+          this.popMaxHeight = Math.max(72, Math.min(280, spaceAbove));
+          pop.style.maxHeight = `${this.popMaxHeight}px`;
+          const flippedH = Math.min(Math.max(pop.offsetHeight, 48), this.popMaxHeight);
+          top = Math.max(pad, rect.top - gap - flippedH);
+        } else {
+          top = Math.max(pad, vh - pad - popH);
+        }
+      }
     }
 
     this.popLeft = Math.round(left);
     this.popTop = Math.round(top);
+
+    // Segunda pasada con altura real ya pintada.
+    requestAnimationFrame(() => {
+      if (!this.open || !this.popRef?.nativeElement) {
+        return;
+      }
+      const el = this.popRef.nativeElement;
+      const h = el.offsetHeight;
+      if (this.placeAbove) {
+        const nextTop = Math.max(pad, rect.top - gap - h);
+        if (nextTop !== this.popTop) {
+          this.popTop = Math.round(nextTop);
+        }
+      } else if (this.popTop + h > vh - pad) {
+        this.popTop = Math.round(Math.max(pad, vh - pad - h));
+      }
+    });
   }
 }
