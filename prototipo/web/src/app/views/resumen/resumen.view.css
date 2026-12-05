@@ -451,6 +451,8 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .chart-pane.collapsed {
@@ -510,6 +512,8 @@
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   margin-top: 0.55rem;
+  display: flex;
+  flex-direction: column;
 }
 
 .chart-section {
@@ -523,9 +527,10 @@
 
 .chart-section > app-ragas-radar {
   flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
+  min-height: 12rem;
+  min-width: 0;
+  display: block;
+  width: 100%;
 }
 
 .chart-hint {
@@ -857,15 +862,30 @@
     margin: 0.4rem 0.65rem 0.7rem;
     padding: 0.5rem 0.6rem 0.65rem;
     border-top: 0;
+    min-height: 0;
   }
 
   .chart-pane.expanded {
     flex: 1 1 auto;
     min-height: 0;
+    overflow: hidden;
   }
 
   .chart-pane.collapsed {
     flex: 0 0 auto;
+  }
+
+  .panel-body.chart-section,
+  .chart-section {
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .chart-section > app-ragas-radar {
+    flex: 0 0 auto;
+    min-height: 0;
+    height: auto;
   }
 
   .panel-head {

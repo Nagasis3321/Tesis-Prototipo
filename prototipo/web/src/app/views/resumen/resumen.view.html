@@ -191,7 +191,7 @@
               </header>
               @if (chartExpanded()) {
                 <div class="panel-body chart-section">
-                  @if (radarSeries(turn).length >= 2) {
+                  @if (radarSeries(turn).length >= 1) {
                     <app-ragas-radar
                       [series]="radarSeries(turn)"
                       [title]="'RAGAS + compresión · ' + shortTitle(turn.question)"
@@ -201,7 +201,7 @@
                     />
                   } @else {
                     <div class="radar-fallback">
-                      <p class="note">Esta pregunta no tiene comparación A/B/C para armar el radar.</p>
+                      <p class="note">Esta pregunta no tiene opciones para armar el radar.</p>
                     </div>
                   }
                 </div>

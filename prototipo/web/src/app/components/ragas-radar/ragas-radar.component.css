@@ -18,7 +18,8 @@
   background: var(--bg-card);
   color: var(--text);
   container-type: inline-size;
-  overflow: hidden;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 :host.fill .radar-card {
@@ -28,6 +29,7 @@
   display: flex;
   flex-direction: column;
   padding: 1rem 1.1rem 1.1rem;
+  overflow: auto;
 }
 
 .head {
@@ -150,13 +152,13 @@ h3 {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.75rem;
   min-width: 0;
   min-height: 0;
 }
 
 :host.fill .stage {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
 }
 
@@ -165,39 +167,43 @@ h3 {
   grid-template-columns: minmax(0, 1.15fr) minmax(11.5rem, 0.85fr);
   gap: clamp(0.65rem, 1.5cqi, 1rem);
   align-items: start;
+  min-width: 0;
 }
 
 :host.fill .layout {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
-  align-items: stretch;
+  align-items: start;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
 }
 
 .chart-wrap {
   position: relative;
   min-width: 0;
+  min-height: 0;
 }
 
 :host.fill .chart-wrap {
-  min-height: 0;
   display: flex;
   flex-direction: column;
+  align-items: center;
 }
 
 svg {
   width: min(100%, 22rem);
   height: auto;
+  max-height: min(42vh, 22rem);
   display: block;
   margin: 0 auto;
+  flex: 0 0 auto;
 }
 
 :host.fill svg {
-  width: 100%;
-  height: 100%;
-  max-height: none;
-  flex: 1;
-  min-height: 16rem;
+  width: min(100%, 22rem);
+  height: auto;
+  max-height: min(38vh, 20rem);
+  min-height: 0;
+  flex: 0 0 auto;
 }
 
 .ring {
@@ -267,6 +273,8 @@ svg {
   flex-direction: column;
   gap: 0.55rem;
   --opt: var(--accent);
+  position: relative;
+  z-index: 1;
 }
 
 .detail[data-slot="a"] {
@@ -282,8 +290,9 @@ svg {
 }
 
 :host.fill .detail {
-  overflow: auto;
+  overflow: visible;
   min-height: 0;
+  flex: 0 0 auto;
 }
 
 .detail-head {
@@ -392,17 +401,19 @@ svg {
 /* Sheet en flujo: colapsado = peek; expandido crece y empuja el layout */
 .answer-sheet {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   flex: 0 0 auto;
+  align-self: stretch;
   display: flex;
   flex-direction: column;
-  max-height: 4.5rem;
+  max-height: 4.75rem;
   border-radius: 14px;
   border: 1px solid var(--line-strong);
   background: var(--bg-card);
   --opt: var(--accent);
   overflow: hidden;
   transition: max-height 0.22s ease;
+  margin-top: 0.15rem;
 }
 
 .answer-sheet[data-slot="a"] {
@@ -532,20 +543,44 @@ svg {
     justify-content: flex-start;
   }
 
+  .stage,
+  :host.fill .stage {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+
   .layout,
   :host.fill .layout {
     grid-template-columns: 1fr;
+    align-items: stretch;
+    gap: 0.7rem;
   }
 
-  :host.fill svg {
-    min-height: 14rem;
-    max-height: 20rem;
-    height: auto;
+  .chart-wrap,
+  :host.fill .chart-wrap {
+    order: 1;
     flex: 0 0 auto;
   }
 
-  svg {
-    width: min(100%, 20rem);
+  .detail,
+  :host.fill .detail {
+    order: 2;
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .answer-sheet {
+    order: 3;
+  }
+
+  svg,
+  :host.fill svg {
+    width: min(100%, 17rem);
+    max-height: min(34vh, 16rem);
+    min-height: 0;
+    height: auto;
+    flex: 0 0 auto;
   }
 
   .scores {
@@ -557,7 +592,7 @@ svg {
   }
 
   .answer-sheet.expanded {
-    max-height: min(65dvh, 32rem);
+    max-height: min(55dvh, 28rem);
   }
 }
 
@@ -611,21 +646,25 @@ svg {
   .layout,
   :host.fill .layout {
     grid-template-columns: 1fr;
-    gap: 0.75rem;
+    gap: 0.7rem;
+    align-items: stretch;
   }
 
   .chart-wrap {
-    padding: 0.15rem;
+    padding: 0.1rem 0;
+    flex: 0 0 auto;
   }
 
-  svg {
-    width: min(100%, 17.5rem);
-    max-height: 17.5rem;
+  .detail,
+  :host.fill .detail {
+    flex: 0 0 auto;
   }
 
+  svg,
   :host.fill svg {
-    min-height: 13rem;
-    max-height: 18rem;
+    width: min(100%, 16.5rem);
+    max-height: min(32vh, 15.5rem);
+    min-height: 0;
     height: auto;
     flex: 0 0 auto;
   }

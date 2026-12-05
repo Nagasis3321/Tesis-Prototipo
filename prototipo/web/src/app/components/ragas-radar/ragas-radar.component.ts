@@ -315,8 +315,9 @@ export class RagasRadarComponent implements OnChanges {
       };
     });
     this.anyRagasReady = this.prepared.some((row) => row.ragasReady);
-    this.compareCount = this.prepared.length >= 3 ? this.compareCount : 2;
-    if (this.prepared.length < 2) {
+    if (this.prepared.length <= 1) {
+      this.compareCount = 2;
+    } else if (this.prepared.length < 3) {
       this.compareCount = 2;
     }
     const nextKey = this.prepared.map((row) => row.id).join("|");
