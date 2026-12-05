@@ -44,8 +44,8 @@ loki.source.docker "containers" {
   host       = "unix:///var/run/docker.sock"
   targets    = discovery.relabel.filtered.output
   forward_to = [loki.process.app.receiver]
-  labels {
-    job = "docker"
+  labels     = {
+    job = "docker",
   }
 }
 
