@@ -379,8 +379,8 @@ export class FeedbackViewComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    // Si Resumen ya prefetcheó, esto solo aplica cache; si no, carga en paralelo.
-    this.feedbackData.ensure(this.lab.current()?.id);
+    // Fuerza revalidación al entrar: si Resumen prefetcheó, reusa cache fresco.
+    this.feedbackData.ensure(this.lab.current()?.id, false);
   }
 
   setOverall(n: number): void {

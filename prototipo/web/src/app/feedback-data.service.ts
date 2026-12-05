@@ -9,7 +9,7 @@ const STALE_MS = 90_000;
 
 /**
  * Carga diferida de métricas del cierre (público, sin admin).
- * Prefetch desde Resumen; Feedback solo observa y revalida si hace falta.
+ * Prefetch desde Resumen; Feedback observa y aplica al LabStore en el callback HTTP (zona Angular).
  */
 @Injectable({ providedIn: "root" })
 export class FeedbackDataService {
@@ -29,19 +29,25 @@ export class FeedbackDataService {
     this.resourceFor(pid).prefetch(force);
   }
 
-  /** Observa el recurso del participante actual; aplica al LabStore al llegar. */
+  /** Carga (o reusa cache) y aplica al LabStore dentro del callback HTTP. */
   ensure(participantId?: string | null, force = false): void {
     const pid = (participantId || this.lab.current()?.id || "").trim();
     if (!pid) {
       return;
     }
-    void this.resourceFor(pid)
-      .watch(force)
-      .then((metrics) => this.lab.applySessionMetrics(metrics, pid))
-      .catch(() => undefined);
+    const res = this.resourceFor(pid);
+    if (!force && res.isFresh()) {
+      const cached = res.snapshot();
+      if (cached) {
+        this.lab.applySessionMetrics(cached, pid);
+      }
+      return;
+    }
+    void res.watch(force).then((metrics) => {
+      this.lab.applySessionMetrics(metrics, pid);
+    }).catch(() => undefined);
   }
 
-  /** Estado de carga del participante actual. */
   loadState(participantId?: string | null): LoadState {
     const pid = (participantId || this.lab.current()?.id || "").trim();
     if (!pid) {
@@ -66,7 +72,12 @@ export class FeedbackDataService {
                 params: { participant_id: pid },
               })
               .subscribe({
-                next: (payload) => ok(deepCamel(payload) as SessionMetrics),
+                next: (payload) => {
+                  const metrics = deepCamel(payload) as SessionMetrics;
+                  // Aplicar ya en el next de HttpClient (zona Angular).
+                  this.lab.applySessionMetrics(metrics, pid);
+                  ok(metrics);
+                },
                 error: fail,
               });
           },

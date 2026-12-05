@@ -163,7 +163,7 @@ export class LabStore {
 
   readonly totals = computed((): LabTotals => {
     const remote = this.remoteTotals();
-    if (remote) {
+    if (remote && typeof remote.nResponses === "number") {
       return remote;
     }
     const s = this.state();
