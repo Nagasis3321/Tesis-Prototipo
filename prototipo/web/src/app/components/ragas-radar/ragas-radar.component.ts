@@ -352,7 +352,7 @@ export class RagasRadarComponent implements OnChanges {
         status,
         values,
         points: this.polygon(plotValues),
-        facts: this.factsFor(item, compression, total),
+        facts: this.factsFor(item, total),
         answer: displayAnswer(item.answer || ""),
       };
     });
@@ -387,22 +387,13 @@ export class RagasRadarComponent implements OnChanges {
     this.refreshVisible();
   }
 
-  private factsFor(
-    item: RagasRadarSeries,
-    compression: number | null,
-    totalMs: number | null,
-  ): FactRow[] {
+  private factsFor(item: RagasRadarSeries, totalMs: number | null): FactRow[] {
     const pre = item.tokensReceived;
     const post = item.tokensReducedTo;
     const tokens =
       pre != null && post != null ? `${this.fmtInt(pre)} → ${this.fmtInt(post)} tok` : "—";
     return [
       { label: "Técnica", value: methodLabel(item.methodId), tip: TIPS.tecnicaRadar },
-      {
-        label: "Compresión",
-        value: compression == null ? "—" : `${Math.round(compression * 100)} %`,
-        tip: TIPS.compresionPct,
-      },
       { label: "Contexto", value: tokens, tip: TIPS.contextoTokens },
       { label: "T_comp", value: this.fmtMs(item.reduceMs), tip: TIPS.tComp },
       { label: "T_inf", value: this.fmtMs(item.llmMs ?? item.latencyMs), tip: TIPS.tInf },

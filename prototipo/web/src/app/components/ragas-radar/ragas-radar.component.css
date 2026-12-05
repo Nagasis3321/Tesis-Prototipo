@@ -452,8 +452,7 @@ svg {
 
 .facts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: auto auto;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.3rem;
   margin: 0;
   width: 100%;
