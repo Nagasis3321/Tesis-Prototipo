@@ -13,7 +13,8 @@ from typing import Any, Optional
 
 _LOG = logging.getLogger(__name__)
 
-COMPOSE_PROJECT = "ELMISIO-TESIS"
+# Docker Compose normaliza `name:` a minúsculas en la label del contenedor.
+COMPOSE_PROJECT = "elmisio-tesis"
 
 # Topes por ventana (horas) — protege RAM del API en KVM8.
 WINDOW_LIMITS: dict[float, int] = {
