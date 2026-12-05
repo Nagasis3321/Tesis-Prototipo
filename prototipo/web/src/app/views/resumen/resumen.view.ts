@@ -253,7 +253,7 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    const pid = this.lab.current()?.id;
+    const pid = this.lab.current()?.id || this.session.participantId() || undefined;
     // Sesión del participante (radar/resumen) + prefetch paralelo del cierre.
     void this.lab.refreshParticipantSession(pid).then(() => {
       this.session.syncFromLab();

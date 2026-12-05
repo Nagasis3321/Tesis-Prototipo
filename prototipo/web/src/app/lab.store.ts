@@ -328,7 +328,9 @@ export class LabStore {
     const particular = metrics?.particular?.traces ?? [];
     if (pid && particular.length) {
       this.mergeParticipantTraces(pid, particular);
-      this.syncParticipantSession(particular);
+      this.syncParticipantSession(particular, pid);
+    } else if (pid) {
+      this.syncParticipantSession(undefined, pid);
     } else {
       this.syncParticipantSession();
     }
@@ -767,10 +769,10 @@ export class LabStore {
     }));
   }
 
-  private syncParticipantSession(traces?: TraceRow[]): void {
+  private syncParticipantSession(traces?: TraceRow[], participantId?: string | null): void {
     try {
       const session = this.injector.get(ParticipantSessionStore);
-      session.syncFromTraces(traces);
+      session.syncFromTraces(traces, participantId);
     } catch {
       /* store aún no disponible */
     }

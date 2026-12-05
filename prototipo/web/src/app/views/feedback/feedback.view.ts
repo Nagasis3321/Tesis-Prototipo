@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject } from "@angular/core";
+import { Component, computed, effect, inject } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { FormsModule } from "@angular/forms";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
@@ -104,7 +104,7 @@ export interface ParticularMetricGroup {
   templateUrl: "./feedback.view.html",
   styleUrl: "./feedback.view.css",
 })
-export class FeedbackViewComponent implements OnInit {
+export class FeedbackViewComponent {
   protected readonly lab = inject(LabStore);
   protected readonly session = inject(ParticipantSessionStore);
   private readonly feedbackData = inject(FeedbackDataService);
@@ -117,6 +117,15 @@ export class FeedbackViewComponent implements OnInit {
   scope: FeedbackScope = "global";
   /** Estado de carga de métricas del corte (idle/loading/ready/error). */
   protected readonly metricsPhase = computed(() => this.feedbackData.phase());
+
+  constructor() {
+    // Reactivo: LabStore.current puede llegar después del hard-refresh;
+    // cae a participantId de sessionStorage y dispara la carga diferida.
+    effect(() => {
+      const pid = this.lab.current()?.id || this.session.participantId() || null;
+      this.feedbackData.ensure(pid, false);
+    });
+  }
 
   private readonly claudeUsdPerMIn = 3;
   private readonly claudeUsdPerMOut = 15;
@@ -377,11 +386,6 @@ export class FeedbackViewComponent implements OnInit {
     }
     return `En el grupo, la técnica más elegida es ${methodLabel(group!.methodId)}.`;
   });
-
-  ngOnInit(): void {
-    // Fuerza revalidación al entrar: si Resumen prefetcheó, reusa cache fresco.
-    this.feedbackData.ensure(this.lab.current()?.id, false);
-  }
 
   setOverall(n: number): void {
     this.overall = n;

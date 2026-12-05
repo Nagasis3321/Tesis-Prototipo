@@ -70,6 +70,11 @@ export class ParticipantSessionStore {
     this.restore();
   }
 
+  /** Id persistido en sessionStorage (sobrevive hard-refresh aunque LabStore aún no tenga current). */
+  participantId(): string {
+    return (this.lab.current()?.id || this.snapshotParticipantId || "").trim();
+  }
+
   addUser(text: string): void {
     this.messages.update((rows) => [...rows, { role: "user", content: text }]);
     this.persist();
@@ -221,9 +226,8 @@ export class ParticipantSessionStore {
    * Reconstruye turnos (y el hilo si hace falta) desde trazas persistidas en DB.
    * Fusiona con lo local para no perder progreso en vuelo.
    */
-  syncFromTraces(traces?: TraceRow[]): boolean {
-    const person = this.lab.current();
-    const pid = person?.id || "";
+  syncFromTraces(traces?: TraceRow[], participantId?: string | null): boolean {
+    const pid = (participantId || this.lab.current()?.id || this.snapshotParticipantId || "").trim();
     if (!pid) {
       return false;
     }
