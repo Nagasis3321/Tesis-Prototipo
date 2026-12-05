@@ -6,6 +6,7 @@ import {
   ChatRequest,
   ChatResponse,
   ChatTurnIn,
+  CompareAnswer,
   CompareChoiceResponse,
   CompareRagasResponse,
   CompareResponse,
@@ -101,16 +102,32 @@ export class ChatService {
       signal,
     });
     if (!res.ok || !res.body) {
+      let errBody: unknown = null;
       let detail = `HTTP ${res.status}`;
       try {
-        const errBody = await res.json();
-        detail =
-          (errBody && (errBody.message || errBody.detail || errBody.error)) ||
-          detail;
+        errBody = await res.json();
+        const nested =
+          errBody &&
+          typeof errBody === "object" &&
+          (errBody as { detail?: unknown }).detail;
+        if (nested && typeof nested === "object" && nested !== null) {
+          const msg = (nested as { message?: unknown }).message;
+          if (typeof msg === "string" && msg.trim()) {
+            detail = msg;
+          }
+        } else if (errBody && typeof errBody === "object") {
+          const raw = errBody as {
+            message?: unknown;
+            detail?: unknown;
+            error?: unknown;
+          };
+          detail = String(raw.message || raw.detail || raw.error || detail);
+        }
       } catch {
         /* ignore */
       }
-      throw { status: res.status, message: String(detail) };
+      // Misma forma que HttpErrorResponse para parseApiError / COMPARE_BUSY.
+      throw { status: res.status, error: errBody, message: String(detail) };
     }
     // TTFB del stream ≈ RTT + setup del servidor hasta el primer byte.
     clientRttMs = Math.max(
@@ -186,6 +203,23 @@ export class ChatService {
       client_rtt_ms: opts?.clientRttMs ?? this.lastClientRttMs,
       abandoned: opts?.abandoned ?? null,
     });
+  }
+
+  /** Reabre A/B/C ya calculados (pending_blind) sin nuevo compare. */
+  pendingCompare(conversationId: number | null, participantId: string | null = null) {
+    const params: Record<string, string> = {};
+    if (conversationId != null) {
+      params["conversation_id"] = String(conversationId);
+    }
+    if (participantId) {
+      params["participant_id"] = participantId;
+    }
+    return this.http.get<{
+      conversation_id: number | null;
+      question: string;
+      answers: CompareAnswer[];
+      participant_id?: string | null;
+    }>(`${this.base}/compare/pending`, { params });
   }
 
   compareRagas(conversationId: number | null) {

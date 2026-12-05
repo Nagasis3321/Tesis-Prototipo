@@ -118,6 +118,35 @@ def test_lab_compare_choice_records_trace(client):
     assert picked.get("answer")
 
 
+def test_compare_pending_reopens_answers_without_recompute(client):
+    invited = client.post("/v1/lab/participants").json()
+    pid = invited["state"]["current_id"]
+    client.post("/v1/lab/consent", json={"participant_id": pid})
+    compared = client.post(
+        "/v1/compare",
+        json={
+            "message": "¿Cómo tramito el DNI en RENAPER?",
+            "history": [],
+            "techniques": ["identity", "truncate_chars"],
+            "participant_id": pid,
+        },
+    )
+    assert compared.status_code == 200
+    body = compared.json()
+    cid = body["conversation_id"]
+    pending = client.get(
+        "/v1/compare/pending",
+        params={"conversation_id": cid, "participant_id": pid},
+    )
+    assert pending.status_code == 200
+    data = pending.json()
+    assert data["conversation_id"] == cid
+    assert data["question"]
+    assert len(data["answers"]) >= 2
+    assert {row["label"] for row in data["answers"]} <= {"A", "B", "C"}
+    assert all((row.get("answer") or "").strip() for row in data["answers"])
+
+
 def test_lab_assign_is_unified_compare_and_likert_shares_trace(client):
     invited = client.post("/v1/lab/participants").json()
     pid = invited["state"]["current_id"]
@@ -359,6 +388,47 @@ def test_lab_identify_login_by_dni_only(client):
     missed = miss.json()
     assert missed["found"] is False
     assert missed["created"] is False
+
+
+def test_lab_identify_session_bundle_is_lean(client):
+    """identify/profile no deben devolver ledger/traces/stats globales (login rápido)."""
+    created = client.post(
+        "/v1/lab/identify",
+        json={
+            "email": "lean@ugd.edu.ar",
+            "dni": "40111222",
+            "first_name": "Lean",
+            "last_name": "User",
+            "create": True,
+        },
+    )
+    assert created.status_code == 200
+    body = created.json()
+    state = body["state"]
+    assert state["participants"]
+    assert state.get("traces") == []
+    ledger = state.get("data_ledger") or {}
+    assert ledger.get("compare_runs") == []
+    assert ledger.get("pending_blind") in ({}, None) or ledger.get("pending_blind") == {}
+    assert body.get("methods") == []
+    assert body.get("users") == []
+    assert body.get("totals") in ({}, None) or body.get("totals") == {}
+
+    profile = client.post(
+        "/v1/lab/profile",
+        json={
+            "participant_id": state["current_id"],
+            "first_name": "Lean",
+            "last_name": "User",
+            "dni": "40111222",
+            "role": "Estudiante",
+            "age_range": "18-24",
+        },
+    )
+    assert profile.status_code == 200
+    pstate = profile.json()["state"]
+    assert (pstate.get("data_ledger") or {}).get("compare_runs") == []
+    assert pstate.get("traces") == []
 
 
 def test_lab_profile_requires_name_and_dni(client):

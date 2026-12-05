@@ -232,6 +232,9 @@ class CompareArmStatsOut(BaseModel):
     compression_ratio: Optional[float] = None
     cost_claude_usd: Optional[float] = None
     cost_groq_usd: Optional[float] = None
+    s5_from_cache: Optional[bool] = None
+    heavy_wait_ms: Optional[int] = None
+    queue_wait_ms: Optional[int] = None
     ragas: Optional[dict[str, Any]] = None
 
 
@@ -264,6 +267,15 @@ class CompareChoiceResponse(BaseModel):
     technique_id: Optional[str] = None
     reveal: dict[str, str] = Field(default_factory=dict)
     arms: list[CompareArmStatsOut] = Field(default_factory=list)
+
+
+class ComparePendingResponse(BaseModel):
+    """Reabre A/B/C ya calculados (sin recalcular) si el tester cerró el modal."""
+
+    conversation_id: Optional[int] = None
+    question: str = ""
+    answers: list[CompareAnswerOut] = Field(default_factory=list)
+    participant_id: Optional[str] = None
 
 
 class CompareRagasArmOut(BaseModel):

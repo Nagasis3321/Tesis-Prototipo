@@ -43,10 +43,24 @@ import {
   methodExposureCounts,
 } from "../../campaign-methods";
 import { SUGGESTED_EXTRA } from "../../suggested-queries";
-import { clientError, formatApiError, formatErrorForUi } from "../../error-report";
+import {
+  clientError,
+  formatApiError,
+  formatErrorForUi,
+  parseApiError,
+} from "../../error-report";
 import { promptAnswered } from "../../prompt-catalog";
 import { assignedAnsweredCount, nextAssignedPrompt } from "../../gold-prompt";
 import { normalizeRagas } from "../../ragas-normalize";
+
+interface PendingTrial {
+  question: string;
+  answers: CompareAnswer[];
+  conversationId: number | null;
+  selected: string[];
+}
+
+const PENDING_TRIAL_KEY = "prototipo.pendingTrial";
 
 @Component({
   selector: "app-chat-view",
@@ -135,7 +149,7 @@ export class ChatViewComponent implements OnInit {
     return !!msgs.length && msgs[msgs.length - 1]?.role === "user";
   });
   protected readonly showGuide = computed(() => {
-    if (this.goldComplete() || this.lastIsPending()) {
+    if (this.goldComplete() || this.lastIsPending() || this.pendingTrial) {
       return false;
     }
     const msgs = this.session.messages();
@@ -151,7 +165,14 @@ export class ChatViewComponent implements OnInit {
   private modalOpenedAt: number | null = null;
   selected: string[] = [...CANONICAL_COMPARE].slice(0, 3);
   answers: CompareAnswer[] = [];
+  /**
+   * Compare ya calculado, pero el tester cerró sin elegir A/B/C + Likert.
+   * Se reabre sin volver a generar.
+   */
+  pendingTrial: PendingTrial | null = null;
   loadingOptions = false;
+  /** Invalida un compare en vuelo si el tester cierra el modal antes de que termine. */
+  private compareGen = 0;
   /** Typewriter: texto objetivo vs lo ya mostrado (deltas llegan en ráfaga). */
   private streamTarget = new Map<AnswerLabel, string>();
   private streamShown = new Map<AnswerLabel, string>();
@@ -159,6 +180,8 @@ export class ChatViewComponent implements OnInit {
   private readonly typeMs = 18;
   private readonly typeStep = 2;
   optionsError = "";
+  /** True cuando la API respondió COMPARE_BUSY (cola llena). */
+  optionsBusyQueue = false;
   picked: AnswerLabel | "" = "";
   reviewing = false;
   reviewTurnIndex: number | null = null;
@@ -210,6 +233,7 @@ export class ChatViewComponent implements OnInit {
     await this.lab.refreshParticipantSession(this.lab.current()?.id);
     await this.ensureAssignment();
     this.session.syncFromLab();
+    await this.restorePendingTrial();
     this.scrollSoon();
   }
 
@@ -232,7 +256,7 @@ export class ChatViewComponent implements OnInit {
     }
     this.assigning = true;
     try {
-      await this.lab.assignBlock();
+      await this.lab.ensureAssigned();
     } catch {
       this.error = formatErrorForUi(clientError("LAB_ASSIGN_FAILED"));
     } finally {
@@ -241,6 +265,10 @@ export class ChatViewComponent implements OnInit {
   }
 
   sendGuided(): void {
+    if (this.pendingTrial) {
+      this.resumePendingChoice();
+      return;
+    }
     if (this.busy || this.loadingOptions || this.assigning) {
       return;
     }
@@ -253,7 +281,7 @@ export class ChatViewComponent implements OnInit {
   }
 
   openTopics(): void {
-    if (this.loadingOptions || this.modalOpen) {
+    if (this.loadingOptions || this.modalOpen || this.pendingTrial) {
       return;
     }
     this.modelsOpen = false;
@@ -262,7 +290,7 @@ export class ChatViewComponent implements OnInit {
   }
 
   openModels(): void {
-    if (this.loadingOptions || this.modalOpen) {
+    if (this.loadingOptions || this.modalOpen || this.pendingTrial) {
       return;
     }
     this.topicsOpen = false;
@@ -283,7 +311,13 @@ export class ChatViewComponent implements OnInit {
   }
 
   canPickModel(): boolean {
-    return !this.busy && !this.loadingOptions && !this.modalOpen && !this.assigning;
+    return (
+      !this.busy &&
+      !this.loadingOptions &&
+      !this.modalOpen &&
+      !this.assigning &&
+      !this.pendingTrial
+    );
   }
 
   askFromCatalog(prompt: string): void {
@@ -291,7 +325,7 @@ export class ChatViewComponent implements OnInit {
     if (!text) {
       return;
     }
-    if (this.busy || this.loadingOptions || this.modalOpen || this.assigning) {
+    if (this.busy || this.loadingOptions || this.modalOpen || this.assigning || this.pendingTrial) {
       return;
     }
     this.topicsOpen = false;
@@ -321,7 +355,10 @@ export class ChatViewComponent implements OnInit {
   }
 
   retryPending(): void {
-    if (this.busy || this.loadingOptions || !this.lastIsPending()) {
+    if (this.busy || this.loadingOptions || this.pendingTrial) {
+      return;
+    }
+    if (!this.lastIsPending()) {
       return;
     }
     const last = this.session.messages().at(-1);
@@ -331,7 +368,23 @@ export class ChatViewComponent implements OnInit {
     this.ask(last.content);
   }
 
+  /** Reabre A/B/C + Likert sin recalcular (usa pendingTrial o API). */
+  resumePendingChoice(): void {
+    if (this.busy || this.loadingOptions || this.modalOpen) {
+      return;
+    }
+    if (this.pendingTrial?.answers?.length) {
+      this.openStashedTrial(this.pendingTrial);
+      return;
+    }
+    void this.restorePendingTrial(true);
+  }
+
   send(): void {
+    if (this.pendingTrial) {
+      this.resumePendingChoice();
+      return;
+    }
     const guided = this.awaitingGold();
     const text = guided ? this.requiredPrompt() : this.draft.trim();
     if (!text || this.busy || this.loadingOptions || this.assigning) {
@@ -412,8 +465,11 @@ export class ChatViewComponent implements OnInit {
   }
 
   closeModal(): void {
+    this.compareGen += 1;
+    this.stopTypewriter(true);
+    // Si ya había respuestas listas y no confirmó, guardar para reabrir sin recalcular.
     if (!this.reviewing) {
-      return;
+      this.stashPendingTrialFromModal();
     }
     this.modalOpen = false;
     this.resetModal();
@@ -444,8 +500,10 @@ export class ChatViewComponent implements OnInit {
     this.answers = labels.map((label, order) => ({ label, order, answer: "" }));
     this.picked = "";
     this.optionsError = "";
+    this.optionsBusyQueue = false;
     this.loadingOptions = true;
     this.modalOpen = true;
+    const gen = ++this.compareGen;
     this.syncGuideToUi();
     const history = this.session.historyPayload().slice(0, -1);
     let simpleReply = "";
@@ -453,6 +511,9 @@ export class ChatViewComponent implements OnInit {
     const onEvent = (ev: CompareStreamEvent) => {
       // fetch corre fuera de NgZone: sin esto la UI no pinta deltas a medida que llegan.
       this.zone.run(() => {
+        if (gen !== this.compareGen) {
+          return;
+        }
         if (ev.event === "answer_delta") {
           const label = ev.data.label;
           const delta = ev.data.delta || "";
@@ -485,9 +546,17 @@ export class ChatViewComponent implements OnInit {
           return;
         }
         if (ev.event === "error") {
-          this.optionsError =
-            (ev.data.message || "").trim() ||
-            formatErrorForUi(clientError("CHAT_GENERATION_FAILED"));
+          const code = String((ev.data as { code?: string }).code || "").trim();
+          const msg = String(ev.data.message || "").trim();
+          this.optionsBusyQueue =
+            code === "COMPARE_BUSY" || this.isCompareBusyMessage(msg);
+          if (this.optionsBusyQueue) {
+            this.optionsError = formatErrorForUi(clientError("COMPARE_BUSY"));
+            this.answers = [];
+          } else {
+            this.optionsError =
+              msg || formatErrorForUi(clientError("CHAT_GENERATION_FAILED"));
+          }
         }
       });
     };
@@ -502,9 +571,16 @@ export class ChatViewComponent implements OnInit {
       )
       .then(() => {
         this.zone.run(() => {
+          if (gen !== this.compareGen) {
+            return;
+          }
           const wrapUp = () => {
+            if (gen !== this.compareGen) {
+              return;
+            }
             this.loadingOptions = false;
             if (simpleReply && !sawContextAnswers) {
+              this.clearPendingTrial();
               this.commitSimple(simpleReply);
               return;
             }
@@ -516,6 +592,7 @@ export class ChatViewComponent implements OnInit {
               this.openChoiceModal();
               return;
             }
+            this.stashPendingTrialFromModal();
             this.openChoiceModal();
             this.cdr.detectChanges();
             this.syncGuideToUi();
@@ -526,16 +603,41 @@ export class ChatViewComponent implements OnInit {
       })
       .catch((err: unknown) => {
         this.zone.run(() => {
+          if (gen !== this.compareGen) {
+            return;
+          }
           this.stopTypewriter(true);
           this.loadingOptions = false;
-          this.optionsError =
-            formatApiError(err) ||
-            (err as { message?: string })?.message ||
-            formatErrorForUi(clientError("CHAT_GENERATION_FAILED"));
+          const parsed = parseApiError(err);
+          if (
+            parsed.code === "COMPARE_BUSY" ||
+            this.isCompareBusyMessage(parsed.message)
+          ) {
+            this.optionsBusyQueue = true;
+            this.optionsError = formatErrorForUi(
+              parsed.code === "COMPARE_BUSY"
+                ? parsed
+                : clientError("COMPARE_BUSY"),
+            );
+            // Sin slots vacíos: el modal muestra el estado de cola llena + Reintentar.
+            this.answers = [];
+          } else {
+            this.optionsBusyQueue = false;
+            this.optionsError =
+              formatApiError(err) ||
+              (err as { message?: string })?.message ||
+              formatErrorForUi(clientError("CHAT_GENERATION_FAILED"));
+            this.answers = this.answers.filter((item) => (item.answer || "").trim());
+          }
           this.openChoiceModal();
           this.cdr.detectChanges();
         });
       });
+  }
+
+  private isCompareBusyMessage(message: string): boolean {
+    const m = (message || "").toLowerCase();
+    return m.includes("compare_busy") || m.includes("mucha demanda") || m.includes("unos minutos");
   }
 
   private enqueueType(label: AnswerLabel, delta: string): void {
@@ -663,6 +765,7 @@ export class ChatViewComponent implements OnInit {
     if (!chosen || !this.modalOpen) {
       return;
     }
+    this.clearPendingTrial();
     const reviewing = this.reviewing;
     const conv =
       reviewing && this.reviewConversationId != null
@@ -723,7 +826,7 @@ export class ChatViewComponent implements OnInit {
   }
 
   onComposerKey(event: KeyboardEvent): void {
-    if (this.awaitingGold()) {
+    if (this.awaitingGold() || this.pendingTrial) {
       event.preventDefault();
       return;
     }
@@ -731,18 +834,6 @@ export class ChatViewComponent implements OnInit {
       event.preventDefault();
       this.send();
     }
-  }
-
-  newChat(): void {
-    if (!this.goldComplete()) {
-      return;
-    }
-    this.session.newChat();
-    this.draft = "";
-    this.error = "";
-    this.topicsOpen = false;
-    this.modelsOpen = false;
-    this.resetModal();
   }
 
   private toScores(rating: TrialRating): LikertScores {
@@ -950,6 +1041,148 @@ export class ChatViewComponent implements OnInit {
       typeof performance !== "undefined" ? performance.now() : Date.now();
   }
 
+  private stashPendingTrialFromModal(): void {
+    const answers = this.answers
+      .filter((item) => (item.answer || "").trim())
+      .map((item, order) => ({
+        label: item.label,
+        order: item.order ?? order,
+        answer: item.answer,
+      }));
+    const question = this.modalQuestion.trim();
+    if (!answers.length || !question) {
+      return;
+    }
+    this.pendingTrial = {
+      question,
+      answers,
+      conversationId: this.session.conversationId(),
+      selected: [...this.selected],
+    };
+    this.persistPendingTrial();
+  }
+
+  private openStashedTrial(trial: PendingTrial): void {
+    this.reviewing = false;
+    this.reviewTurnIndex = null;
+    this.reviewConversationId = trial.conversationId;
+    this.modalQuestion = trial.question;
+    this.answers = trial.answers.map((item, order) => ({
+      label: item.label,
+      order: item.order ?? order,
+      answer: item.answer,
+    }));
+    this.selected = trial.selected?.length ? [...trial.selected] : this.campaignMethods();
+    this.picked = "";
+    this.seedUtilidad = 0;
+    this.seedCompletitud = 0;
+    this.optionsError = "";
+    this.optionsBusyQueue = false;
+    this.loadingOptions = false;
+    if (trial.conversationId != null) {
+      this.session.setConversationId(trial.conversationId);
+    }
+    this.openChoiceModal();
+    this.syncGuideToUi();
+  }
+
+  private clearPendingTrial(): void {
+    this.pendingTrial = null;
+    try {
+      sessionStorage.removeItem(PENDING_TRIAL_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private persistPendingTrial(): void {
+    if (!this.pendingTrial) {
+      return;
+    }
+    try {
+      sessionStorage.setItem(
+        PENDING_TRIAL_KEY,
+        JSON.stringify({
+          ...this.pendingTrial,
+          participantId: this.lab.current()?.id || this.session.participantId() || "",
+        }),
+      );
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private async restorePendingTrial(forceOpen = false): Promise<void> {
+    // 1) Cache local
+    try {
+      const raw = sessionStorage.getItem(PENDING_TRIAL_KEY);
+      if (raw) {
+        const snap = JSON.parse(raw) as PendingTrial & { participantId?: string };
+        const pid = this.lab.current()?.id || this.session.participantId() || "";
+        if (
+          snap?.question &&
+          Array.isArray(snap.answers) &&
+          snap.answers.length &&
+          (!snap.participantId || !pid || snap.participantId === pid)
+        ) {
+          this.pendingTrial = {
+            question: snap.question,
+            answers: snap.answers,
+            conversationId: snap.conversationId ?? null,
+            selected: Array.isArray(snap.selected) ? snap.selected : [],
+          };
+          if (forceOpen || this.lastIsPending()) {
+            this.openStashedTrial(this.pendingTrial);
+            return;
+          }
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+
+    // 2) API: pending_blind de la conversación actual (sin recalcular).
+    if (!this.lastIsPending() && !forceOpen) {
+      return;
+    }
+    const cid = this.session.conversationId();
+    if (cid == null) {
+      return;
+    }
+    const pid = this.lab.current()?.id || this.session.participantId() || null;
+    try {
+      const body = await new Promise<{
+        conversation_id: number | null;
+        question: string;
+        answers: CompareAnswer[];
+      } | null>((resolve) => {
+        this.chatApi.pendingCompare(cid, pid).subscribe({
+          next: (row) => resolve(row),
+          error: () => resolve(null),
+        });
+      });
+      if (!body?.answers?.length || !body.question) {
+        return;
+      }
+      this.pendingTrial = {
+        question: body.question,
+        answers: body.answers.map((item, order) => ({
+          label: item.label,
+          order: item.order ?? order,
+          answer: item.answer,
+        })),
+        conversationId: body.conversation_id ?? cid,
+        selected: this.campaignMethods(),
+      };
+      this.persistPendingTrial();
+      if (forceOpen || this.lastIsPending()) {
+        this.openStashedTrial(this.pendingTrial);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
   private resetModal(clearQuestion = true): void {
     this.modalOpenedAt = null;
     if (clearQuestion) {
@@ -958,6 +1191,7 @@ export class ChatViewComponent implements OnInit {
     this.answers = [];
     this.picked = "";
     this.optionsError = "";
+    this.optionsBusyQueue = false;
     this.loadingOptions = false;
     this.reviewing = false;
     this.reviewTurnIndex = null;

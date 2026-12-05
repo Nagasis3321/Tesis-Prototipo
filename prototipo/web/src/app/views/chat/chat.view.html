@@ -9,7 +9,6 @@
   >
     <div actions class="step-actions" data-tour="counter">
       @if (goldComplete()) {
-        <button type="button" class="btn" (click)="newChat()" [disabled]="busy || loadingOptions">Nueva charla</button>
         <a class="btn btn-accent" routerLink="/participante/resumen">Continuar al resumen</a>
       } @else {
         <span class="gold-count">Consulta {{ goldDone() + 1 }} de {{ goldTotal() }}</span>
@@ -70,7 +69,22 @@
           }
         }
 
-        @if (lastIsPending() && !loadingOptions && !modalOpen) {
+        @if (pendingTrial && !loadingOptions && !modalOpen) {
+          <div class="guide inline" data-tour="pending-choice">
+            <div class="callout">
+              <p>
+                <strong>Te falta elegir y calificar.</strong>
+                Ya hay 3 respuestas para
+                «{{ pendingTrial.question }}».
+                Abrílas, elegí una opción y completá utilidad/completitud antes de seguir preguntando.
+              </p>
+              <span class="arrow" aria-hidden="true">↓</span>
+            </div>
+            <button type="button" class="ask" (click)="resumePendingChoice()">
+              Continuar elección
+            </button>
+          </div>
+        } @else if (lastIsPending() && !loadingOptions && !modalOpen) {
           <div class="guide inline" data-tour="retry">
             <div class="callout">
               <p><strong>Las respuestas no llegaron.</strong> Reintentá sin mandar otra consulta.</p>
@@ -97,7 +111,7 @@
               </p>
               <span class="arrow" aria-hidden="true">↓</span>
             </div>
-            <button type="button" class="ask" (click)="sendGuided()" [disabled]="busy || loadingOptions || assigning">{{ requiredPrompt() }}</button>
+            <button type="button" class="ask" (click)="sendGuided()" [disabled]="busy || loadingOptions || assigning || !!pendingTrial">{{ requiredPrompt() }}</button>
           </div>
         }
 
@@ -108,7 +122,7 @@
           @if (extraPrompts().length) {
             <div class="extras" data-tour="extras">
               @for (prompt of extraPrompts(); track prompt) {
-                <button type="button" class="chip" (click)="askFromCatalog(prompt)" [disabled]="busy || loadingOptions">
+                <button type="button" class="chip" (click)="askFromCatalog(prompt)" [disabled]="busy || loadingOptions || !!pendingTrial">
                   {{ prompt }}
                 </button>
               }
@@ -127,7 +141,7 @@
           class="helper mosaic"
           data-tour="helper-topics"
           (click)="openTopics()"
-          [disabled]="busy || loadingOptions || modalOpen"
+          [disabled]="busy || loadingOptions || modalOpen || !!pendingTrial"
         >
           Temas por los que podés preguntar
         </button>
@@ -136,7 +150,7 @@
           class="helper bank"
           data-tour="helper-bank"
           (click)="openModels()"
-          [disabled]="busy || loadingOptions || modalOpen"
+          [disabled]="busy || loadingOptions || modalOpen || !!pendingTrial"
         >
           Consultas que podés hacer
         </button>
@@ -149,15 +163,15 @@
           data-tour="composer-draft"
           [(ngModel)]="draft"
           rows="1"
-          [placeholder]="awaitingGold() ? 'Usá el botón de la consulta asignada' : 'Escribí tu propia pregunta…'"
-          [disabled]="busy || loadingOptions || awaitingGold()"
+          [placeholder]="pendingTrial ? 'Primero elegí una de las 3 respuestas…' : awaitingGold() ? 'Usá el botón de la consulta asignada' : 'Escribí tu propia pregunta…'"
+          [disabled]="busy || loadingOptions || awaitingGold() || !!pendingTrial"
           (keydown)="onComposerKey($event)"
         ></textarea>
         <button
           class="btn btn-accent"
           type="submit"
           data-tour="composer-send"
-          [disabled]="busy || loadingOptions || awaitingGold() || !draft.trim()"
+          [disabled]="busy || loadingOptions || awaitingGold() || !!pendingTrial || !draft.trim()"
         >
           Enviar
         </button>
@@ -172,8 +186,9 @@
   [answers]="answers"
   [loading]="loadingOptions"
   [error]="optionsError"
+  [busyQueue]="optionsBusyQueue"
   [picked]="picked"
-  [closable]="reviewing"
+  [closable]="true"
   [reviewing]="reviewing"
   [seedUtilidad]="seedUtilidad"
   [seedCompletitud]="seedCompletitud"

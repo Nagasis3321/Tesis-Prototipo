@@ -28,6 +28,7 @@ from prototipo.http.contracts import (
     CompareAnswerOut,
     CompareArmStatsOut,
     CompareChoiceResponse,
+    ComparePendingResponse,
     CompareRagasArmOut,
     CompareRagasResponse,
     CompareRequest,
@@ -100,10 +101,21 @@ def _enrich_runs_with_ops(
             quality = None
     base_ops = capture_ops_bundle(client_rtt_ms=client_rtt_ms)
     if queue_meta:
-        if queue_meta.get("compare_inflight") is not None:
-            base_ops["compare_inflight"] = int(queue_meta["compare_inflight"])
-        if queue_meta.get("compare_inflight_max") is not None:
-            base_ops["compare_inflight_max"] = int(queue_meta["compare_inflight_max"])
+        for key in (
+            "compare_inflight",
+            "compare_inflight_max",
+            "compare_cpu_inflight",
+            "compare_cpu_inflight_max",
+            "compare_llm_inflight",
+            "compare_llm_inflight_max",
+            "cpu_slot_released_before_llm",
+            "llm_queue_wait_ms",
+        ):
+            if queue_meta.get(key) is not None:
+                try:
+                    base_ops[key] = int(queue_meta[key])
+                except (TypeError, ValueError):
+                    base_ops[key] = queue_meta[key]
     for run in runs:
         llm_ops = {}
         if isinstance(run.get("ops"), dict):
@@ -322,9 +334,23 @@ def _enqueue_ragas_rescore(
 
     El barrido periódico (`evaluation.non_human.sweeper`) cubre huecos viejos
     y runs cuyo hilo de fondo murió; este enqueue no los mira.
+
+    Bajo carga (`metrics_defer_recommended`) no encola: deja el barrido para
+    no competir con compares que responden al usuario.
     """
     if not run_id:
         return
+    try:
+        from prototipo.http.compare_limits import metrics_defer_recommended
+
+        if metrics_defer_recommended():
+            _LOG.info(
+                "non_human: defer ragas rescore run_id=%s (cola/carga alta)",
+                run_id,
+            )
+            return
+    except Exception:
+        pass
     try:
         from prototipo.lab.store import get_store
 
@@ -455,6 +481,63 @@ def _record_compare_runs(
         _LOG.exception("lab: no se pudieron registrar las latencias compare")
 
 
+def _schedule_lab_persist_after_compare(
+    *,
+    cid: Optional[int],
+    question: str,
+    techniques: list[str],
+    runs: list[dict[str, Any]],
+    retrieved: int,
+    participant_id: Optional[str],
+    kb_fingerprint: Optional[str],
+    s4_fallback: bool,
+    labels: list[str],
+    blind: dict[str, str],
+    retrieved_context: Optional[list[str]] = None,
+    gold_answer: Optional[str] = None,
+    background: Optional[BackgroundTasks] = None,
+    already_persisted_ragas: bool = False,
+) -> None:
+    """Persiste RAGAS pending + traces fuera del wall HTTP cuando el defer está ON."""
+    from prototipo.lab.write_queue import enqueue_lab_write, lab_defer_compare_persist
+
+    runs_snapshot = [dict(run) for run in runs]
+    labels_snapshot = list(labels)
+    blind_snapshot = dict(blind)
+    defer = bool(participant_id and lab_defer_compare_persist() and cid is not None)
+
+    def _job() -> None:
+        run_id = None
+        if not already_persisted_ragas:
+            run_id = _persist_pending_ragas(
+                runs_snapshot,
+                question=question,
+                kb_fingerprint=kb_fingerprint,
+                participant_id=participant_id,
+                conversation_id=cid,
+                retrieved_context=retrieved_context,
+                gold_answer=gold_answer,
+            )
+        _record_compare_runs(
+            participant_id,
+            question,
+            cid,
+            retrieved,
+            runs_snapshot,
+            kb_fingerprint=kb_fingerprint,
+            s4_fallback=s4_fallback,
+            labels=labels_snapshot,
+            blind=blind_snapshot,
+        )
+        if run_id is not None:
+            _enqueue_ragas_rescore(run_id, background)
+
+    if defer:
+        enqueue_lab_write(key=str(cid), fn=_job)
+        return
+    _job()
+
+
 def _publish_compare(
     cid: Optional[int],
     question: str,
@@ -466,7 +549,37 @@ def _publish_compare(
     kb_fingerprint: Optional[str] = None,
     s4_fallback: bool = False,
     cache_answers: bool = False,
+    retrieved_context: Optional[list[str]] = None,
+    gold_answer: Optional[str] = None,
+    background: Optional[BackgroundTasks] = None,
+    persist_lab: bool = True,
 ) -> CompareResponse:
+    from prototipo.lab.write_queue import lab_defer_compare_persist
+
+    defer = bool(
+        persist_lab
+        and participant_id
+        and lab_defer_compare_persist()
+        and cid is not None
+    )
+    already_persisted_ragas = False
+    # Path sync (tests / defer off): score antes de armar meta/blind.
+    if persist_lab and not defer:
+        run_id = _persist_pending_ragas(
+            runs,
+            question=question,
+            kb_fingerprint=kb_fingerprint,
+            participant_id=participant_id,
+            conversation_id=cid,
+            retrieved_context=retrieved_context,
+            gold_answer=gold_answer,
+        )
+        _score_ragas_now(run_id)
+        _attach_ragas_to_runs(runs, run_id)
+        already_persisted_ragas = True
+        if run_id is not None:
+            _enqueue_ragas_rescore(run_id, background)
+
     labels = ANSWER_LABELS[: len(runs)]
     blind: dict[str, str] = {}
     answers: list[CompareAnswerOut] = []
@@ -516,18 +629,25 @@ def _publish_compare(
         "answers": meta_answers,
         "participant_id": participant_id,
     }
+    # Reveal ciego en memoria YA: el HTTP puede volver sin esperar Postgres.
     agent.put_blind(cid, blind, meta)
-    _record_compare_runs(
-        participant_id,
-        question,
-        cid,
-        retrieved,
-        list(meta_answers.values()),
-        kb_fingerprint=kb_fingerprint,
-        s4_fallback=s4_fallback,
-        labels=list(labels),
-        blind=blind,
-    )
+    if persist_lab:
+        _schedule_lab_persist_after_compare(
+            cid=cid,
+            question=question,
+            techniques=list(techniques),
+            runs=list(meta_answers.values()),
+            retrieved=retrieved,
+            participant_id=participant_id,
+            kb_fingerprint=kb_fingerprint,
+            s4_fallback=s4_fallback,
+            labels=list(labels),
+            blind=blind,
+            retrieved_context=retrieved_context,
+            gold_answer=gold_answer,
+            background=background,
+            already_persisted_ragas=already_persisted_ragas,
+        )
     return CompareResponse(
         conversation_id=cid,
         question=question,
@@ -594,15 +714,87 @@ def handle_compare(
         wait_models_ready(timeout_s=180.0)
     except Exception:
         pass
-    from prototipo.http.compare_limits import compare_slot
+    from prototipo.http.compare_limits import (
+        CompareAdmitRejected,
+        begin_compare_cpu_slot,
+        begin_compare_llm_slot,
+        begin_compare_s4_slot,
+        bind_cpu_release_for_remote,
+    )
 
-    with compare_slot(where="compare") as slot_meta:
-        return _handle_compare_body(
-            body,
-            background,
-            queue_wait_ms=float(slot_meta.get("queue_wait_ms") or 0),
-            queue_meta=dict(slot_meta),
+    try:
+        s4_meta, release_s4 = begin_compare_s4_slot(where="compare/s4")
+    except CompareAdmitRejected as exc:
+        raise api_error("COMPARE_BUSY") from exc
+    queue_meta = dict(s4_meta)
+    s4_released = False
+    cpu_released = True
+    release_cpu: Optional[Any] = None
+    release_llm: Optional[Any] = None
+
+    def _release_s4_only() -> None:
+        nonlocal s4_released
+        if s4_released:
+            return
+        s4_released = True
+        release_s4()
+
+    def _release_cpu_only() -> None:
+        nonlocal cpu_released
+        if cpu_released or release_cpu is None:
+            return
+        cpu_released = True
+        queue_meta["cpu_slot_released_before_llm"] = 1.0
+        queue_meta["cpu_slot_released_for_remote"] = float(
+            queue_meta.get("cpu_slot_released_for_remote") or 0.0
         )
+        release_cpu()
+
+    def _enter_s5_phase() -> None:
+        """Tras retrieve: libera S4 YA (otros retrieves siguen) y espera cupo S5."""
+        nonlocal release_cpu, cpu_released
+        if release_cpu is not None:
+            return
+        # Holgura: no retener el cupo de retrieve mientras hay cola de compresión.
+        _release_s4_only()
+        cpu_meta, release_cpu = begin_compare_cpu_slot(
+            where="compare/s5",
+            reject_when_full=False,
+        )
+        cpu_released = False
+        queue_meta.update(cpu_meta)
+        s4_wait = float(queue_meta.get("s4_queue_wait_ms") or 0)
+        s5_wait = float(cpu_meta.get("queue_wait_ms") or 0)
+        queue_meta["queue_wait_ms"] = s4_wait + s5_wait
+
+    def _on_skip_s5() -> None:
+        """Simple / answer-cache: no fase S5 ni LLM."""
+        _release_s4_only()
+
+    def _on_s5_complete() -> None:
+        """Tras S5 real: libera CPU y toma cupo LLM antes de Haiku."""
+        nonlocal release_llm
+        _release_cpu_only()
+        if release_llm is None:
+            llm_meta, release_llm = begin_compare_llm_slot(where="compare/llm")
+            queue_meta.update(llm_meta)
+
+    try:
+        with bind_cpu_release_for_remote(_release_cpu_only):
+            return _handle_compare_body(
+                body,
+                background,
+                queue_wait_ms=float(queue_meta.get("queue_wait_ms") or 0),
+                queue_meta=queue_meta,
+                on_s5_complete=_on_s5_complete,
+                on_cpu_release=_on_skip_s5,
+                on_enter_s5=_enter_s5_phase,
+            )
+    finally:
+        if release_llm is not None:
+            release_llm()
+        _release_cpu_only()
+        _release_s4_only()
 
 
 def _handle_compare_body(
@@ -611,6 +803,9 @@ def _handle_compare_body(
     *,
     queue_wait_ms: float = 0.0,
     queue_meta: Optional[dict[str, Any]] = None,
+    on_s5_complete: Optional[Any] = None,
+    on_cpu_release: Optional[Any] = None,
+    on_enter_s5: Optional[Any] = None,
 ) -> CompareResponse:
     started_at = time.perf_counter()
     techniques = _resolve_compare_techniques(body)
@@ -620,6 +815,11 @@ def _handle_compare_body(
     inbound = IncomingUserPayload.from_mapping(mapping)
     decision = filter_message(body.text, body.history)
     if decision.is_simple:
+        if on_cpu_release is not None:
+            try:
+                on_cpu_release()
+            except Exception:
+                pass
         cid = inbound.conversation_id or mapping.get("conversation_id")
         return CompareResponse(
             conversation_id=cid,
@@ -641,6 +841,13 @@ def _handle_compare_body(
     gold_answer = _lookup_gold_answer(body.text)
     cached = _cached_compare_runs(body.text, techniques, kb_fingerprint)
     if cached:
+        # Answer-cache: no Haiku → liberar S4 (sin cupo S5/LLM).
+        _cpu_done = on_cpu_release or on_s5_complete
+        if _cpu_done is not None:
+            try:
+                _cpu_done()
+            except Exception:
+                pass
         cid = inbound.conversation_id or mapping.get("conversation_id")
         for run in cached:
             run.setdefault("retrieved_context", retrieved_context)
@@ -650,17 +857,6 @@ def _handle_compare_body(
             queue_meta=queue_meta,
             client_rtt_ms=body.client_rtt_ms,
         )
-        run_id = _persist_pending_ragas(
-            cached,
-            question=body.text,
-            kb_fingerprint=kb_fingerprint,
-            participant_id=body.participant_id,
-            conversation_id=cid,
-            retrieved_context=retrieved_context,
-            gold_answer=gold_answer,
-        )
-        _score_ragas_now(run_id)
-        _attach_ragas_to_runs(cached, run_id)
         response = _publish_compare(
             cid,
             body.text,
@@ -670,9 +866,15 @@ def _handle_compare_body(
             participant_id=body.participant_id,
             kb_fingerprint=kb_fingerprint,
             s4_fallback=s4_fallback,
+            retrieved_context=retrieved_context,
+            gold_answer=gold_answer,
+            background=background,
         )
-        _enqueue_ragas_rescore(run_id, background)
         return response
+    if on_enter_s5 is not None:
+        on_enter_s5()
+        if queue_meta is not None:
+            queue_wait_ms = float(queue_meta.get("queue_wait_ms") or queue_wait_ms)
     candidates = candidates_as_dicts(s4.candidates)
     try:
         facing = build_user_facing_response_from_orchestrator(
@@ -683,6 +885,7 @@ def _handle_compare_body(
             template=COMPARE_TEMPLATE,
             started_at=started_at,
             retrieve_ms=retrieve_ms,
+            on_s5_complete=on_s5_complete,
         )
     except (
         EmptyTechniquesError,
@@ -691,6 +894,18 @@ def _handle_compare_body(
         UnknownSequenceError,
     ) as exc:
         raise http_exception_from_api(exc, where="POST /v1/compare") from exc
+    except (TimeoutError, RuntimeError) as exc:
+        msg = str(exc).lower()
+        if (
+            "queue_full" in msg
+            or "remote timeout" in msg
+            or "llmlingua remote timeout" in msg
+            or "summarization remote timeout" in msg
+            or "s4 remote timeout" in msg
+            or "pruning remote timeout" in msg
+        ):
+            raise api_error("COMPARE_BUSY") from exc
+        raise api_error("COMPARE_MODEL_FAILED") from exc
     except Exception as exc:
         raise api_error("COMPARE_MODEL_FAILED") from exc
 
@@ -729,6 +944,13 @@ def _handle_compare_body(
             "s4_from_cache": bool(extras.get("from_cache")),
             "s5_from_cache": (trial.extras or {}).get("s5_from_cache"),
             "reduce_ms_orig": (trial.extras or {}).get("reduce_ms_orig"),
+            "s5_family": (trial.extras or {}).get("s5_family"),
+            "torch_threads_effective": (trial.extras or {}).get(
+                "torch_threads_effective"
+            ),
+            "cpu_slot_released_before_llm": bool(
+                (queue_meta or {}).get("cpu_slot_released_before_llm")
+            ),
             "llm_fallback": (trial.extras or {}).get("llm_fallback"),
         }
         for trial in facing.trials
@@ -741,17 +963,6 @@ def _handle_compare_body(
     )
     techniques = [trial.technique_id for trial in facing.trials]
     cid = facing.conversation_id or inbound.conversation_id
-    run_id = _persist_pending_ragas(
-        runs,
-        question=body.text,
-        kb_fingerprint=kb_fingerprint,
-        participant_id=body.participant_id,
-        conversation_id=cid,
-        retrieved_context=retrieved_context,
-        gold_answer=gold_answer,
-    )
-    _score_ragas_now(run_id)
-    _attach_ragas_to_runs(runs, run_id)
     response = _publish_compare(
         cid,
         body.text,
@@ -762,8 +973,10 @@ def _handle_compare_body(
         kb_fingerprint=kb_fingerprint,
         s4_fallback=s4_fallback,
         cache_answers=True,
+        retrieved_context=retrieved_context,
+        gold_answer=gold_answer,
+        background=background,
     )
-    _enqueue_ragas_rescore(run_id, background)
     return response
 
 
@@ -857,6 +1070,9 @@ def _arm_stats_from_meta(
                 compression_ratio=s5.get("compression_ratio"),
                 cost_claude_usd=s5.get("cost_claude_usd"),
                 cost_groq_usd=s5.get("cost_groq_usd"),
+                s5_from_cache=s5.get("s5_from_cache"),
+                heavy_wait_ms=s5.get("heavy_wait_ms"),
+                queue_wait_ms=s5.get("queue_wait_ms"),
                 ragas=ragas,
             )
         )
@@ -904,6 +1120,71 @@ def handle_compare_ragas(
     return CompareRagasResponse(conversation_id=cid, arms=arms, forced=force)
 
 
+def handle_compare_pending(
+    conversation_id: Optional[int],
+    participant_id: Optional[str] = None,
+) -> ComparePendingResponse:
+    """Devuelve A/B/C ya generados (pending_blind) sin volver a calcular."""
+    from prototipo.data.ledger import get_pending_blind
+
+    key = str(conversation_id or "").strip()
+    if not key:
+        raise api_error("COMPARE_BLIND_NOT_FOUND")
+    try:
+        from prototipo.lab.store import get_store
+
+        state = get_store().snapshot(copy=False)
+    except TypeError:
+        from prototipo.lab.store import get_store
+
+        state = get_store().snapshot()
+    except Exception:
+        state = None
+    pending = get_pending_blind(state or {}, key) if state is not None else None
+    if not pending:
+        # Cache en memoria del agent (misma sesión de API).
+        agent = data_agent()
+        meta = agent.get_compare_meta(key)
+        blind = agent.get_blind(key)
+        if not meta or not blind:
+            raise api_error("COMPARE_BLIND_NOT_FOUND")
+        pending = meta if isinstance(meta, dict) else {}
+        pending.setdefault("blind", blind)
+        pending.setdefault("question", str(meta.get("question") or ""))
+        pending.setdefault("answers", meta.get("answers") if isinstance(meta.get("answers"), dict) else {})
+
+    owner = str(pending.get("participant_id") or "").strip()
+    pid = str(participant_id or "").strip()
+    if owner and pid and owner != pid:
+        raise api_error("COMPARE_BLIND_NOT_FOUND")
+
+    answers_meta = pending.get("answers") if isinstance(pending.get("answers"), dict) else {}
+    blind = pending.get("blind") if isinstance(pending.get("blind"), dict) else {}
+    labels = [lab for lab in ("A", "B", "C") if lab in blind or lab in answers_meta]
+    if not labels:
+        labels = [lab for lab in ("A", "B", "C") if lab in answers_meta]
+    out: list[CompareAnswerOut] = []
+    for order, label in enumerate(labels):
+        run = answers_meta.get(label) if isinstance(answers_meta.get(label), dict) else {}
+        answer = str((run or {}).get("answer") or "").strip()
+        if not answer:
+            continue
+        out.append(CompareAnswerOut(label=label, order=order, answer=answer))  # type: ignore[arg-type]
+    if not out:
+        raise api_error("COMPARE_BLIND_NOT_FOUND")
+    cid: Optional[int]
+    try:
+        cid = int(key)
+    except (TypeError, ValueError):
+        cid = conversation_id
+    return ComparePendingResponse(
+        conversation_id=cid,
+        question=str(pending.get("question") or "").strip(),
+        answers=out,
+        participant_id=owner or pid or None,
+    )
+
+
 def handle_compare_choice(
     conversation_id: Optional[int],
     choice: str,
@@ -915,6 +1196,13 @@ def handle_compare_choice(
     abandoned: Optional[bool] = None,
 ) -> CompareChoiceResponse:
     key = str(conversation_id or "anon")
+    # Si el compare diferió la persistencia, esperar traces de esta conversación.
+    try:
+        from prototipo.lab.write_queue import wait_lab_write
+
+        wait_lab_write(key, timeout_s=90.0)
+    except Exception:
+        _LOG.debug("compare choice: wait_lab_write falló/omitido", exc_info=True)
     agent = data_agent()
     state = None
     blind = agent.get_blind(key)
@@ -930,8 +1218,21 @@ def handle_compare_choice(
         raise api_error("COMPARE_BLIND_NOT_FOUND")
     technique_id = blind[choice]
     meta = agent.get_compare_meta(key, state)
+    # La elección/Likert del usuario no es tiempo perdido. Bajo carga, no
+    # bloqueamos el reveal leyendo RAGAS en DB: el barrido lo completa después.
+    include_db_ragas = True
+    try:
+        from prototipo.http.compare_limits import metrics_defer_recommended
+
+        if metrics_defer_recommended():
+            include_db_ragas = False
+    except Exception:
+        include_db_ragas = True
     arms = _arm_stats_from_meta(
-        blind, meta, conversation_id=conversation_id, include_db_ragas=True
+        blind,
+        meta,
+        conversation_id=conversation_id,
+        include_db_ragas=include_db_ragas,
     )
 
     def persist_choice() -> None:
@@ -1012,6 +1313,9 @@ def _run_dict_from_arm(
     s5_from_cache: bool = False,
     reduce_ms_orig: int = 0,
     llm_fallback: bool = False,
+    s5_family: str = "",
+    torch_threads_effective: int = 0,
+    cpu_slot_released_before_llm: bool = False,
 ) -> dict[str, Any]:
     tokens_in = int(llm.tokens_in or 0)
     tokens_out = int(llm.tokens_out or max(1, len(answer) // 4))
@@ -1077,6 +1381,9 @@ def _run_dict_from_arm(
         "s4_from_cache": bool(s4_from_cache),
         "s5_from_cache": bool(s5_from_cache),
         "reduce_ms_orig": int(reduce_ms_orig or reduce_ms or 0),
+        "s5_family": str(s5_family or ""),
+        "torch_threads_effective": int(torch_threads_effective or 0),
+        "cpu_slot_released_before_llm": bool(cpu_slot_released_before_llm),
         "llm_fallback": fallback,
     }
     payload.update({k: v for k, v in llm_ops.items() if k != "llm_fallback"})
@@ -1224,11 +1531,15 @@ def handle_compare_stream(
     *,
     queue_wait_ms: float = 0.0,
     queue_meta: Optional[dict[str, Any]] = None,
+    on_s5_complete: Optional[Any] = None,
+    on_cpu_release: Optional[Any] = None,
+    on_enter_s5: Optional[Any] = None,
 ) -> Iterator[str]:
     """SSE: misma semántica que handle_compare, sin RAGAS sync en vivo.
 
-    El cupo (`compare_slot`) se adquiere en el endpoint ANTES del
-    StreamingResponse para no saturar el threadpool de anyio.
+    El cupo S4 se adquiere en el endpoint ANTES del StreamingResponse;
+    `on_enter_s5` toma el cupo S5 tras retrieve; `on_s5_complete` libera S5
+    antes de Haiku.
     """
     try:
         if not (body.text or "").strip():
@@ -1246,6 +1557,9 @@ def handle_compare_stream(
             body,
             queue_wait_ms=float(queue_wait_ms or 0),
             queue_meta=queue_meta,
+            on_s5_complete=on_s5_complete,
+            on_cpu_release=on_cpu_release,
+            on_enter_s5=on_enter_s5,
         )
     except Exception as exc:
         # Errores previos al slot / validate: emitir SSE error.
@@ -1266,8 +1580,23 @@ def _handle_compare_stream_body(
     *,
     queue_wait_ms: float = 0.0,
     queue_meta: Optional[dict[str, Any]] = None,
+    on_s5_complete: Optional[Any] = None,
+    on_cpu_release: Optional[Any] = None,
+    on_enter_s5: Optional[Any] = None,
 ) -> Iterator[str]:
-    """Cuerpo SSE (ya con slot de concurrencia adquirido)."""
+    """Cuerpo SSE (cupo S4 ya adquirido; S5 al terminar retrieve)."""
+    from prototipo.http.compare_limits import begin_compare_llm_slot
+
+    llm_release: Optional[Any] = None
+
+    def _skip_s5() -> None:
+        done = on_cpu_release or on_s5_complete
+        if done is not None:
+            try:
+                done()
+            except Exception:
+                pass
+
     try:
         started_at = time.perf_counter()
         s4_from_cache = False
@@ -1281,6 +1610,7 @@ def _handle_compare_stream_body(
         cid = inbound.conversation_id or mapping.get("conversation_id")
 
         if decision.is_simple:
+            _skip_s5()
             reply = decision.reply or ""
             for event in _emit_answer_chunks("A", reply):
                 yield event
@@ -1315,6 +1645,7 @@ def _handle_compare_stream_body(
 
         cached = _cached_compare_runs(body.text, techniques, kb_fingerprint)
         if cached:
+            _skip_s5()
             cached_answers = [str(run.get("answer") or "") for run in cached]
             for event in _iter_overlapped_texts_sse(
                 list(labels),
@@ -1330,15 +1661,6 @@ def _handle_compare_stream_body(
                 queue_meta=queue_meta,
                 client_rtt_ms=body.client_rtt_ms,
             )
-            run_id = _persist_pending_ragas(
-                runs,
-                question=body.text,
-                kb_fingerprint=kb_fingerprint,
-                participant_id=body.participant_id,
-                conversation_id=cid,
-                retrieved_context=retrieved_context,
-                gold_answer=gold_answer,
-            )
             _publish_compare(
                 cid,
                 body.text,
@@ -1348,8 +1670,10 @@ def _handle_compare_stream_body(
                 participant_id=body.participant_id,
                 kb_fingerprint=kb_fingerprint,
                 s4_fallback=s4_fallback,
+                retrieved_context=retrieved_context,
+                gold_answer=gold_answer,
+                background=None,
             )
-            _enqueue_ragas_rescore(run_id, None)
             yield _sse(
                 "meta",
                 {
@@ -1364,14 +1688,20 @@ def _handle_compare_stream_body(
             yield _sse("done", {"ok": True})
             return
 
+        if on_enter_s5 is not None:
+            on_enter_s5()
+            if queue_meta is not None:
+                queue_wait_ms = float(queue_meta.get("queue_wait_ms") or queue_wait_ms)
+
         from prototipo.core.identity import IdentityQuerySource
         from prototipo.core.pipeline import DEFAULT_TEMPLATE as _DEFAULT
         from prototipo.generation import generate_labeled_contexts, warm_generation_catalog
         from prototipo.generation.tramite_focus import focus_reduced_context
         from prototipo.orchestration.orchestrator import (
-            heavy_s5_lock,
+            acquire_s5_slot,
             is_control_technique,
             is_heavy_s5_technique,
+            s5_family,
         )
 
         from concurrent.futures import Future, ThreadPoolExecutor
@@ -1383,44 +1713,38 @@ def _handle_compare_stream_body(
         llm = resolve_runtime_llm()
         query_source = IdentityQuerySource()
         user_message = query_source.load(inbound)
-        # Lock GLOBAL (no por-request): evita 2× DistilBART/LLMLingua a la vez.
         prepared: list[dict[str, Any]] = []
 
-        # 1) Comprimir A→B→C (orden estable) y armar prompts.
-        for order, (label, technique_id) in enumerate(zip(labels, techniques)):
+        for label in labels:
             yield _sse(
                 "phase",
                 {"id": "S3", "title": f"Comprimir respuesta {label}"},
             )
-            heavy_wait_ms = 0
-            lock = heavy_s5_lock()
-            if is_heavy_s5_technique(technique_id):
-                t_wait = time.perf_counter()
-                lock.acquire()
-                heavy_wait_ms = max(0, int((time.perf_counter() - t_wait) * 1000))
-                try:
-                    from prototipo.runtime_threads import heavy_s5_thread_boost
 
-                    t_reduce = time.perf_counter()
-                    with heavy_s5_thread_boost():
-                        bundle = generate_labeled_contexts(
-                            user_message, [technique_id], candidates=candidates
-                        )
-                    reduce_ms = max(0, int((time.perf_counter() - t_reduce) * 1000))
-                finally:
-                    lock.release()
+        def _compress_arm(
+            order: int, label: str, technique_id: str
+        ) -> dict[str, Any]:
+            family = s5_family(technique_id)
+            with acquire_s5_slot(technique_id) as slot_meta:
+                from prototipo.runtime_threads import (
+                    effective_torch_threads,
+                    heavy_s5_thread_boost,
+                )
+
+                t_reduce = time.perf_counter()
+                with heavy_s5_thread_boost():
+                    bundle = generate_labeled_contexts(
+                        user_message, [technique_id], candidates=candidates
+                    )
+                reduce_ms = max(0, int((time.perf_counter() - t_reduce) * 1000))
+                torch_n = effective_torch_threads()
+            if is_heavy_s5_technique(technique_id):
                 try:
                     from prototipo.runtime_memory import reclaim_inference_memory
 
                     reclaim_inference_memory()
                 except Exception:
                     pass
-            else:
-                t_reduce = time.perf_counter()
-                bundle = generate_labeled_contexts(
-                    user_message, [technique_id], candidates=candidates
-                )
-                reduce_ms = max(0, int((time.perf_counter() - t_reduce) * 1000))
             labeled_list = bundle.ordered()
             if not labeled_list:
                 raise RuntimeError(f"La técnica {technique_id} no produjo contexto.")
@@ -1451,56 +1775,93 @@ def _handle_compare_stream_body(
                 compressed_text = reduced.as_text("compare_stream")
             except Exception:
                 compressed_text = reduced.text or ""
-            prepared.append(
-                {
-                    "label": label,
-                    "technique_id": technique_id,
-                    "prompt": prompt,
-                    "reduce_ms": reduce_ms,
-                    "reduce_done_from_t0_ms": reduce_done,
-                    "compressed_text": compressed_text,
-                    "tokens_received": int(labeled.reduced.tokens_in or 0),
-                    "tokens_reduced_to": int(labeled.reduced.tokens_out or 0),
-                    "heavy_wait_ms": heavy_wait_ms,
-                    "s5_from_cache": bool(params.get("s5_from_cache")),
-                    "reduce_ms_orig": int(params.get("s5_reduce_ms_orig") or reduce_ms),
-                    "queue_wait_ms": int(round(queue_wait_ms)),
-                    "s4_from_cache": s4_from_cache,
-                }
-            )
+            return {
+                "label": label,
+                "technique_id": technique_id,
+                "prompt": prompt,
+                "reduce_ms": reduce_ms,
+                "reduce_done_from_t0_ms": reduce_done,
+                "compressed_text": compressed_text,
+                "tokens_received": int(labeled.reduced.tokens_in or 0),
+                "tokens_reduced_to": int(labeled.reduced.tokens_out or 0),
+                "heavy_wait_ms": int(slot_meta.get("heavy_wait_ms") or 0),
+                "s5_family": family,
+                "torch_threads_effective": int(torch_n),
+                "s5_from_cache": bool(params.get("s5_from_cache")),
+                "reduce_ms_orig": int(params.get("s5_reduce_ms_orig") or reduce_ms),
+                "queue_wait_ms": int(round(queue_wait_ms)),
+                "s4_from_cache": s4_from_cache,
+            }
 
-        # 2) Generar A→B→C: complete() por brazo (sin last_stream_result compartido).
-        llm_lock = threading.Lock()
-
+        # 1) Comprimir A/B/C en paralelo y disparar Haiku por brazo apenas termina S5
+        #    (solapa LLM de identity/truncate con llmlingua/pruning aún comprimiendo).
         def _llm_complete(prompt: Any) -> tuple[str, LlmResult]:
-            with llm_lock:
-                result = llm.complete(prompt)
-                answer = (result.text or "").strip()
-                return answer, result
+            result = llm.complete(prompt)
+            answer = (result.text or "").strip()
+            return answer, result
 
-        with ThreadPoolExecutor(max_workers=max(1, len(prepared))) as pool:
-            futures: dict[int, Future] = {}
-            started_llm: set[int] = set()
-            answers_by_index: dict[int, str] = {}
-            results_by_index: dict[int, LlmResult] = {}
-            llm_send_by_index: dict[int, int] = {}
-            llm_ms_by_index: dict[int, int] = {}
+        n_arms = max(1, len(techniques))
+        prepared_slots: list[Optional[dict[str, Any]]] = [None] * n_arms
+        futures: dict[int, Future] = {}
+        llm_send_by_index: dict[int, int] = {}
+        answers_by_index: dict[int, str] = {}
+        results_by_index: dict[int, LlmResult] = {}
+        llm_ms_by_index: dict[int, int] = {}
+        started_llm: set[int] = set()
+
+        from concurrent.futures import as_completed
+
+        with ThreadPoolExecutor(max_workers=n_arms) as s5_pool, ThreadPoolExecutor(
+            max_workers=n_arms
+        ) as llm_pool:
+            s5_futs = {
+                s5_pool.submit(_compress_arm, order, label, technique_id): order
+                for order, (label, technique_id) in enumerate(zip(labels, techniques))
+            }
+            s5_remaining = len(s5_futs)
+
+            for fut in as_completed(s5_futs):
+                order = s5_futs[fut]
+                arm = fut.result()
+                prepared_slots[order] = arm
+                s5_remaining -= 1
+                if llm_release is None:
+                    llm_meta, llm_release = begin_compare_llm_slot(
+                        where="compare/stream/llm"
+                    )
+                    if queue_meta is not None:
+                        queue_meta.update(llm_meta)
+                if order not in started_llm:
+                    started_llm.add(order)
+                    llm_send_by_index[order] = max(
+                        0, int((time.perf_counter() - started_at) * 1000)
+                    )
+                    futures[order] = llm_pool.submit(_llm_complete, arm["prompt"])
+                if s5_remaining <= 0 and on_s5_complete is not None:
+                    try:
+                        on_s5_complete()
+                    except Exception:
+                        pass
+
+            prepared = [arm for arm in prepared_slots if arm is not None]
+            if len(prepared) != n_arms:
+                raise RuntimeError("compare/stream: faltan brazos S5")
 
             def _ensure_llm(index: int) -> None:
                 if index in started_llm or index >= len(prepared):
                     return
                 started_llm.add(index)
                 arm = prepared[index]
-                futures[index] = pool.submit(_llm_complete, arm["prompt"])
+                llm_send_by_index[index] = max(
+                    0, int((time.perf_counter() - started_at) * 1000)
+                )
+                futures[index] = llm_pool.submit(_llm_complete, arm["prompt"])
 
             def _resolve_text(index: int) -> str:
                 if index in answers_by_index:
                     return answers_by_index[index]
-                llm_send_by_index[index] = max(
-                    0, int((time.perf_counter() - started_at) * 1000)
-                )
-                t_llm = time.perf_counter()
                 _ensure_llm(index)
+                t_llm = time.perf_counter()
                 answer, llm_result = futures[index].result()
                 llm_ms_by_index[index] = max(
                     0,
@@ -1553,6 +1914,13 @@ def _handle_compare_stream_body(
                         s4_from_cache=bool(arm.get("s4_from_cache")),
                         s5_from_cache=bool(arm.get("s5_from_cache")),
                         reduce_ms_orig=int(arm.get("reduce_ms_orig") or 0),
+                        s5_family=str(arm.get("s5_family") or ""),
+                        torch_threads_effective=int(
+                            arm.get("torch_threads_effective") or 0
+                        ),
+                        cpu_slot_released_before_llm=bool(
+                            (queue_meta or {}).get("cpu_slot_released_before_llm")
+                        ),
                     )
                 )
 
@@ -1563,15 +1931,6 @@ def _handle_compare_stream_body(
             client_rtt_ms=body.client_rtt_ms,
         )
         techniques = [str(run.get("technique_id") or "") for run in runs]
-        run_id = _persist_pending_ragas(
-            runs,
-            question=body.text,
-            kb_fingerprint=kb_fingerprint,
-            participant_id=body.participant_id,
-            conversation_id=cid,
-            retrieved_context=retrieved_context,
-            gold_answer=gold_answer,
-        )
         _publish_compare(
             cid,
             body.text,
@@ -1582,8 +1941,10 @@ def _handle_compare_stream_body(
             kb_fingerprint=kb_fingerprint,
             s4_fallback=s4_fallback,
             cache_answers=True,
+            retrieved_context=retrieved_context,
+            gold_answer=gold_answer,
+            background=None,
         )
-        _enqueue_ragas_rescore(run_id, None)
         yield _sse(
             "meta",
             {
@@ -1623,3 +1984,9 @@ def _handle_compare_stream_body(
             code = "COMPARE_STREAM_FAILED"
         yield _sse("error", {"message": message, "code": code})
         yield _sse("done", {"ok": False})
+    finally:
+        if llm_release is not None:
+            try:
+                llm_release()
+            except Exception:
+                pass

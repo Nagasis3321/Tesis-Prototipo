@@ -12,6 +12,7 @@ from prototipo.http.chat import handle_chat, phase_catalog, store_rating
 from prototipo.http.compare import (
     handle_compare,
     handle_compare_choice,
+    handle_compare_pending,
     handle_compare_ragas,
     handle_compare_stream,
 )
@@ -20,6 +21,7 @@ from prototipo.http.contracts import (
     ChatResponse,
     CompareChoiceRequest,
     CompareChoiceResponse,
+    ComparePendingResponse,
     CompareRagasRequest,
     CompareRagasResponse,
     CompareRequest,
@@ -37,7 +39,7 @@ from prototipo.http.api import try_fastapi_router
 from prototipo.http.llm import runtime_llm_name
 from prototipo.secrets import load_secrets
 
-from fastapi import BackgroundTasks, FastAPI, Request
+from fastapi import BackgroundTasks, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 
@@ -56,13 +58,23 @@ async def _lifespan(_app: FastAPI):
     except Exception:
         pass
     try:
+        from prototipo.runtime_parallel import apply_anyio_thread_limit, s4_executor
+
+        apply_anyio_thread_limit()
+        # Precarga el pool S4 compartido (BM25∥FAISS / historial).
+        s4_executor()
+    except Exception:
+        pass
+    try:
         from prototipo.http.warmup import (
+            orchestrator_only,
             start_warmup,
             warm_models_now,
             warm_retrieval_stack_now,
         )
 
-        # Paquete B: stack + pesos S5 ANTES de tráfico. Preguntas gold en hilo.
+        # Orquestador: sin FAISS/torch local. Monolito: stack+S5 antes de tráfico.
+        _ = orchestrator_only
         warm_retrieval_stack_now()
         warm_models_now()
         start_warmup()
@@ -245,6 +257,14 @@ def prompts() -> dict:
     return prompts_catalog()
 
 
+@app.get("/v1/ops/ingress")
+def ops_ingress() -> dict:
+    """Orden de filtrado entrada + estado cola LLMLingua (topología admin)."""
+    from prototipo.runtime_ingress import ingress_status
+
+    return ingress_status()
+
+
 @app.post("/v1/chat", response_model=ChatResponse)
 @app.post("/chat", response_model=ChatResponse, include_in_schema=False)
 def chat(body: ChatRequest) -> ChatResponse:
@@ -256,23 +276,84 @@ def compare(body: CompareRequest, background_tasks: BackgroundTasks) -> CompareR
     return handle_compare(body, background_tasks)
 
 
+def _compare_busy_response(*, where: str):
+    from prototipo.core.api_errors import json_error_response
+    from prototipo.http.compare_limits import compare_retry_after_seconds
+
+    retry_s = compare_retry_after_seconds()
+    resp = json_error_response("COMPARE_BUSY", where=where)
+    resp.headers["Retry-After"] = str(retry_s)
+    return resp
+
+
 @app.post("/v1/compare/stream")
 def compare_stream(body: CompareRequest) -> StreamingResponse:
-    # Cupo ANTES del StreamingResponse: evita deadlock del threadpool anyio
+    # Cupo S4 ANTES del StreamingResponse: evita deadlock del threadpool anyio
     # cuando muchos streams quedan bloqueados en sem.acquire() dentro del gen.
-    from prototipo.http.compare_limits import begin_compare_slot
+    # Tras retrieve se toma cupo S5 (CPU) y se libera S4; S5 se libera antes de Haiku.
+    # Si la cola de admisión S4 está llena → 503 COMPARE_BUSY (sin abrir SSE).
+    from prototipo.http.compare_limits import (
+        CompareAdmitRejected,
+        begin_compare_cpu_slot,
+        begin_compare_s4_slot,
+        bind_cpu_release_for_remote,
+    )
 
-    slot_meta, release_slot = begin_compare_slot(where="compare/stream")
+    try:
+        s4_meta, release_s4 = begin_compare_s4_slot(where="compare/stream/s4")
+    except CompareAdmitRejected:
+        return _compare_busy_response(where="POST /v1/compare/stream")  # type: ignore[return-value]
+
+    queue_meta = dict(s4_meta)
 
     def _gen():
-        try:
-            yield from handle_compare_stream(
-                body,
-                queue_wait_ms=float(slot_meta.get("queue_wait_ms") or 0),
-                queue_meta=dict(slot_meta),
+        state = {"s4": False, "cpu": True, "release_cpu": None}
+
+        def release_s4_once() -> None:
+            if state["s4"]:
+                return
+            state["s4"] = True
+            release_s4()
+
+        def release_cpu_once() -> None:
+            if state["cpu"] or state["release_cpu"] is None:
+                return
+            state["cpu"] = True
+            queue_meta["cpu_slot_released_before_llm"] = 1.0
+            state["release_cpu"]()
+
+        def skip_s5() -> None:
+            release_s4_once()
+
+        def enter_s5() -> None:
+            if state["release_cpu"] is not None:
+                return
+            # Libera S4 antes de esperar S5: más retrieves en paralelo con holgura.
+            release_s4_once()
+            cpu_meta, release_cpu = begin_compare_cpu_slot(
+                where="compare/stream/s5",
+                reject_when_full=False,
             )
-        finally:
-            release_slot()
+            state["release_cpu"] = release_cpu
+            state["cpu"] = False
+            queue_meta.update(cpu_meta)
+            s4_wait = float(queue_meta.get("s4_queue_wait_ms") or 0)
+            s5_wait = float(cpu_meta.get("queue_wait_ms") or 0)
+            queue_meta["queue_wait_ms"] = s4_wait + s5_wait
+
+        with bind_cpu_release_for_remote(release_cpu_once):
+            try:
+                yield from handle_compare_stream(
+                    body,
+                    queue_wait_ms=float(queue_meta.get("queue_wait_ms") or 0),
+                    queue_meta=queue_meta,
+                    on_s5_complete=release_cpu_once,
+                    on_cpu_release=skip_s5,
+                    on_enter_s5=enter_s5,
+                )
+            finally:
+                release_cpu_once()
+                release_s4_once()
 
     return StreamingResponse(
         _gen(),
@@ -295,6 +376,15 @@ def compare_choice(body: CompareChoiceRequest, background_tasks: BackgroundTasks
         client_rtt_ms=body.client_rtt_ms,
         abandoned=body.abandoned,
     )
+
+
+@app.get("/v1/compare/pending", response_model=ComparePendingResponse)
+def compare_pending(
+    conversation_id: int | None = Query(default=None),
+    participant_id: str | None = Query(default=None),
+) -> ComparePendingResponse:
+    """Reabre opciones A/B/C ya calculadas (sin nuevo compare)."""
+    return handle_compare_pending(conversation_id, participant_id)
 
 
 @app.get("/v1/compare/ragas", response_model=CompareRagasResponse)
