@@ -1,75 +1,131 @@
-# Optimización ElMisio → KVM 8 (capacidad + validez)
+# Optimización ElMisio → KVM 8 (ordenación de recursos)
 
-## Qué consumía más (antes)
+## Admin modular (ciclo 2 — orquestador + workers por rol)
 
-1. **S5 CPU**: LLMLingua-2, DistilBART, pruning/rerank (torch)
-2. **3× Haiku** por compare (red)
-3. **RAGAS sync** en `POST /v1/compare` y scoring en GET polling
-4. **Contención**: OMP/torch=4 + compares sin cupo + lock heavy incompleto
-5. **Pausa SSE** artificial; arenas glibc; Redis `allkeys-lru` (riesgo CONV_SEQ)
-6. **LabStore O(N)** mutate + snapshot en cada rotación de terna
+Overlay canónico: `docker-compose.admin.yml` con `TESIS_COMPOSE_ADMIN=1`.
 
-## Cambios aplicados
+| Contenedor | N | CPU | RAM | Rol |
+|------------|---|-----|-----|-----|
+| api | 1 | **1.6** | **4g** | HTTP, admit, LLM, Lab; S4/S5 remotos |
+| worker-s4-a/b | 2 | **1.0** c/u | **4g** | retrieve (recortado: idle en stress) |
+| worker-pruning | 1 | **1.3** | **5g** | prune + rerank |
+| worker-llmlingua | 1 | **2.0** | **6g** | pool 4 (refuerzo wall) |
+| worker-summarization | 1 | **0.5** | **2g** | DistilBART |
+
+Flags API: `TESIS_S4_REMOTE=1`, `TESIS_PRUNING_REMOTE=1`, `TESIS_LLMLINGUA_REMOTE=1`, `TESIS_SUMMARIZATION_REMOTE=1`, `TESIS_ARM_COMPUTE_CACHE=1`.
+
+Cupos: `COMPARE_MAX/CPU=6`, `S4_INFLIGHT=8`, `S5_GLOBAL/HEAVY=6`, `ANYIO_THREADS=16`, Anthropic=10.
+
+**ArmComputeRecord** (`tesis.arm_compute.v1`): en HIT solo se copian tiempos/artefactos de servidor (retrieve/reduce/contextos). Likert/puntuación del usuario **siempre nueva**.
+
+Compose:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.vps.yml \
+  -f docker-compose.npm.yml -f docker-compose.kvm8.yml \
+  -f docker-compose.admin.yml up -d --build
+```
+
+Observability (opcional, `TESIS_COMPOSE_OBS=1`): sumá `-f docker-compose.observability.yml` (Alloy→Loki, Grafana en `127.0.0.1:3000`). Presupuesto extra ≈ Alloy 256 MiB + Loki 768 MiB + Grafana 256 MiB.
+
+## Admin v2 (ciclo 1 — referencia histórica)
+
+Antes del modular, el API llevaba S4+pruning locales (5.0 CPU / 14g) y solo LL/summ en workers. Sustained referencia Admin v2: `20261202-024228` (p50 45.4s, err 2.3%). Monolito: `20261201-205531` (p50 25.9s).
+
+## Qué consumía más / por qué sobraba CPU
+
+1. **S5 CPU**: LLMLingua-2, DistilBART, pruning (torch) — encapsulados, pero un solo `HEAVY_S5_MAX` serializaba familias distintas
+2. **Cupo compare retenido durante Haiku/SSE** — núcleos idle con slots “ocupados”
+3. **Boost torch a 6** con N heavies >1 — pelea de `set_num_threads` a nivel proceso
+4. **Singletons HF sin mutex** — subir paralelismo sin locks era inseguro
+
+## Cambios (golpe grande)
 
 | Área | Cambio |
 |------|--------|
-| CPU | threads=2, cupo compare, RAGAS fuera del path, lock heavy neto |
-| RAM | `MALLOC_ARENA_MAX=2`, Redis 768 MB `volatile-lru`, reclaim S5 |
-| Datos | `conversation_id` durable, RAGAS sin cruce entre participantes, no overwrite ready |
-| Stream | `complete()` sin `last_stream_result` compartido; cupo antes del SSE |
-| Métricas | `queue_wait_ms`, `heavy_wait_ms`, `s4/s5_from_cache`, `reduce_ms_orig` en `metrics_json` |
-| Cache | S4/S5 ON en prod; ANSWER_CACHE OFF en KVM8; flags para filtrar T_comp |
-| Lab | upsert arms incremental; campaign por participante (sin snapshot completo) |
+| Familias S5 | Cupos `TESIS_S5_SLOTS_{LLMLINGUA,PRUNING,SUMMARIZATION}` + `TESIS_S5_GLOBAL_MAX` |
+| CPU vs LLM | `TESIS_COMPARE_CPU_INFLIGHT` (libera tras S5) + `TESIS_COMPARE_LLM_INFLIGHT` |
+| Threads | base=heavy=**2** (sin boost agresivo en paralelo) |
+| Mutex | Inferencia serializada por instancia (PromptCompressor, MiniLM, DistilBART, CE) |
+| Métricas | `s5_family`, `heavy_wait_ms`, `torch_threads_effective`, `cpu_slot_released_before_llm` |
 
-## Perfiles env
+## Knobs agresivos (empujar CPU + pacear Haiku)
 
-| Perfil | ANSWER | S4 | S5 | COMPARE_MAX | Uso |
-|--------|--------|----|----|-------------|-----|
-| **capacidad** | 0 | 1 | 1 | 4 | Escalera / N concurrente |
-| **T_comp** | 0 | 0 | 0 | 2 | Latencia S5 real (o filtrar `s5_from_cache=false`) |
-| **demo UX** | 1 | 1 | 1 | 4 | Solo fuera de corte |
+| Knob | Valor |
+|------|-------|
+| `TESIS_S5_GLOBAL_MAX` / `TESIS_HEAVY_S5_MAX` | 8 |
+| slots llmlingua / pruning / summarization / rerank | **3** / **4** / **2** / **2** (inferencia HF real, no Lock=1) |
+| `TESIS_COMPARE_CPU_INFLIGHT` | 8 |
+| `TESIS_COMPARE_ADMIT_QUEUE` | 2 (luego `COMPARE_BUSY` / reintentar en minutos) |
+| `TESIS_COMPARE_LLM_INFLIGHT` | 16 (por compare; blando) |
+| `TESIS_ANTHROPIC_MAX_INFLIGHT` | **10** (por `llm.complete`) |
+| `TESIS_ANTHROPIC_MAX_RETRIES` | 5 (+ Retry-After / jitter) |
+| torch / OMP | 2 / 2 |
+| `ANSWER_CACHE` | 0 |
+| S4 / S5 cache | 1 / 1 |
+| API cpus / mem | 7.2 / 24g |
 
-## Arranque KVM 8
+Nota: el Lock exclusivo de MiniLM en pruning se reemplazó por un semáforo de
+inferencia alineado a `TESIS_S5_SLOTS_PRUNING` (antes slots>1 no usaban CPU).
 
-`vps_update.sh` usa `--env-file prototipo/.env` + overlay kvm8:
+## Barrido grueso → fino
+
+Tras desplegar este código en el KVM8:
+
+```powershell
+$env:PROTOTIPO_RAGAS_SWEEP="0"
+$env:TESIS_VPS_SSH="isaac@189.24.33.28"
+$env:TESIS_VPS_SSH_KEY="$env:USERPROFILE\.ssh\id_ed25519_kvm8"
+py -3 prototipo/deploy/scripts/vps_prepublic/run_prepublic.py `
+  --profile ladder --api-only -y --steps 8,12,15 --max-concurrency 15 `
+  --base https://tesis.ibstudio.tech/api
+```
+
+Criterio: maximizar **N_max** con p95 ≤ 90 s; empujar **cpu_norm_p95** hacia ~90% subiendo slots pruning/global.
+
+1. Si CPU &lt;70% y p95 holgado → subir `GLOBAL_MAX` / `SLOTS_PRUNING`
+2. Si 502/429 Haiku → bajar `TESIS_ANTHROPIC_MAX_INFLIGHT` (no solo compare LLM)
+3. Grid fino ±1 alrededor del mejor; validar terna pesada + `--stream`
+
+Corridas: (A) `identity,truncate_chars,pruning` (B) `identity,pruning,llmlingua2`
+
+**Hallazgos 2026-11-30 (post cupo-por-llamada + pruning×8):**
+
+| Corrida | S5 cache | N=8 | cpu_norm_p95 | Nota |
+|---------|----------|-----|--------------|------|
+| GLOBAL/PRUNING=8, anth=10 | 1 | FAIL p95~106s + 1×502 | ~42% | Haiku ráfaga contenida en reintento |
+| idem | **0** | FAIL p95~125s hard, **err=0** | ~44% (max~48%) | Más S5 real; CPU media baja porque Haiku ocupa gran parte del wall |
+
+Tope ~90% **promedio de oleada** no aparece con compare completo: mientras se espera Haiku la CPU cae. Para saturar hay que medir fase S5 sola o terna con 2–3 heavies (`pruning`+`llmlingua2`). El cupo `TESIS_ANTHROPIC_MAX_INFLIGHT` sí cortó la lluvia de 502.
+
+**Punto dulce N_max:** aún sin PASS en 8 con estos knobs (p95). Seguir bajando cola Haiku (anth 6–8) o acortar S5 (cache 1) según el objetivo (latencia vs CPU).
+
+## Hallazgo 2026-12-01 (estrés 5m / 15m)
+
+- FAIL por **p95 wall ~119–129s** (SLO 90s / hard 120s), **err=0**.
+- `answer_from_t0` de brazos ~2–16s vs wall HTTP 40–130s → el exceso no era S5/Haiku sino **`LabStore.mutate`**: lock global + `load_state` + rewrite de todas las traces.
+- Mitigación: cache en proceso + persistencia diferencial; `PROTOTIPO_RAGAS_SWEEP=0` en KVM8 (el sweep pelea el lock y, sin créditos Anthropic, solo falla).
+- Bloqueo operativo actual: **créditos Anthropic agotados** (`credit balance is too low`) — hay que recargar antes de revalidar capacidad.
+
+## Ajuste paralelo 2026-12-01 (mismo proceso, más hilos)
+
+| Knob / cambio | Valor |
+|---------------|-------|
+| `TESIS_ANYIO_THREADS` | 64 (más compares sync concurrentes) |
+| `TESIS_S4_EXECUTOR_WORKERS` | 8 (pool compartido BM25∥FAISS / historial) |
+| torch / OMP | **2 / 2** |
+| `TESIS_S5_GLOBAL_MAX` / pruning | **8 / 4** |
+| `TESIS_LAB_DEFER_COMPARE_PERSIST` | **1** (mutate fuera del wall; choice espera Future) |
+
+Probe in-container: 3 retrieves en paralelo → `max_inflight=3`, speedup ~1.3× (PASS).
+
+## Arranque
 
 ```bash
 bash ~/Tesis-Prototipo/prototipo/deploy/scripts/vps_update.sh
+# o patch: kvm8_deploy_parallel.sh
 ```
-
-Tras warmup (`models=ready` **y** `questions=ready`):
-
-```powershell
-py -3 prototipo/deploy/scripts/vps_prepublic/run_prepublic.py `
-  --profile ladder --api-only -y --steps 5,10,15 --max-concurrency 15
-```
-
-Durante ladder de capacidad: `PROTOTIPO_RAGAS_SWEEP=0` (o medir CPU del sweeper aparte).
-
-## Protocolo de validación (≥10%)
-
-- Misma 15 GOLD × BIBD; ≥3 reps; descartar 1ª post-deploy
-- Primaria: CPU-segundos host / compare
-- Secundarias: p95 E2E, `queue_wait_ms`/`heavy_wait_ms` p95, RSS API, `source` RAGAS, conversation_seq monótono
-- Filtrar T_comp con `s5_from_cache=false` (o perfil T_comp)
-- Stress en BD clonada; no borrar filas del lab real
-
-## S5 T_comp (datos VPS p2 — cuello real)
-
-| Pipeline | T_comp antes | Tras opt. esperada (KVM8) | Qué se tocó |
-|----------|--------------|---------------------------|-------------|
-| identity / truncate | ~0.04 s | igual | nada (ya OK) |
-| pruning | ~12.6 s | ~5–8 s | encode único + heavy threads |
-| rerank_then_summarization | ~12.3 s | ~7–9 s | heavy threads (DistilBART) |
-| llmlingua2 | ~32.9 s | ~10–16 s | heavy threads 6 + pad-trim + batch 4 |
-| rerank_then_llmlingua2 | ~33.7 s | ~11–17 s | idem + rerank batch |
-
-**No se cambió:** `target_tokens=400`, `keep_ratio=0.5`, `top_n`, `max_chars`, modelos ni beams. El texto sigue extractivo/legible; solo baja cómputo.
-
-Vars: `TESIS_TORCH_HEAVY_THREADS=6`, `TESIS_LLMLINGUA2_MAX_BATCH=4`. Base `TESIS_TORCH_NUM_THREADS=2` para no pelear entre compares.
-
-Medir de nuevo: `/v1/lab/research/p2` tras warmup, con `PROTOTIPO_RAGAS_SWEEP=0` en la corrida de T_comp.
 
 ## Qué no tocar (anti-tesis)
 
-Answer-cache gold, multi-worker uvicorn, bajar timeout LLMLingua / offline como válido, `synchronous_commit=off`, cambiar params S5/S6 (ratios/ratios), ContentJudge como sustituto silencioso del juez LLM (`ready_fallback` se filtra en reportes).
+Answer-cache gold para fingir N_max, multi-worker uvicorn, cambiar params S5 (`target_tokens` / `keep_ratio`), réplicas de modelo en RAM (salvo evidencia post-barrido).

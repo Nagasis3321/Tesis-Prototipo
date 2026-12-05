@@ -1,7 +1,7 @@
 <app-page-frame
   kicker="Admin · 06"
   title="Exportación"
-  lead="Descargas organizadas: datos de respuestas (con/sin usuario y métricas), logs por ventana temporal y tablas de auditoría."
+  lead="Descargas organizadas: datos de respuestas, auditoría lab, logs de infraestructura (Loki) y tablas."
   [chips]="chips()"
   [wide]="true"
 >
@@ -18,6 +18,30 @@
           <h2>{{ section.title }}</h2>
           <p>{{ section.lead }}</p>
         </header>
+
+        @if (section.id === "ops-logs") {
+          <div class="ops-filters">
+            <label class="field">
+              <span>Servicio</span>
+              <select name="opsService" [(ngModel)]="opsService">
+                <option value="all">Todos</option>
+                <option value="api">api</option>
+                <option value="workers">workers</option>
+                <option value="web">web</option>
+                <option value="postgres">postgres</option>
+                <option value="redis">redis</option>
+                <option value="npm">npm</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Formato</span>
+              <select name="opsFormat" [(ngModel)]="opsFormat">
+                <option value="full">Full (incluye line)</option>
+                <option value="compact">Compacto (sin line, msg ≤ 500)</option>
+              </select>
+            </label>
+          </div>
+        }
 
         @for (mod of section.modules; track mod.id) {
           <article class="module module-wide">

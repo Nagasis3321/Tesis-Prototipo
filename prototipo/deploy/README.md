@@ -39,6 +39,19 @@ Contexto de build = **raíz del repo** (`d:\Tesis`): hace falta `ChatBot_ElMisio
 
 VPS: usá también `docker-compose.vps.yml` (ver `VPS-V1.md`).
 
+### Observability (Alloy → Loki)
+
+Overlay opcional: logs de **todos** los contenedores del proyecto hacia Loki; Admin consulta vía JWT (`/v1/lab/ops-logs`, export `ops-logs-*.csv`). Grafana solo en `127.0.0.1:3000`.
+
+```bash
+# Flag en VPS: export TESIS_COMPOSE_OBS=1  (vps_update.sh lo incluye)
+docker compose -f prototipo/deploy/docker-compose.yml \
+  -f prototipo/deploy/docker-compose.vps.yml \
+  -f prototipo/deploy/docker-compose.observability.yml up -d
+```
+
+Presupuesto KVM8 aprox.: Alloy 256 MiB · Loki 768 MiB · Grafana 256 MiB. Retención Loki 7 días. `TESIS_LOKI_URL=http://loki:3100` en `.env`.
+
 ## Levantar
 
 Desde `d:\Tesis` (hace falta Docker Desktop). El primer build baja torch y el resto de S1–S7 (varios minutos):

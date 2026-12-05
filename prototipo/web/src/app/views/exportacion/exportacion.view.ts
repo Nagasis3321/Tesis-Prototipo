@@ -1,5 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from "@angular/core";
+import { FormsModule } from "@angular/forms";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
+import { AdminLabDataService } from "../../admin-lab-data.service";
 import { LabStore } from "../../lab.store";
 
 interface ExportFile {
@@ -25,16 +27,19 @@ interface ExportSection {
 @Component({
   selector: "app-exportacion-view",
   standalone: true,
-  imports: [PageFrameComponent],
+  imports: [PageFrameComponent, FormsModule],
   templateUrl: "./exportacion.view.html",
   styleUrl: "./exportacion.view.css",
 })
 export class ExportacionViewComponent implements OnInit {
   protected readonly lab = inject(LabStore);
+  private readonly data = inject(AdminLabDataService);
   protected readonly chips = computed(() => this.lab.tesistaChips());
   protected readonly snaps = computed(() => this.lab.state().snapshots);
   protected readonly tables = signal<string[]>([]);
   busy = false;
+  opsService = "all";
+  opsFormat: "full" | "compact" = "full";
 
   protected readonly sections: ExportSection[] = [
     {
@@ -119,43 +124,87 @@ export class ExportacionViewComponent implements OnInit {
     },
     {
       id: "logs",
-      title: "Descarga de logs",
+      title: "Logs de auditoría (lab)",
       lead: "Bitácora lab_audit_log filtrada por ventana temporal (UTC). Columnas: actor, IP, user-agent, before/after y extra.",
       modules: [
         {
           id: "logs-ventanas",
           title: "Ventanas temporales",
-          lead: "Descargá todos los eventos de auditoría dentro de la ventana elegida.",
+          lead: "Descargá todos los eventos de auditoría del laboratorio dentro de la ventana elegida.",
           files: [
             {
               name: "logs-24h.csv",
-              label: "Todos los logs · 24 horas",
+              label: "Auditoría · 24 horas",
               detail: "Incluye: todos los eventos de lab_audit_log de las últimas 24 horas.",
             },
             {
               name: "logs-8h.csv",
-              label: "Todos los logs · 8 horas",
+              label: "Auditoría · 8 horas",
               detail: "Incluye: todos los eventos de lab_audit_log de las últimas 8 horas.",
             },
             {
               name: "logs-4h.csv",
-              label: "Todos los logs · 4 horas",
+              label: "Auditoría · 4 horas",
               detail: "Incluye: todos los eventos de lab_audit_log de las últimas 4 horas.",
             },
             {
               name: "logs-1h.csv",
-              label: "Todos los logs · 1 hora",
+              label: "Auditoría · 1 hora",
               detail: "Incluye: todos los eventos de lab_audit_log de la última hora.",
             },
             {
               name: "logs-20m.csv",
-              label: "Todos los logs · 20 minutos",
+              label: "Auditoría · 20 minutos",
               detail: "Incluye: todos los eventos de lab_audit_log de los últimos 20 minutos.",
             },
             {
               name: "logs.csv",
-              label: "Logs recientes (sin filtro)",
+              label: "Auditoría reciente (sin filtro)",
               detail: "Incluye: hasta 1000 eventos más recientes de lab_audit_log, sin recorte por tiempo.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "ops-logs",
+      title: "Logs de infraestructura (ops)",
+      lead: "Stdout/stderr de contenedores vía Loki. Informe optimizado con timestamp, servicio, level, corr_id y mensaje. Usá el filtro de servicio y el formato compacto/full.",
+      modules: [
+        {
+          id: "ops-ventanas",
+          title: "Ventanas temporales (contenedores)",
+          lead: "Descarga CSV consolidada de api, workers, web, postgres y redis. Topes por ventana para no saturar el API.",
+          files: [
+            {
+              name: "ops-logs-24h.csv",
+              label: "Ops · 24 horas",
+              detail: "Hasta 50k líneas. Columnas: timestamp, compose_service, container, level, corr_id, msg[, line].",
+            },
+            {
+              name: "ops-logs-8h.csv",
+              label: "Ops · 8 horas",
+              detail: "Hasta 40k líneas del stack ELMISIO-TESIS.",
+            },
+            {
+              name: "ops-logs-4h.csv",
+              label: "Ops · 4 horas",
+              detail: "Hasta 30k líneas.",
+            },
+            {
+              name: "ops-logs-1h.csv",
+              label: "Ops · 1 hora",
+              detail: "Hasta 20k líneas.",
+            },
+            {
+              name: "ops-logs-20m.csv",
+              label: "Ops · 20 minutos",
+              detail: "Hasta 10k líneas — útil para un incidente reciente.",
+            },
+            {
+              name: "ops-logs.csv",
+              label: "Ops reciente (~1 h)",
+              detail: "Ventana corta por defecto. Ideal para adjuntar al corte con formato compacto.",
             },
           ],
         },
@@ -164,13 +213,25 @@ export class ExportacionViewComponent implements OnInit {
   ];
 
   ngOnInit(): void {
-    this.lab.refresh();
-    this.lab.listExportTables().subscribe({
-      next: (payload) => this.tables.set(payload.tables || []),
+    this.data.enter("exportacion");
+    const cached = this.data.exportTables.snapshot();
+    if (cached?.length) {
+      this.tables.set(cached);
+    }
+    this.data.exportTables$().subscribe({
+      next: (list) => this.tables.set(list),
+      error: () => undefined,
     });
   }
 
   download(file: string): void {
+    if (file.startsWith("ops-logs")) {
+      this.lab.downloadExport(file, {
+        service: this.opsService || "all",
+        format: this.opsFormat || "full",
+      });
+      return;
+    }
     this.lab.downloadExport(file);
   }
 

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel
 
 from prototipo.core.api_errors import api_error
 from prototipo.http.auth import require_admin
+from prototipo.http.loki_client import LokiUnavailable, loki_configured, query_range, rows_to_csv
 from prototipo.http.research import research_instances_csv, router as research_router
 from prototipo.http.request_context import set_participant
 from prototipo.lab.service import LabError, lab_service
@@ -451,6 +452,158 @@ def export_logs_1h() -> PlainTextResponse:
 @admin.get("/export/logs-20m.csv")
 def export_logs_20m() -> PlainTextResponse:
     return PlainTextResponse(lab_service().export_logs_csv(minutes=20), media_type="text/csv")
+
+
+def _ops_logs_csv(
+    *,
+    hours: float = 0.0,
+    minutes: float | None = None,
+    window_label: str,
+    service: str = "all",
+    corr_id: str = "",
+    format: str = "full",
+) -> PlainTextResponse:
+    if not loki_configured():
+        raise api_error("LAB_OPS_LOGS_UNAVAILABLE")
+    try:
+        rows = query_range(
+            hours=hours,
+            minutes=minutes,
+            service=service,
+            corr_id=corr_id,
+        )
+    except LokiUnavailable as exc:
+        raise api_error("LAB_OPS_LOGS_UNAVAILABLE", message=str(exc)[:200]) from exc
+    body = rows_to_csv(
+        rows,
+        format=format,
+        window_label=window_label,
+        service=service,
+    )
+    return PlainTextResponse(body, media_type="text/csv; charset=utf-8")
+
+
+@admin.get("/export/ops-logs.csv")
+def export_ops_logs(
+    service: str = Query("all"),
+    corr_id: str = Query(""),
+    format: str = Query("full"),
+) -> PlainTextResponse:
+    return _ops_logs_csv(
+        hours=1.0,
+        window_label="recent~1h",
+        service=service,
+        corr_id=corr_id,
+        format=format,
+    )
+
+
+@admin.get("/export/ops-logs-24h.csv")
+def export_ops_logs_24h(
+    service: str = Query("all"),
+    corr_id: str = Query(""),
+    format: str = Query("full"),
+) -> PlainTextResponse:
+    return _ops_logs_csv(
+        hours=24,
+        window_label="24h",
+        service=service,
+        corr_id=corr_id,
+        format=format,
+    )
+
+
+@admin.get("/export/ops-logs-8h.csv")
+def export_ops_logs_8h(
+    service: str = Query("all"),
+    corr_id: str = Query(""),
+    format: str = Query("full"),
+) -> PlainTextResponse:
+    return _ops_logs_csv(
+        hours=8,
+        window_label="8h",
+        service=service,
+        corr_id=corr_id,
+        format=format,
+    )
+
+
+@admin.get("/export/ops-logs-4h.csv")
+def export_ops_logs_4h(
+    service: str = Query("all"),
+    corr_id: str = Query(""),
+    format: str = Query("full"),
+) -> PlainTextResponse:
+    return _ops_logs_csv(
+        hours=4,
+        window_label="4h",
+        service=service,
+        corr_id=corr_id,
+        format=format,
+    )
+
+
+@admin.get("/export/ops-logs-1h.csv")
+def export_ops_logs_1h(
+    service: str = Query("all"),
+    corr_id: str = Query(""),
+    format: str = Query("full"),
+) -> PlainTextResponse:
+    return _ops_logs_csv(
+        hours=1,
+        window_label="1h",
+        service=service,
+        corr_id=corr_id,
+        format=format,
+    )
+
+
+@admin.get("/export/ops-logs-20m.csv")
+def export_ops_logs_20m(
+    service: str = Query("all"),
+    corr_id: str = Query(""),
+    format: str = Query("full"),
+) -> PlainTextResponse:
+    return _ops_logs_csv(
+        minutes=20,
+        window_label="20m",
+        service=service,
+        corr_id=corr_id,
+        format=format,
+    )
+
+
+@admin.get("/ops-logs")
+def list_ops_logs(
+    hours: float = Query(1.0, ge=0.05, le=168.0),
+    service: str = Query("all"),
+    q: str = Query(""),
+    level: str = Query(""),
+    corr_id: str = Query(""),
+    limit: int = Query(500, ge=1, le=5000),
+) -> dict[str, Any]:
+    if not loki_configured():
+        raise api_error("LAB_OPS_LOGS_UNAVAILABLE")
+    try:
+        rows = query_range(
+            hours=hours,
+            service=service,
+            corr_id=corr_id,
+            q=q,
+            level=level,
+            limit=limit,
+        )
+    except LokiUnavailable as exc:
+        raise api_error("LAB_OPS_LOGS_UNAVAILABLE", message=str(exc)[:200]) from exc
+    return {
+        "rows": rows,
+        "count": len(rows),
+        "hours": hours,
+        "service": service,
+        "corr_id": corr_id or None,
+        "q": q or None,
+        "level": level or None,
+    }
 
 
 @admin.get("/export/respuestas.csv")

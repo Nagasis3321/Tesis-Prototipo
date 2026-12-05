@@ -20,6 +20,7 @@ class RequestAuditContext:
     request_path: str = ""
     request_method: str = ""
     participant_id: str = ""
+    corr_id: str = ""
 
     def as_columns(self) -> dict[str, Any]:
         return {
@@ -66,8 +67,18 @@ def peek_admin_actor(request: Request) -> tuple[str, str]:
     return "", "anonymous"
 
 
-def bind_request(request: Request) -> Token:
+def bind_request(request: Request) -> tuple[Token, Token]:
+    """Devuelve (audit_token, corr_token) para resetear ambos al final del request."""
+    from prototipo.core.corr_id import new_corr_id, set_corr_id
+
     actor, kind = peek_admin_actor(request)
+    header_corr = (
+        request.headers.get("x-corr-id")
+        or request.headers.get("x-request-id")
+        or ""
+    ).strip()
+    corr = (header_corr or new_corr_id())[:64]
+    corr_token = set_corr_id(corr)
     ctx = RequestAuditContext(
         actor=actor,
         actor_kind=kind,
@@ -75,8 +86,9 @@ def bind_request(request: Request) -> Token:
         user_agent=(request.headers.get("user-agent") or "")[:300],
         request_path=str(request.url.path or "")[:200],
         request_method=str(request.method or "")[:16],
+        corr_id=corr,
     )
-    return _CTX.set(ctx)
+    return _CTX.set(ctx), corr_token
 
 
 def reset_request(token: Token) -> None:

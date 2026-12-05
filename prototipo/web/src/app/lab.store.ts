@@ -13,6 +13,7 @@ import {
   LabTotals,
   LikertScores,
   MethodStat,
+  OpsLogRow,
   PageChip,
   Participant,
   ParticipantProfile,
@@ -643,17 +644,34 @@ export class LabStore {
       });
   }
 
-  downloadExport(name: string): void {
-    this.http.get(`${this.base}/export/${name}`, { responseType: "blob" }).subscribe({
-      next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = name.includes("/") ? name.slice(name.lastIndexOf("/") + 1) : name;
-        a.click();
-        URL.revokeObjectURL(url);
-      },
-    });
+  downloadExport(name: string, params?: Record<string, string | number>): void {
+    this.http
+      .get(`${this.base}/export/${name}`, { params, responseType: "blob" })
+      .subscribe({
+        next: (blob) => {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = name.includes("/") ? name.slice(name.lastIndexOf("/") + 1) : name;
+          a.click();
+          URL.revokeObjectURL(url);
+        },
+      });
+  }
+
+  fetchOpsLogs(params: {
+    hours?: number;
+    service?: string;
+    q?: string;
+    level?: string;
+    corr_id?: string;
+    limit?: number;
+  }) {
+    return this.http.get<{
+      rows?: OpsLogRow[];
+      count?: number;
+      detail?: { code?: string; message?: string };
+    }>(`${this.base}/ops-logs`, { params: params as Record<string, string | number> });
   }
 
   listExportTables() {

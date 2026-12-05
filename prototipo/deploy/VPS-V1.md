@@ -50,3 +50,5 @@ VPS (sin bind mount, API/DB solo localhost, web en :80):
 docker compose -f prototipo/deploy/docker-compose.yml \
   -f prototipo/deploy/docker-compose.vps.yml up -d --build
 ```
+
+Logs de contenedores (opcional): `TESIS_COMPOSE_OBS=1` en el host / `.vps_profile` para que `vps_update.sh` incluya `docker-compose.observability.yml` (Alloy→Loki, Grafana en `127.0.0.1:3000`). Seteá `TESIS_LOKI_URL=http://loki:3100` en `.env`.

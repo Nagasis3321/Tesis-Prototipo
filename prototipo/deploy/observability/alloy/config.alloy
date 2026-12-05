@@ -1,0 +1,78 @@
+// Grafana Alloy — scrape Docker logs → Loki (proyecto ELMISIO-TESIS + NPM).
+
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "10s"
+}
+
+discovery.relabel "filtered" {
+  targets = discovery.docker.containers.targets
+
+  // Labels útiles desde Docker.
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "compose_service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+
+  // Solo proyecto ELMISIO-TESIS o NPM.
+  rule {
+    source_labels = ["compose_project", "container"]
+    regex         = "ELMISIO-TESIS;.*|.*;nginx-proxy-manager"
+    action        = "keep"
+  }
+
+  // Evitar loop: no scrape de loki/alloy/grafana propios.
+  rule {
+    source_labels = ["compose_service"]
+    regex         = "loki|alloy|grafana"
+    action        = "drop"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.filtered.output
+  forward_to = [loki.process.app.receiver]
+  labels {
+    job = "docker"
+  }
+}
+
+loki.process "app" {
+  forward_to = [loki.write.default.receiver]
+
+  // Extraer level / corr_id / msg si el line es JSON de la app.
+  stage.json {
+    expressions = {
+      level   = "level",
+      corr_id = "corr_id",
+      msg     = "msg",
+      service = "service",
+    }
+  }
+
+  stage.labels {
+    values = {
+      level   = "",
+      corr_id = "",
+      service = "",
+    }
+  }
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

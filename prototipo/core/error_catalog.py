@@ -1,4 +1,4 @@
-"""Catálogo canónico de códigos de error HTTP del prototipo (89).
+"""Catálogo canónico de códigos de error HTTP del prototipo (90).
 
 Fuente de verdad alineada con `docs/ERROR_CATALOG.md`.
 
@@ -78,6 +78,7 @@ _e("LAB_METRICS_PARTICIPANT_NOT_FOUND", 404, "No hay un usuario con ese id.", wh
 _e("LAB_TRACES_LOAD_FAILED", 503, "No se pudieron cargar las trazas del laboratorio.", where="GET /v1/lab/traces", hint="Revisá DB/auth y reintentá.")
 _e("LAB_STATS_LOAD_FAILED", 503, "No se pudieron cargar las estadísticas.", where="GET /v1/lab/stats", hint="Revisá DB/auth y reintentá.")
 _e("LAB_AUDIT_LOAD_FAILED", 503, "No se pudo cargar la auditoría.", where="GET /v1/lab/data/audit", hint="Revisá DB y reintentá.")
+_e("LAB_OPS_LOGS_UNAVAILABLE", 503, "No se pudieron cargar los logs de infraestructura (Loki).", where="GET /v1/lab/ops-logs|/v1/lab/export/ops-logs*.csv", hint="Revisá que Loki esté arriba (TESIS_LOKI_URL) y reintentá.")
 _e("LAB_HIPOTESIS_BOARD_FAILED", 401, "No se pudo cargar el tablero. ¿Estás autenticada como admin?", where="vista /hipotesis", hint="Iniciá sesión de administrador.")
 _e("LAB_HIPOTESIS_INSPECT_NO_SCORE", 400, "Esa fila no tiene score_id para inspeccionar.", where="vista /hipotesis", hint="Elegí una fila con score_id.")
 _e("LAB_HIPOTESIS_INSPECT_FAILED", 404, "No se pudo abrir la instancia.", where="vista /hipotesis", hint="Revisá el score_id o reintentá.")
@@ -169,7 +170,7 @@ _e("FE_PROMPTS_FALLBACK", 503, "No se pudieron cargar los prompts; se usa respal
 ALL_ERRORS: tuple[ErrorDef, ...] = tuple(ERRORS.values())
 ERROR_CATALOG: Mapping[str, ErrorDef] = ERRORS
 
-assert len(ERRORS) == 89, f"Se esperaban 89 códigos canónicos, hay {len(ERRORS)}"
+assert len(ERRORS) == 90, f"Se esperaban 90 códigos canónicos, hay {len(ERRORS)}"
 
 
 def get_error(code: str) -> ErrorDef:

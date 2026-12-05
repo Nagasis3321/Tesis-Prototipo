@@ -235,6 +235,17 @@ export interface AuditRow {
   summary: string;
 }
 
+/** Línea de log runtime (Loki / contenedores). */
+export interface OpsLogRow {
+  timestamp: string;
+  compose_service: string;
+  container: string;
+  level: string;
+  corr_id: string;
+  msg: string;
+  line?: string;
+}
+
 export interface BlockedIp {
   ip: string;
   reason: string;

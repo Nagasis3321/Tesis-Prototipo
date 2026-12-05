@@ -19,7 +19,7 @@ Inventario exhaustivo de códigos de error que el sistema **debe** emitir con el
 - En UI, el usuario debe ver al menos: **mensaje + código** (p. ej. `Usuario o contraseña incorrectos. [AUTH_LOGIN_BAD_CREDENTIALS]`).
 - Módulo de referencia (constantes): `prototipo/core/error_catalog.py`.
 
-**Total de códigos en este catálogo: 89** (fuente de verdad: `len(ALL_ERRORS)` en `error_catalog.py`).
+**Total de códigos en este catálogo: 90** (fuente de verdad: `len(ALL_ERRORS)` en `error_catalog.py`).
 
 En UI el texto preferido es **mensaje + hint (si aporta) + código**, p. ej.  
 `Esta operación no acepta ese método HTTP. Usá el flujo de la app… [HTTP_METHOD_NOT_ALLOWED]`.  
@@ -668,6 +668,16 @@ No mostrar textos opacos del framework (`Method Not Allowed`, `Error interno del
 | **trigger** | Fallo al leer filas de auditoría. |
 | **ui_message** | `No se pudo cargar la auditoría. [LAB_AUDIT_LOAD_FAILED]` |
 
+### LAB_OPS_LOGS_UNAVAILABLE
+| Campo | Valor |
+|--------|--------|
+| **code** | `LAB_OPS_LOGS_UNAVAILABLE` |
+| **http_status** | 503 |
+| **message** | No se pudieron cargar los logs de infraestructura (Loki). |
+| **where** | `GET /v1/lab/ops-logs` / `GET /v1/lab/export/ops-logs*.csv` |
+| **trigger** | Loki caído o `TESIS_LOKI_URL` ausente. |
+| **ui_message** | `No se pudieron cargar los logs de infraestructura (Loki). [LAB_OPS_LOGS_UNAVAILABLE]` |
+
 ### LAB_HIPOTESIS_BOARD_FAILED
 | Campo | Valor |
 |--------|--------|
@@ -997,6 +1007,7 @@ No mostrar textos opacos del framework (`Method Not Allowed`, `Error interno del
 | 58 | LAB_TRACES_LOAD_FAILED | 503 |
 | 59 | LAB_STATS_LOAD_FAILED | 503 |
 | 60 | LAB_AUDIT_LOAD_FAILED | 503 |
+| 60b | LAB_OPS_LOGS_UNAVAILABLE | 503 |
 | 61 | LAB_HIPOTESIS_BOARD_FAILED | 401 |
 | 62 | LAB_HIPOTESIS_INSPECT_NO_SCORE | 400 |
 | 63 | LAB_HIPOTESIS_INSPECT_FAILED | 404 |

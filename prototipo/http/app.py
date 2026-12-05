@@ -52,6 +52,13 @@ from contextlib import asynccontextmanager
 async def _lifespan(_app: FastAPI):
     load_secrets()
     try:
+        from prototipo.core.json_logging import configure_json_logging, inject_corr_filter
+
+        configure_json_logging(service="api")
+        inject_corr_filter()
+    except Exception:
+        pass
+    try:
         from prototipo.runtime_threads import apply_inference_thread_limits
 
         apply_inference_thread_limits()
@@ -111,9 +118,10 @@ _SAFE_PATHS = frozenset({"/v1/health", "/health"})
 
 @app.middleware("http")
 async def lab_request_guard(request: Request, call_next):
+    from prototipo.core.corr_id import get_corr_id, reset_corr_id
     from prototipo.http.request_context import bind_request, client_ip, reset_request
 
-    token = bind_request(request)
+    token, corr_token = bind_request(request)
     try:
         path = request.url.path
         if path not in _SAFE_PATHS:
@@ -135,8 +143,13 @@ async def lab_request_guard(request: Request, call_next):
                     )
             except Exception:
                 pass
-        return await call_next(request)
+        response = await call_next(request)
+        cid = get_corr_id()
+        if cid:
+            response.headers["X-Corr-Id"] = cid
+        return response
     finally:
+        reset_corr_id(corr_token)
         reset_request(token)
 
 
