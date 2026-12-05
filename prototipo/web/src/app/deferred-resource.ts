@@ -1,5 +1,4 @@
 import { signal } from "@angular/core";
-import { Observable, of } from "rxjs";
 
 export type LoadState = "idle" | "loading" | "ready" | "error";
 
@@ -13,10 +12,9 @@ type Loader<T> = () => {
 };
 
 /**
- * Recurso con carga diferida + multicast.
+ * Recurso con carga diferida + multicast (sin depender del shim de rxjs).
  * - No hay red hasta el 1.er `watch()` / `prefetch()`.
- * - Varios subscribers comparten el mismo in-flight.
- * - Cache en memoria; `force` o stale disparan re-fetch.
+ * - Varios waiters comparten el mismo in-flight.
  */
 export class DeferredResource<T> {
   readonly state = signal<LoadState>("idle");
@@ -40,18 +38,13 @@ export class DeferredResource<T> {
     return this.state() === "ready" && this.data() != null && Date.now() - this.fetchedAt() < this.staleMs;
   }
 
-  watch(force = false): Observable<T> {
+  /** Promesa: reusa cache fresco o espera el fetch en curso. */
+  watch(force = false): Promise<T> {
     if (!force && this.isFresh()) {
-      return of(this.data() as T);
+      return Promise.resolve(this.data() as T);
     }
-    return new Observable<T>((subscriber) => {
-      this.waiters.push({
-        next: (value) => {
-          subscriber.next(value);
-          subscriber.complete();
-        },
-        error: (err) => subscriber.error(err),
-      });
+    return new Promise<T>((resolve, reject) => {
+      this.waiters.push({ next: resolve, error: reject });
       if (!this.loading) {
         this.startFetch();
       }
@@ -62,7 +55,7 @@ export class DeferredResource<T> {
     if (!force && (this.isFresh() || this.loading)) {
       return;
     }
-    this.watch(force).subscribe({ next: () => undefined, error: () => undefined });
+    void this.watch(force).catch(() => undefined);
   }
 
   invalidate(): void {

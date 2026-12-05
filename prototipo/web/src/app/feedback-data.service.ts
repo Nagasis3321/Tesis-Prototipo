@@ -35,12 +35,10 @@ export class FeedbackDataService {
     if (!pid) {
       return;
     }
-    this.resourceFor(pid)
+    void this.resourceFor(pid)
       .watch(force)
-      .subscribe({
-        next: (metrics) => this.lab.applySessionMetrics(metrics, pid),
-        error: () => undefined,
-      });
+      .then((metrics) => this.lab.applySessionMetrics(metrics, pid))
+      .catch(() => undefined);
   }
 
   /** Estado de carga del participante actual. */
