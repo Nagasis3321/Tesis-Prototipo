@@ -28,7 +28,7 @@ discovery.relabel "filtered" {
   // Solo proyecto elmisio-tesis (Docker lowercases compose name) o NPM.
   rule {
     source_labels = ["compose_project", "container"]
-    regex         = "(?i)elmisio-tesis;.*|.*;nginx-proxy-manager"
+    regex         = "elmisio-tesis;.*|.*;nginx-proxy-manager"
     action        = "keep"
   }
 
