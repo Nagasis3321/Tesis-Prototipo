@@ -37,20 +37,29 @@ class LabStore:
         self.dialect = dialect_name(self.url)
         self.engine = make_engine(self.url)
         self._factory = make_session_factory(self.engine)
+        # Cache en proceso: evita load_state completo en cada compare bajo carga VPS.
+        self._cache: Optional[dict[str, Any]] = None
         Base.metadata.create_all(self.engine)
         ensure_columns(self.engine)
         self._bootstrap()
 
     def close(self) -> None:
+        self._cache = None
         self.engine.dispose()
 
     def ping(self) -> bool:
         return ping_engine(self.engine)
 
-    def snapshot(self) -> dict[str, Any]:
+    def _cached_state(self, session: Session) -> dict[str, Any]:
+        if self._cache is None:
+            self._cache = load_state(session)
+        return self._cache
+
+    def snapshot(self, *, copy: bool = True) -> dict[str, Any]:
         with _lock:
             with self._factory() as session:
-                return load_state(session)
+                state = self._cached_state(session)
+                return deepcopy(state) if copy else state
 
     def participant_by_id(self, participant_id: str) -> Optional[dict[str, Any]]:
         """Carga un participante sin snapshot completo del lab."""
@@ -117,27 +126,56 @@ class LabStore:
                 out[str(row.method_id)] = int(getattr(row, "n_shown", 0) or 0)
             return out
 
-    def mutate(self, fn) -> dict[str, Any]:
+    def mutate(self, fn, *, light: bool = False) -> dict[str, Any]:
+        """Aplica `fn` sobre el estado del lab.
+
+        light=True (identify/profile/consent/assign): evita deepcopy del ledger de
+        compares y el audit profundo; solo clona participantes + mapas chicos de técnicas.
+        """
         with _lock:
             with self._factory() as session:
-                current = load_state(session)
-                next_state = fn(deepcopy(current))
-                if next_state is None:
-                    next_state = current
+                current = self._cached_state(session)
+                if light:
+                    working = dict(current)
+                    working["protocol"] = deepcopy(current.get("protocol") or {})
+                    working["participants"] = deepcopy(current.get("participants") or [])
+                    ledger_in = current.get("data_ledger") or {}
+                    ledger = dict(ledger_in)
+                    ledger["technique_assignments"] = deepcopy(
+                        ledger_in.get("technique_assignments") or {}
+                    )
+                    ledger["technique_ledger"] = deepcopy(ledger_in.get("technique_ledger") or {})
+                    ledger["client_quotas"] = deepcopy(ledger_in.get("client_quotas") or {})
+                    working["data_ledger"] = ledger
+                    next_state = fn(working)
+                    if next_state is None:
+                        next_state = working
+                else:
+                    next_state = fn(deepcopy(current))
+                    if next_state is None:
+                        next_state = current
                 ensure_ledger(next_state)
                 bump_revision(next_state)
-                persist_state(session, next_state, previous=current)
+                persist_state(
+                    session,
+                    next_state,
+                    previous=current,
+                    light_audit=light,
+                )
                 session.commit()
+                self._cache = next_state
                 self._notify(next_state)
-                return deepcopy(next_state)
+                return next_state if light else deepcopy(next_state)
 
     def replace(self, state: dict[str, Any]) -> dict[str, Any]:
         with _lock:
             copied = deepcopy(state)
             ensure_ledger(copied)
             with self._factory() as session:
-                persist_state(session, copied, previous=load_state(session))
+                previous = self._cached_state(session)
+                persist_state(session, copied, previous=previous)
                 session.commit()
+            self._cache = copied
             self._notify(copied)
             return deepcopy(copied)
 
@@ -377,6 +415,7 @@ class LabStore:
                     persist_state(session, demo_state(), previous=state)
                     session.commit()
             self._ensure_canonical_campaign(session)
+            self._cache = load_state(session)
             self._hydrate_cache(session)
 
     def _ensure_canonical_campaign(self, session: Session) -> None:

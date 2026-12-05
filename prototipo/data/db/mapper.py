@@ -188,23 +188,98 @@ def load_state(session: Session) -> dict[str, Any]:
     return state
 
 
-def persist_state(session: Session, state: dict[str, Any], previous: Optional[dict[str, Any]] = None) -> None:
+def persist_state(
+    session: Session,
+    state: dict[str, Any],
+    previous: Optional[dict[str, Any]] = None,
+    *,
+    light_audit: bool = False,
+) -> None:
     ensure_ledger(state)
-    _upsert_protocol(session, state)
-    _sync_gold(session, state.get("gold") or [])
-    _sync_participants(session, state.get("participants") or [])
-    _sync_traces(session, state.get("traces") or [])
-    _sync_feedback(session, state.get("feedback") or [])
-    _sync_snapshots(session, state.get("snapshots") or [], state.get("snapshot_payloads") or {})
+    prev_ledger = (previous or {}).get("data_ledger") or empty_ledger()
     ledger = state.get("data_ledger") or empty_ledger()
-    _sync_compare_runs(session, ledger.get("compare_runs") or [])
-    _sync_compare_choices(session, ledger.get("compare_choices") or [])
-    _sync_pending_blind(session, ledger.get("pending_blind") or {})
-    _sync_quotas(session, ledger.get("client_quotas") or {})
-    _sync_technique_stats(session, ledger.get("technique_ledger") or {})
-    _sync_query_index(session, ledger.get("query_index") or {})
+    _upsert_protocol(session, state)
+    _sync_gold(session, state.get("gold") or [], previous=(previous or {}).get("gold") if previous else None)
+    _sync_participants(
+        session,
+        state.get("participants") or [],
+        previous=(previous or {}).get("participants") if previous else None,
+    )
+    _sync_traces(
+        session,
+        state.get("traces") or [],
+        previous=(previous or {}).get("traces") if previous else None,
+    )
+    _sync_feedback(
+        session,
+        state.get("feedback") or [],
+        previous=(previous or {}).get("feedback") if previous else None,
+    )
+    _sync_snapshots(
+        session,
+        state.get("snapshots") or [],
+        state.get("snapshot_payloads") or {},
+        previous_snaps=(previous or {}).get("snapshots") if previous else None,
+        previous_payloads=(previous or {}).get("snapshot_payloads") if previous else None,
+    )
+    _sync_compare_runs(
+        session,
+        ledger.get("compare_runs") or [],
+        previous=prev_ledger.get("compare_runs") if previous else None,
+    )
+    _sync_compare_choices(
+        session,
+        ledger.get("compare_choices") or [],
+        previous=prev_ledger.get("compare_choices") if previous else None,
+    )
+    _sync_pending_blind(
+        session,
+        ledger.get("pending_blind") or {},
+        previous=prev_ledger.get("pending_blind") if previous else None,
+    )
+    _sync_quotas(
+        session,
+        ledger.get("client_quotas") or {},
+        previous=prev_ledger.get("client_quotas") if previous else None,
+    )
+    _sync_technique_stats(
+        session,
+        ledger.get("technique_ledger") or {},
+        previous=prev_ledger.get("technique_ledger") if previous else None,
+    )
+    _sync_query_index(
+        session,
+        ledger.get("query_index") or {},
+        previous=prev_ledger.get("query_index") if previous else None,
+    )
     if previous is not None:
-        _write_mutation_audit(session, previous, state)
+        if light_audit:
+            # identify/profile: no deep-diff de compares/trazas (era segundos con ledger grande).
+            write_audit(
+                session,
+                action="mutate_light",
+                entity="lab",
+                entity_id=str(ledger.get("revision") or ""),
+                summary=(
+                    f"revisión {ledger.get('revision')} · "
+                    f"{len(state.get('participants') or [])} testers (light)"
+                ),
+                extra={
+                    "revision": ledger.get("revision"),
+                    "n_participants": len(state.get("participants") or []),
+                    "light": True,
+                },
+            )
+            audit_collection(
+                session,
+                entity="lab_participants",
+                key="id",
+                previous=previous.get("participants") or [],
+                current=state.get("participants") or [],
+                summary_fields=("status", "email", "dni"),
+            )
+        else:
+            _write_mutation_audit(session, previous, state)
 
 
 LAB_TABLE_MODELS = {
@@ -411,23 +486,72 @@ def _upsert_protocol(session: Session, state: dict[str, Any]) -> None:
     row.cache_stats = ledger.get("cache_stats") or {"hits": 0, "misses": 0}
 
 
-def _sync_simple(session: Session, model, pk_attr: str, incoming: dict[str, Any], apply) -> None:
-    existing = {getattr(row, pk_attr): row for row in session.scalars(select(model)).all()}
-    keep = set(incoming)
-    for key, payload in incoming.items():
+def _sync_simple(
+    session: Session,
+    model,
+    pk_attr: str,
+    incoming: dict[str, Any],
+    apply,
+    *,
+    previous: Optional[dict[str, Any]] = None,
+) -> None:
+    """Upsert/delete por PK. Con `previous`, solo toca altas/bajas/cambios (hot path VPS)."""
+    pk_col = getattr(model, pk_attr)
+    if previous is None:
+        existing = {
+            getattr(row, pk_attr): row for row in session.scalars(select(model)).all()
+        }
+        keep = set(incoming)
+        for key, payload in incoming.items():
+            row = existing.get(key)
+            if row is None:
+                row = model()
+                setattr(row, pk_attr, key)
+                session.add(row)
+            apply(row, payload)
+        for key, row in existing.items():
+            if key not in keep:
+                session.delete(row)
+        return
+
+    prev_map = {str(k): v for k, v in previous.items()}
+    curr_map = {str(k): v for k, v in incoming.items()}
+    deleted = [k for k in prev_map if k not in curr_map]
+    added = [k for k in curr_map if k not in prev_map]
+    updated = [k for k in curr_map if k in prev_map and curr_map[k] != prev_map[k]]
+    if deleted:
+        session.query(model).filter(pk_col.in_(deleted)).delete(synchronize_session=False)
+    need = added + updated
+    if not need:
+        return
+    existing = {
+        str(getattr(row, pk_attr)): row
+        for row in session.scalars(select(model).where(pk_col.in_(need))).all()
+    }
+    for key in need:
+        payload = curr_map[key]
         row = existing.get(key)
         if row is None:
             row = model()
             setattr(row, pk_attr, key)
             session.add(row)
         apply(row, payload)
-    for key, row in existing.items():
-        if key not in keep:
-            session.delete(row)
 
 
-def _sync_gold(session: Session, gold: list[dict[str, Any]]) -> None:
+def _sync_gold(
+    session: Session,
+    gold: list[dict[str, Any]],
+    *,
+    previous: Optional[list[dict[str, Any]]] = None,
+) -> None:
     incoming = {str(item.get("id")): (index, item) for index, item in enumerate(gold) if item.get("id")}
+    prev_map = None
+    if previous is not None:
+        prev_map = {
+            str(item.get("id")): (index, item)
+            for index, item in enumerate(previous)
+            if item.get("id")
+        }
 
     def apply(row: LabGoldQuery, payload: tuple[int, dict[str, Any]]) -> None:
         index, item = payload
@@ -438,40 +562,87 @@ def _sync_gold(session: Session, gold: list[dict[str, Any]]) -> None:
         row.expected_hint = str(item.get("expected_hint") or "")
         row.gold_answer = str(item.get("gold_answer") or "")
 
-    _sync_simple(session, LabGoldQuery, "gold_id", incoming, apply)
+    _sync_simple(session, LabGoldQuery, "gold_id", incoming, apply, previous=prev_map)
 
 
-def _sync_participants(session: Session, people: list[dict[str, Any]]) -> None:
+def _sync_participants(
+    session: Session,
+    people: list[dict[str, Any]],
+    *,
+    previous: Optional[list[dict[str, Any]]] = None,
+) -> None:
     incoming = {str(item.get("id")): item for item in people if item.get("id")}
-    existing = {row.participant_id: row for row in session.scalars(select(LabParticipant)).all()}
-    keep = set(incoming)
-    for pid, item in incoming.items():
+    if previous is None:
+        existing = {
+            row.participant_id: row for row in session.scalars(select(LabParticipant)).all()
+        }
+        keep = set(incoming)
+        for pid, item in incoming.items():
+            row = existing.get(pid)
+            if row is None:
+                row = LabParticipant(participant_id=pid)
+                session.add(row)
+            _apply_participant_row(session, row, item)
+        for pid, row in existing.items():
+            if pid not in keep:
+                session.delete(row)
+        return
+
+    prev_map = {str(item.get("id")): item for item in previous if item.get("id")}
+    deleted = [pid for pid in prev_map if pid not in incoming]
+    need = [
+        pid
+        for pid, item in incoming.items()
+        if pid not in prev_map or item != prev_map[pid]
+    ]
+    if deleted:
+        session.query(LabParticipant).filter(
+            LabParticipant.participant_id.in_(deleted)
+        ).delete(synchronize_session=False)
+    if not need:
+        return
+    existing = {
+        row.participant_id: row
+        for row in session.scalars(
+            select(LabParticipant)
+            .where(LabParticipant.participant_id.in_(need))
+            .options(
+                selectinload(LabParticipant.assignment).selectinload(LabAssignment.methods),
+                selectinload(LabParticipant.assignment).selectinload(LabAssignment.gold_items),
+            )
+        ).all()
+    }
+    for pid in need:
+        item = incoming[pid]
         row = existing.get(pid)
         if row is None:
             row = LabParticipant(participant_id=pid)
             session.add(row)
-        row.code = str(item.get("code") or "")
-        row.status = str(item.get("status") or "invited")
-        row.exclude_reason = item.get("exclude_reason")
-        row.consent_at = item.get("consent_at")
-        row.protocol_version = item.get("protocol_version")
-        row.first_name = str(item.get("first_name") or "")
-        row.last_name = str(item.get("last_name") or "")
-        row.email = str(item.get("email") or "")
-        row.dni = str(item.get("dni") or "")
-        profile = item.get("profile") or {}
-        row.age_range = str(profile.get("age_range") or "")
-        row.role = str(profile.get("role") or "")
-        row.scope = str(profile.get("scope") or "")
-        row.study_link = str(profile.get("study_link") or "")
-        row.tramite_experience = str(profile.get("tramite_experience") or "")
-        row.chatbot_experience = str(profile.get("chatbot_experience") or "")
-        row.device = str(profile.get("device") or "")
-        row.created_at = str(item.get("created_at") or "")
-        _sync_assignment(session, row, item.get("assigned"))
-    for pid, row in existing.items():
-        if pid not in keep:
-            session.delete(row)
+        _apply_participant_row(session, row, item)
+
+
+def _apply_participant_row(
+    session: Session, row: LabParticipant, item: dict[str, Any]
+) -> None:
+    row.code = str(item.get("code") or "")
+    row.status = str(item.get("status") or "invited")
+    row.exclude_reason = item.get("exclude_reason")
+    row.consent_at = item.get("consent_at")
+    row.protocol_version = item.get("protocol_version")
+    row.first_name = str(item.get("first_name") or "")
+    row.last_name = str(item.get("last_name") or "")
+    row.email = str(item.get("email") or "")
+    row.dni = str(item.get("dni") or "")
+    profile = item.get("profile") or {}
+    row.age_range = str(profile.get("age_range") or "")
+    row.role = str(profile.get("role") or "")
+    row.scope = str(profile.get("scope") or "")
+    row.study_link = str(profile.get("study_link") or "")
+    row.tramite_experience = str(profile.get("tramite_experience") or "")
+    row.chatbot_experience = str(profile.get("chatbot_experience") or "")
+    row.device = str(profile.get("device") or "")
+    row.created_at = str(item.get("created_at") or "")
+    _sync_assignment(session, row, item.get("assigned"))
 
 
 def _sync_assignment(session: Session, person: LabParticipant, assigned: Optional[dict[str, Any]]) -> None:
@@ -511,8 +682,16 @@ def _sync_assignment(session: Session, person: LabParticipant, assigned: Optiona
         )
 
 
-def _sync_traces(session: Session, traces: list[dict[str, Any]]) -> None:
+def _sync_traces(
+    session: Session,
+    traces: list[dict[str, Any]],
+    *,
+    previous: Optional[list[dict[str, Any]]] = None,
+) -> None:
     incoming = {str(item.get("id")): item for item in traces if item.get("id")}
+    prev_map = None
+    if previous is not None:
+        prev_map = {str(item.get("id")): item for item in previous if item.get("id")}
 
     def apply(row: LabTrace, item: dict[str, Any]) -> None:
         likert = item.get("likert") or {}
@@ -542,11 +721,19 @@ def _sync_traces(session: Session, traces: list[dict[str, Any]]) -> None:
         row.s4_fallback = bool(item.get("s4_fallback"))
         row.at = str(item.get("at") or "")
 
-    _sync_simple(session, LabTrace, "trace_id", incoming, apply)
+    _sync_simple(session, LabTrace, "trace_id", incoming, apply, previous=prev_map)
 
 
-def _sync_feedback(session: Session, rows: list[dict[str, Any]]) -> None:
+def _sync_feedback(
+    session: Session,
+    rows: list[dict[str, Any]],
+    *,
+    previous: Optional[list[dict[str, Any]]] = None,
+) -> None:
     incoming = {str(item.get("id")): item for item in rows if item.get("id")}
+    prev_map = None
+    if previous is not None:
+        prev_map = {str(item.get("id")): item for item in previous if item.get("id")}
 
     def apply(row: LabFeedback, item: dict[str, Any]) -> None:
         row.participant_id = str(item.get("participant_id") or "")
@@ -556,25 +743,50 @@ def _sync_feedback(session: Session, rows: list[dict[str, Any]]) -> None:
         row.comment = str(item.get("comment") or "")
         row.submitted_at = str(item.get("submitted_at") or "")
 
-    _sync_simple(session, LabFeedback, "feedback_id", incoming, apply)
+    _sync_simple(session, LabFeedback, "feedback_id", incoming, apply, previous=prev_map)
 
 
 def _sync_snapshots(
-    session: Session, snaps: list[dict[str, Any]], payloads: dict[str, Any]
+    session: Session,
+    snaps: list[dict[str, Any]],
+    payloads: dict[str, Any],
+    *,
+    previous_snaps: Optional[list[dict[str, Any]]] = None,
+    previous_payloads: Optional[dict[str, Any]] = None,
 ) -> None:
     incoming = {str(item.get("id") or item.get("snapshot_id")): item for item in snaps if item.get("id") or item.get("snapshot_id")}
+    prev_map = None
+    if previous_snaps is not None:
+        prev_map = {
+            str(item.get("id") or item.get("snapshot_id")): item
+            for item in previous_snaps
+            if item.get("id") or item.get("snapshot_id")
+        }
 
     def apply(row: LabSnapshot, item: dict[str, Any]) -> None:
         row.meta = dict(item)
         row.created_at = str(item.get("created_at") or "")
 
-    _sync_simple(session, LabSnapshot, "snapshot_id", incoming, apply)
+    _sync_simple(session, LabSnapshot, "snapshot_id", incoming, apply, previous=prev_map)
     payload_in = {str(k): str(v) if not isinstance(v, str) else v for k, v in payloads.items()}
+    prev_payloads = None
+    if previous_payloads is not None:
+        prev_payloads = {
+            str(k): str(v) if not isinstance(v, str) else v
+            for k, v in previous_payloads.items()
+        }
 
     def apply_payload(row: LabSnapshotPayload, text: str) -> None:
         row.payload = text
 
-    _sync_simple(session, LabSnapshotPayload, "snapshot_id", payload_in, apply_payload)
+    _sync_simple(
+        session,
+        LabSnapshotPayload,
+        "snapshot_id",
+        payload_in,
+        apply_payload,
+        previous=prev_payloads,
+    )
 
 
 def _apply_compare_arm(row: LabCompareArm, arm: dict[str, Any], *, position: int) -> None:
@@ -603,45 +815,94 @@ def _apply_compare_arm(row: LabCompareArm, arm: dict[str, Any], *, position: int
     row.metrics_json = metrics_json
 
 
-def _sync_compare_runs(session: Session, runs: list[dict[str, Any]]) -> None:
+def _apply_compare_run_row(session: Session, row: LabCompareRun, item: dict[str, Any]) -> None:
+    run_id = str(item.get("id") or row.run_id)
+    row.conversation_id = str(item.get("conversation_id") or "")
+    row.participant_id = item.get("participant_id")
+    row.query = str(item.get("query") or "")
+    row.query_hash = str(item.get("query_hash") or "")
+    row.retrieved = int(item.get("retrieved") or 0)
+    row.kb_fingerprint = item.get("kb_fingerprint")
+    row.s4_fallback = bool(item.get("s4_fallback"))
+    row.choice = item.get("choice")
+    row.winner_id = item.get("winner_id")
+    row.at = str(item.get("at") or "")
+    # Upsert por posición: evita delete/reinsert O(arms) en cada mutate.
+    by_pos = {int(arm.position): arm for arm in list(row.arms)}
+    seen: set[int] = set()
+    for position, arm in enumerate(item.get("arms") or []):
+        seen.add(position)
+        current = by_pos.get(position)
+        if current is None:
+            current = LabCompareArm(run_id=run_id, position=position)
+            session.add(current)
+        _apply_compare_arm(current, arm, position=position)
+    for position, arm_row in by_pos.items():
+        if position not in seen:
+            session.delete(arm_row)
+
+
+def _sync_compare_runs(
+    session: Session,
+    runs: list[dict[str, Any]],
+    *,
+    previous: Optional[list[dict[str, Any]]] = None,
+) -> None:
     incoming = {str(item.get("id")): item for item in runs if item.get("id")}
-    existing = {row.run_id: row for row in session.scalars(select(LabCompareRun)).all()}
-    keep = set(incoming)
-    for run_id, item in incoming.items():
+    if previous is None:
+        existing = {row.run_id: row for row in session.scalars(select(LabCompareRun)).all()}
+        keep = set(incoming)
+        for run_id, item in incoming.items():
+            row = existing.get(run_id)
+            if row is None:
+                row = LabCompareRun(run_id=run_id)
+                session.add(row)
+            _apply_compare_run_row(session, row, item)
+        for run_id, row in existing.items():
+            if run_id not in keep:
+                session.delete(row)
+        return
+
+    prev_map = {str(item.get("id")): item for item in previous if item.get("id")}
+    deleted = [run_id for run_id in prev_map if run_id not in incoming]
+    need = [
+        run_id
+        for run_id, item in incoming.items()
+        if run_id not in prev_map or item != prev_map[run_id]
+    ]
+    if deleted:
+        session.query(LabCompareRun).filter(LabCompareRun.run_id.in_(deleted)).delete(
+            synchronize_session=False
+        )
+    if not need:
+        return
+    existing = {
+        row.run_id: row
+        for row in session.scalars(
+            select(LabCompareRun)
+            .where(LabCompareRun.run_id.in_(need))
+            .options(selectinload(LabCompareRun.arms))
+        ).all()
+    }
+    for run_id in need:
+        item = incoming[run_id]
         row = existing.get(run_id)
         if row is None:
             row = LabCompareRun(run_id=run_id)
             session.add(row)
-        row.conversation_id = str(item.get("conversation_id") or "")
-        row.participant_id = item.get("participant_id")
-        row.query = str(item.get("query") or "")
-        row.query_hash = str(item.get("query_hash") or "")
-        row.retrieved = int(item.get("retrieved") or 0)
-        row.kb_fingerprint = item.get("kb_fingerprint")
-        row.s4_fallback = bool(item.get("s4_fallback"))
-        row.choice = item.get("choice")
-        row.winner_id = item.get("winner_id")
-        row.at = str(item.get("at") or "")
-        # Upsert por posición: evita delete/reinsert O(arms) en cada mutate.
-        by_pos = {int(arm.position): arm for arm in list(row.arms)}
-        seen: set[int] = set()
-        for position, arm in enumerate(item.get("arms") or []):
-            seen.add(position)
-            current = by_pos.get(position)
-            if current is None:
-                current = LabCompareArm(run_id=run_id, position=position)
-                session.add(current)
-            _apply_compare_arm(current, arm, position=position)
-        for position, arm_row in by_pos.items():
-            if position not in seen:
-                session.delete(arm_row)
-    for run_id, row in existing.items():
-        if run_id not in keep:
-            session.delete(row)
+        _apply_compare_run_row(session, row, item)
 
 
-def _sync_compare_choices(session: Session, rows: list[dict[str, Any]]) -> None:
+def _sync_compare_choices(
+    session: Session,
+    rows: list[dict[str, Any]],
+    *,
+    previous: Optional[list[dict[str, Any]]] = None,
+) -> None:
     incoming = {str(item.get("id")): item for item in rows if item.get("id")}
+    prev_map = None
+    if previous is not None:
+        prev_map = {str(item.get("id")): item for item in previous if item.get("id")}
 
     def apply(row: LabCompareChoice, item: dict[str, Any]) -> None:
         row.conversation_id = str(item.get("conversation_id") or "")
@@ -651,11 +912,19 @@ def _sync_compare_choices(session: Session, rows: list[dict[str, Any]]) -> None:
         row.run_id = item.get("run_id")
         row.at = str(item.get("at") or "")
 
-    _sync_simple(session, LabCompareChoice, "choice_id", incoming, apply)
+    _sync_simple(session, LabCompareChoice, "choice_id", incoming, apply, previous=prev_map)
 
 
-def _sync_pending_blind(session: Session, pending: dict[str, Any]) -> None:
+def _sync_pending_blind(
+    session: Session,
+    pending: dict[str, Any],
+    *,
+    previous: Optional[dict[str, Any]] = None,
+) -> None:
     incoming = {str(k): v for k, v in pending.items() if isinstance(v, dict)}
+    prev_map = None
+    if previous is not None:
+        prev_map = {str(k): v for k, v in previous.items() if isinstance(v, dict)}
 
     def apply(row: LabPendingBlind, item: dict[str, Any]) -> None:
         row.participant_id = item.get("participant_id")
@@ -665,11 +934,21 @@ def _sync_pending_blind(session: Session, pending: dict[str, Any]) -> None:
         row.answers = item.get("answers") or {}
         row.at = str(item.get("at") or "")
 
-    _sync_simple(session, LabPendingBlind, "conversation_id", incoming, apply)
+    _sync_simple(
+        session, LabPendingBlind, "conversation_id", incoming, apply, previous=prev_map
+    )
 
 
-def _sync_quotas(session: Session, quotas: dict[str, Any]) -> None:
+def _sync_quotas(
+    session: Session,
+    quotas: dict[str, Any],
+    *,
+    previous: Optional[dict[str, Any]] = None,
+) -> None:
     incoming = {str(k): v for k, v in quotas.items() if isinstance(v, dict)}
+    prev_map = None
+    if previous is not None:
+        prev_map = {str(k): v for k, v in previous.items() if isinstance(v, dict)}
 
     def apply(row: LabClientQuota, item: dict[str, Any]) -> None:
         row.n_responses = int(item.get("n_responses") or 0)
@@ -683,11 +962,21 @@ def _sync_quotas(session: Session, quotas: dict[str, Any]) -> None:
         row.remaining_compare = int(item.get("remaining_compare") or 0)
         row.updated_at = str(item.get("updated_at") or "")
 
-    _sync_simple(session, LabClientQuota, "participant_id", incoming, apply)
+    _sync_simple(
+        session, LabClientQuota, "participant_id", incoming, apply, previous=prev_map
+    )
 
 
-def _sync_technique_stats(session: Session, ledger: dict[str, Any]) -> None:
+def _sync_technique_stats(
+    session: Session,
+    ledger: dict[str, Any],
+    *,
+    previous: Optional[dict[str, Any]] = None,
+) -> None:
     incoming = {str(k): v for k, v in ledger.items() if isinstance(v, dict)}
+    prev_map = None
+    if previous is not None:
+        prev_map = {str(k): v for k, v in previous.items() if isinstance(v, dict)}
 
     def apply(row: LabTechniqueStat, item: dict[str, Any]) -> None:
         row.n_assigned = int(item.get("n_assigned") or 0)
@@ -695,11 +984,21 @@ def _sync_technique_stats(session: Session, ledger: dict[str, Any]) -> None:
         row.n_selected = int(item.get("n_selected") or 0)
         row.n_responses = int(item.get("n_responses") or 0)
 
-    _sync_simple(session, LabTechniqueStat, "method_id", incoming, apply)
+    _sync_simple(
+        session, LabTechniqueStat, "method_id", incoming, apply, previous=prev_map
+    )
 
 
-def _sync_query_index(session: Session, index: dict[str, Any]) -> None:
+def _sync_query_index(
+    session: Session,
+    index: dict[str, Any],
+    *,
+    previous: Optional[dict[str, Any]] = None,
+) -> None:
     incoming = {str(k): v for k, v in index.items() if isinstance(v, dict)}
+    prev_map = None
+    if previous is not None:
+        prev_map = {str(k): v for k, v in previous.items() if isinstance(v, dict)}
 
     def apply(row: LabQueryIndex, item: dict[str, Any]) -> None:
         row.text = str(item.get("text") or "")
@@ -708,7 +1007,9 @@ def _sync_query_index(session: Session, index: dict[str, Any]) -> None:
         row.by_technique = item.get("by_technique") or {}
         row.last_at = str(item.get("last_at") or "")
 
-    _sync_simple(session, LabQueryIndex, "query_hash", incoming, apply)
+    _sync_simple(
+        session, LabQueryIndex, "query_hash", incoming, apply, previous=prev_map
+    )
 
 
 def _write_mutation_audit(session: Session, previous: dict[str, Any], current: dict[str, Any]) -> None:
