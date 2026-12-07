@@ -291,8 +291,9 @@ def history(minutes: float = 60.0) -> list[dict[str, Any]]:
 
 
 def latest() -> dict[str, Any]:
+    global _last_snapshot
     with _last_lock:
-        if _last_snapshot:
+        if _last_snapshot is not None:
             return dict(_last_snapshot)
     if not metrics_enabled():
         return {
