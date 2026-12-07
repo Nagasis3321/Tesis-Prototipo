@@ -240,10 +240,22 @@ export interface OpsLogRow {
   timestamp: string;
   compose_service: string;
   container: string;
+  role?: string;
   level: string;
   corr_id: string;
+  logger?: string;
+  service?: string;
   msg: string;
   line?: string;
+}
+
+/** Resumen agregado de una ventana ops-logs. */
+export interface OpsLogSummary {
+  by_level: Record<string, number>;
+  by_service: Record<string, number>;
+  error_count: number;
+  warn_count: number;
+  total: number;
 }
 
 export interface BlockedIp {

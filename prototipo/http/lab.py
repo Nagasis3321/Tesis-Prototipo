@@ -10,7 +10,13 @@ from pydantic import BaseModel
 
 from prototipo.core.api_errors import api_error
 from prototipo.http.auth import require_admin
-from prototipo.http.loki_client import LokiUnavailable, loki_configured, query_range, rows_to_csv
+from prototipo.http.loki_client import (
+    LokiUnavailable,
+    loki_configured,
+    query_range,
+    rows_to_csv,
+    summarize_rows,
+)
 from prototipo.http.research import research_instances_csv, router as research_router
 from prototipo.http.request_context import set_participant
 from prototipo.lab.service import LabError, lab_service
@@ -608,6 +614,7 @@ def list_ops_logs(
     return {
         "rows": rows,
         "count": len(rows),
+        "summary": summarize_rows(rows),
         "hours": hours,
         "service": service,
         "corr_id": corr_id or None,

@@ -30,7 +30,7 @@ docker compose -f docker-compose.yml -f docker-compose.vps.yml \
   -f docker-compose.admin.yml up -d --build
 ```
 
-Observability (opcional, `TESIS_COMPOSE_OBS=1`): sumá `-f docker-compose.observability.yml` (Alloy→Loki, Grafana en `127.0.0.1:3000`). Presupuesto extra ≈ Alloy 256 MiB + Loki 768 MiB + Grafana 256 MiB.
+Observability (opcional, `TESIS_COMPOSE_OBS=1` en `.vps_profile`): sumá `-f docker-compose.observability.yml` (Alloy→Loki, Grafana en `127.0.0.1:3000` vía túnel SSH). Labels: `role`/`level`/`compose_*` (sin `corr_id` como label). Dashboards: `tesis-overview`, `tesis-explore`. Presupuesto extra ≈ Alloy 256 MiB + Loki 768 MiB + Grafana 256 MiB.
 
 ## Admin v2 (ciclo 1 — referencia histórica)
 

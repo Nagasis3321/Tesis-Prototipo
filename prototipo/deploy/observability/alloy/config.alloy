@@ -1,78 +1,142 @@
 // Grafana Alloy — scrape Docker logs → Loki (proyecto ELMISIO-TESIS + NPM).
+// Labels de baja cardinalidad: container, compose_*, job, role, level.
+// corr_id / logger quedan en el JSON de la línea (filtrar con |="…" o | json).
 
 discovery.docker "containers" {
-  host             = "unix:///var/run/docker.sock"
-  refresh_interval = "10s"
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "10s"
 }
 
 discovery.relabel "filtered" {
-  targets = discovery.docker.containers.targets
+	targets = discovery.docker.containers.targets
 
-  // Labels útiles desde Docker.
-  rule {
-    source_labels = ["__meta_docker_container_name"]
-    regex         = "/(.*)"
-    target_label  = "container"
-  }
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
 
-  rule {
-    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
-    target_label  = "compose_service"
-  }
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "compose_service"
+	}
 
-  rule {
-    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
-    target_label  = "compose_project"
-  }
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+		target_label  = "compose_project"
+	}
 
-  // Solo proyecto elmisio-tesis (Docker lowercases compose name) o NPM.
-  rule {
-    source_labels = ["compose_project", "container"]
-    regex         = "elmisio-tesis;.*|.*;nginx-proxy-manager"
-    action        = "keep"
-  }
+	// Solo proyecto elmisio-tesis (Docker lowercases compose name) o NPM.
+	rule {
+		source_labels = ["compose_project", "container"]
+		regex         = "elmisio-tesis;.*|.*;nginx-proxy-manager"
+		action        = "keep"
+	}
 
-  // Evitar loop: no scrape de loki/alloy/grafana propios.
-  rule {
-    source_labels = ["compose_service"]
-    regex         = "loki|alloy|grafana"
-    action        = "drop"
-  }
+	// Evitar loop: no scrape de loki/alloy/grafana propios.
+	rule {
+		source_labels = ["compose_service"]
+		regex         = "loki|alloy|grafana"
+		action        = "drop"
+	}
+
+	// role de baja cardinalidad (api|web|worker|db|cache|proxy|other).
+	rule {
+		target_label = "role"
+		replacement  = "other"
+	}
+
+	rule {
+		source_labels = ["compose_service"]
+		regex         = "api"
+		target_label  = "role"
+		replacement   = "api"
+	}
+
+	rule {
+		source_labels = ["compose_service"]
+		regex         = "web"
+		target_label  = "role"
+		replacement   = "web"
+	}
+
+	rule {
+		source_labels = ["compose_service"]
+		regex         = "worker-.*"
+		target_label  = "role"
+		replacement   = "worker"
+	}
+
+	rule {
+		source_labels = ["compose_service"]
+		regex         = "postgres"
+		target_label  = "role"
+		replacement   = "db"
+	}
+
+	rule {
+		source_labels = ["compose_service"]
+		regex         = "redis"
+		target_label  = "role"
+		replacement   = "cache"
+	}
+
+	rule {
+		source_labels = ["container"]
+		regex         = "nginx-proxy-manager"
+		target_label  = "role"
+		replacement   = "proxy"
+	}
 }
 
 loki.source.docker "containers" {
-  host       = "unix:///var/run/docker.sock"
-  targets    = discovery.relabel.filtered.output
-  forward_to = [loki.process.app.receiver]
-  labels     = {
-    job = "docker",
-  }
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.relabel.filtered.output
+	forward_to = [loki.process.app.receiver]
+	labels     = {
+		job = "docker",
+	}
 }
 
 loki.process "app" {
-  forward_to = [loki.write.default.receiver]
+	forward_to = [loki.write.default.receiver]
 
-  // Extraer level / corr_id / msg si el line es JSON de la app.
-  stage.json {
-    expressions = {
-      level   = "level",
-      corr_id = "corr_id",
-      msg     = "msg",
-      service = "service",
-    }
-  }
+	stage.drop {
+		expression          = "^\\s*$"
+		drop_counter_reason = "empty_line"
+	}
 
-  stage.labels {
-    values = {
-      level   = "",
-      corr_id = "",
-      service = "",
-    }
-  }
+	// Extraer campos del JSON de la app (corr_id/logger NO van a labels).
+	stage.json {
+		expressions = {
+			level   = "level",
+			msg     = "msg",
+			service = "service",
+			logger  = "logger",
+			corr_id = "corr_id",
+		}
+	}
+
+	stage.template {
+		source   = "level_norm"
+		template = `{{ if .level }}{{ ToUpper .level }}{{ else }}{{ end }}`
+	}
+
+	stage.replace {
+		expression = "(?i)^WARN$"
+		source     = "level_norm"
+		replace    = "WARNING"
+	}
+
+	stage.labels {
+		values = {
+			level = "level_norm",
+		}
+	}
 }
 
 loki.write "default" {
-  endpoint {
-    url = "http://loki:3100/loki/api/v1/push"
-  }
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
 }

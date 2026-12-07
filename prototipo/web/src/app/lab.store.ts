@@ -14,6 +14,7 @@ import {
   LikertScores,
   MethodStat,
   OpsLogRow,
+  OpsLogSummary,
   PageChip,
   Participant,
   ParticipantProfile,
@@ -759,6 +760,7 @@ export class LabStore {
     return this.http.get<{
       rows?: OpsLogRow[];
       count?: number;
+      summary?: OpsLogSummary;
       detail?: { code?: string; message?: string };
     }>(`${this.base}/ops-logs`, { params: params as Record<string, string | number> });
   }

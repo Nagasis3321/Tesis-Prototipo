@@ -20,6 +20,7 @@ from prototipo.http.loki_client import (
     build_logql,
     query_range,
     rows_to_csv,
+    summarize_rows,
 )
 from prototipo.lab.store import reset_store
 from prototipo.workers.protocol import RedisWorkerClient
@@ -109,10 +110,31 @@ def test_submit_injects_corr_id(monkeypatch):
 def test_build_logql_filters():
     q = build_logql(service="api", corr_id="cid1", level="ERROR")
     assert 'compose_service="api"' in q
+    assert 'level="ERROR"' in q
     assert "cid1" in q
-    assert "ERROR" in q
     workers = build_logql(service="workers")
     assert "worker-.*" in workers
+    s4 = build_logql(service="worker-s4")
+    assert "worker-s4-.*" in s4
+    warn = build_logql(service="all", level="WARN")
+    assert 'level="WARNING"' in warn
+
+
+def test_summarize_rows():
+    summary = summarize_rows(
+        [
+            {"level": "ERROR", "compose_service": "api"},
+            {"level": "WARN", "compose_service": "api"},
+            {"level": "INFO", "compose_service": "worker-s4-a"},
+            {"level": "", "compose_service": ""},
+        ]
+    )
+    assert summary["error_count"] == 1
+    assert summary["warn_count"] == 1
+    assert summary["total"] == 4
+    assert summary["by_level"]["ERROR"] == 1
+    assert summary["by_level"]["WARNING"] == 1
+    assert summary["by_service"]["api"] == 2
 
 
 def test_rows_to_csv_compact_and_meta():
@@ -179,6 +201,7 @@ def test_query_range_parses_loki_payload(monkeypatch):
     assert len(rows) == 1
     assert rows[0]["corr_id"] == "zz"
     assert rows[0]["compose_service"] == "api"
+    assert rows[0].get("logger") == "" or "logger" in rows[0]
 
 
 def test_query_range_unavailable_without_url(monkeypatch):
@@ -210,6 +233,8 @@ def test_ops_logs_endpoints(client, monkeypatch):
     body = listed.json()
     assert body["count"] == 1
     assert body["rows"][0]["corr_id"] == "c9"
+    assert "summary" in body
+    assert body["summary"]["total"] == 1
 
     csv_resp = client.get("/v1/lab/export/ops-logs-1h.csv?format=compact&service=api")
     assert csv_resp.status_code == 200

@@ -113,6 +113,52 @@
   color: var(--danger, #c45c5c);
 }
 
+.ops-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.55rem;
+}
+
+.lvl-chip {
+  appearance: none;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.28rem 0.55rem;
+  border-radius: calc(var(--radius) - 2px);
+  line-height: 1.2;
+}
+
+button.lvl-chip {
+  cursor: pointer;
+}
+
+button.lvl-chip:hover {
+  border-color: var(--text);
+}
+
+.lvl-total {
+  background: var(--bg-card);
+}
+
+.lvl-error {
+  border-color: color-mix(in srgb, var(--danger, #c45c5c) 55%, var(--line-strong));
+  color: var(--danger, #c45c5c);
+}
+
+.lvl-warn {
+  border-color: color-mix(in srgb, #c48a2a 55%, var(--line-strong));
+  color: #c48a2a;
+}
+
+.lvl-svc {
+  color: var(--muted);
+}
+
 .table-wrap {
   overflow-x: auto;
 }

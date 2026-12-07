@@ -47,7 +47,7 @@
           <div>
             <h2>Logs runtime (contenedores)</h2>
             <p>
-              Stdout/stderr concentrados en Loki. Filtrá por servicio, nivel o
+              Stdout/stderr concentrados en Loki vía Alloy. Filtrá por familia de worker, nivel o
               <code>corr_id</code> para ver la conjunción api + workers de un compare.
             </p>
           </div>
@@ -67,10 +67,15 @@
             <select name="opsService" [(ngModel)]="opsService">
               <option value="all">Todos</option>
               <option value="api">api</option>
-              <option value="workers">workers</option>
+              <option value="workers">workers (todos)</option>
+              <option value="worker-s4">worker-s4</option>
+              <option value="worker-pruning">worker-pruning</option>
+              <option value="worker-llmlingua">worker-llmlingua</option>
+              <option value="worker-summarization">worker-summarization</option>
               <option value="web">web</option>
               <option value="postgres">postgres</option>
               <option value="redis">redis</option>
+              <option value="npm">npm</option>
             </select>
           </label>
           <label class="field">
@@ -105,6 +110,23 @@
 
         @if (opsError()) {
           <p class="note note-warn">{{ opsError() }}</p>
+        } @else if (opsSummary(); as sum) {
+          <div class="ops-summary" aria-label="Resumen de la ventana">
+            <span class="lvl-chip lvl-total">{{ sum.total }} líneas</span>
+            <span class="lvl-chip lvl-error">{{ sum.error_count }} ERROR</span>
+            <span class="lvl-chip lvl-warn">{{ sum.warn_count }} WARN</span>
+            @for (svc of topServices(); track svc.name) {
+              <button
+                type="button"
+                class="lvl-chip lvl-svc"
+                (click)="filterService(svc.name)"
+                [title]="'Filtrar ' + svc.name"
+              >
+                {{ svc.name }} · {{ svc.count }}
+              </button>
+            }
+          </div>
+          <p class="note">Vista limitada a 500 filas; el CSV exporta el tope de la ventana.</p>
         } @else {
           <p class="note">{{ opsCount() }} líneas en la ventana (máx. 500 en vista).</p>
         }
@@ -117,7 +139,7 @@
           [rows]="opsRows()"
           [actions]="opsActions"
           [trackBy]="trackOps"
-          emptyNote="No hay líneas en Loki para estos filtros (¿overlay observability arriba?)."
+          emptyNote="No hay líneas en Loki para estos filtros (¿TESIS_COMPOSE_OBS=1 y Alloy→Loki arriba?)."
         />
       </section>
     }

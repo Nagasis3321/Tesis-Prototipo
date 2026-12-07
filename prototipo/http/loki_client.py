@@ -8,6 +8,7 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
@@ -26,6 +27,22 @@ WINDOW_LIMITS: dict[float, int] = {
 }
 DEFAULT_LIMIT = 5_000
 MSG_MAX = 500
+
+# Familias de servicio → selector LogQL (sin llaves).
+_SERVICE_SELECTORS: dict[str, str] = {
+    "all": f'compose_project="{COMPOSE_PROJECT}"',
+    "workers": f'compose_project="{COMPOSE_PROJECT}",compose_service=~"worker-.*"',
+    "worker": f'compose_project="{COMPOSE_PROJECT}",compose_service=~"worker-.*"',
+    "worker-s4": f'compose_project="{COMPOSE_PROJECT}",compose_service=~"worker-s4-.*"',
+    "worker-pruning": f'compose_project="{COMPOSE_PROJECT}",compose_service="worker-pruning"',
+    "worker-llmlingua": f'compose_project="{COMPOSE_PROJECT}",compose_service="worker-llmlingua"',
+    "worker-summarization": (
+        f'compose_project="{COMPOSE_PROJECT}",compose_service="worker-summarization"'
+    ),
+    "db": f'compose_project="{COMPOSE_PROJECT}",compose_service="postgres"',
+    "postgres": f'compose_project="{COMPOSE_PROJECT}",compose_service="postgres"',
+    "npm": 'container="nginx-proxy-manager"',
+}
 
 
 class LokiUnavailable(RuntimeError):
@@ -49,6 +66,13 @@ def _limit_for_hours(hours: float) -> int:
     return best
 
 
+def _normalize_level(level: str) -> str:
+    lvl = (level or "").strip().upper()
+    if lvl == "WARN":
+        return "WARNING"
+    return lvl
+
+
 def build_logql(
     *,
     service: str = "all",
@@ -58,18 +82,18 @@ def build_logql(
 ) -> str:
     svc = (service or "all").strip().lower()
     if svc in {"", "all", "*"}:
-        selector = f'{{compose_project="{COMPOSE_PROJECT}"}}'
-    elif svc in {"workers", "worker"}:
-        selector = f'{{compose_project="{COMPOSE_PROJECT}",compose_service=~"worker-.*"}}'
-    elif svc in {"db", "postgres"}:
-        selector = f'{{compose_project="{COMPOSE_PROJECT}",compose_service="postgres"}}'
-    elif svc == "npm":
-        selector = '{container="nginx-proxy-manager"}'
+        selector_body = _SERVICE_SELECTORS["all"]
+    elif svc in _SERVICE_SELECTORS:
+        selector_body = _SERVICE_SELECTORS[svc]
     else:
         safe = "".join(c for c in svc if c.isalnum() or c in "-_")[:64]
-        selector = f'{{compose_project="{COMPOSE_PROJECT}",compose_service="{safe}"}}'
+        selector_body = f'compose_project="{COMPOSE_PROJECT}",compose_service="{safe}"'
 
-    parts = [selector]
+    lvl = _normalize_level(level)
+    if lvl in {"ERROR", "WARNING", "INFO", "DEBUG", "CRITICAL"}:
+        selector_body = f'{selector_body},level="{lvl}"'
+
+    parts = [f"{{{selector_body}}}"]
     cid = (corr_id or "").strip()
     if cid:
         safe_cid = cid.replace("\\", "\\\\").replace('"', '\\"')[:64]
@@ -78,11 +102,6 @@ def build_logql(
     if text and text != cid:
         safe_q = text.replace("\\", "\\\\").replace('"', '\\"')[:120]
         parts.append(f'|="{safe_q}"')
-    lvl = (level or "").strip().upper()
-    if lvl in {"ERROR", "WARN", "WARNING", "INFO", "DEBUG"}:
-        if lvl == "WARN":
-            lvl = "WARNING"
-        parts.append(f'|="{lvl}"')
     return " ".join(parts)
 
 
@@ -90,6 +109,8 @@ def _parse_line(raw: str) -> dict[str, str]:
     level = ""
     corr_id = ""
     msg = ""
+    logger = ""
+    service = ""
     line = raw or ""
     try:
         data = json.loads(line)
@@ -97,6 +118,8 @@ def _parse_line(raw: str) -> dict[str, str]:
             level = str(data.get("level") or "")[:16]
             corr_id = str(data.get("corr_id") or "")[:64]
             msg = str(data.get("msg") or data.get("message") or "")[:MSG_MAX]
+            logger = str(data.get("logger") or "")[:120]
+            service = str(data.get("service") or "")[:80]
             # Docker json-file wraps: {"log":"...","stream":"...","time":"..."}
             if not msg and "log" in data:
                 inner = str(data.get("log") or "").rstrip("\n")
@@ -106,6 +129,8 @@ def _parse_line(raw: str) -> dict[str, str]:
                         level = str(nested.get("level") or level)[:16]
                         corr_id = str(nested.get("corr_id") or corr_id)[:64]
                         msg = str(nested.get("msg") or nested.get("message") or inner)[:MSG_MAX]
+                        logger = str(nested.get("logger") or logger)[:120]
+                        service = str(nested.get("service") or service)[:80]
                         line = inner
                     else:
                         msg = inner[:MSG_MAX]
@@ -117,7 +142,14 @@ def _parse_line(raw: str) -> dict[str, str]:
         msg = line[:MSG_MAX]
     if not msg:
         msg = line[:MSG_MAX]
-    return {"level": level, "corr_id": corr_id, "msg": msg, "line": line}
+    return {
+        "level": _normalize_level(level) if level else "",
+        "corr_id": corr_id,
+        "msg": msg,
+        "logger": logger,
+        "service": service,
+        "line": line,
+    }
 
 
 def _labels_from_stream(stream: dict[str, Any]) -> dict[str, str]:
@@ -125,6 +157,27 @@ def _labels_from_stream(stream: dict[str, Any]) -> dict[str, str]:
     return {
         "compose_service": str(labels.get("compose_service") or labels.get("service") or "")[:80],
         "container": str(labels.get("container") or labels.get("filename") or "")[:120],
+        "role": str(labels.get("role") or "")[:32],
+        "level": _normalize_level(str(labels.get("level") or ""))[:16],
+    }
+
+
+def summarize_rows(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    by_level: Counter[str] = Counter()
+    by_service: Counter[str] = Counter()
+    for row in rows:
+        lvl = str(row.get("level") or "").strip().upper() or "UNKNOWN"
+        if lvl == "WARN":
+            lvl = "WARNING"
+        svc = str(row.get("compose_service") or "").strip() or "unknown"
+        by_level[lvl] += 1
+        by_service[svc] += 1
+    return {
+        "by_level": dict(sorted(by_level.items())),
+        "by_service": dict(sorted(by_service.items(), key=lambda kv: (-kv[1], kv[0]))),
+        "error_count": int(by_level.get("ERROR", 0) + by_level.get("CRITICAL", 0)),
+        "warn_count": int(by_level.get("WARNING", 0)),
+        "total": len(rows),
     }
 
 
@@ -194,13 +247,17 @@ def query_range(
             except Exception:
                 ts_iso = str(ts_ns)
             parsed = _parse_line(str(line))
+            level_out = parsed["level"] or labels["level"]
             rows.append(
                 {
                     "timestamp": ts_iso,
                     "compose_service": labels["compose_service"],
                     "container": labels["container"],
-                    "level": parsed["level"],
+                    "role": labels["role"],
+                    "level": level_out,
                     "corr_id": parsed["corr_id"],
+                    "logger": parsed["logger"],
+                    "service": parsed["service"],
                     "msg": parsed["msg"],
                     "line": parsed["line"],
                 }
@@ -223,9 +280,11 @@ def rows_to_csv(
     headers = [
         "timestamp",
         "compose_service",
+        "role",
         "container",
         "level",
         "corr_id",
+        "logger",
         "msg",
     ]
     if not compact:

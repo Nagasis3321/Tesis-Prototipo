@@ -5,7 +5,7 @@ import { DataTableComponent } from "../../components/data-table/data-table.compo
 import { DataTableAction, DataTableColumn } from "../../components/data-table/data-table.types";
 import { AdminLabDataService } from "../../admin-lab-data.service";
 import { LabStore } from "../../lab.store";
-import { AuditRow, BlockedIp, OpsLogRow } from "../../lab.types";
+import { AuditRow, BlockedIp, OpsLogRow, OpsLogSummary } from "../../lab.types";
 
 type TrazasTab = "runtime" | "audit" | "security";
 
@@ -23,6 +23,7 @@ export class TrazasViewComponent implements OnInit {
 
   protected readonly tab = signal<TrazasTab>("runtime");
   protected readonly opsRows = signal<OpsLogRow[]>([]);
+  protected readonly opsSummary = signal<OpsLogSummary | null>(null);
   protected readonly opsBusy = signal(false);
   protected readonly opsError = signal("");
   protected readonly opsCount = signal(0);
@@ -34,6 +35,13 @@ export class TrazasViewComponent implements OnInit {
   opsLevel = "";
   opsQuery = "";
   opsCorrId = "";
+
+  protected readonly topServices = computed(() => {
+    const by = this.opsSummary()?.by_service || {};
+    return Object.entries(by)
+      .slice(0, 6)
+      .map(([name, count]) => ({ name, count }));
+  });
 
   ngOnInit(): void {
     this.data.enter("trazas");
@@ -63,6 +71,7 @@ export class TrazasViewComponent implements OnInit {
         next: (body) => {
           this.opsRows.set(body.rows || []);
           this.opsCount.set(body.count ?? (body.rows || []).length);
+          this.opsSummary.set(body.summary || null);
           this.opsBusy.set(false);
         },
         error: (err: unknown) => {
@@ -76,9 +85,14 @@ export class TrazasViewComponent implements OnInit {
           } else if (e?.message) {
             msg = e.message;
           }
+          if (/UNAVAILABLE|LOKI|503|fetch|Network/i.test(msg)) {
+            msg =
+              "Loki no responde. ¿Overlay observability arriba? (TESIS_COMPOSE_OBS=1 · Alloy→Loki).";
+          }
           this.opsError.set(msg);
           this.opsRows.set([]);
           this.opsCount.set(0);
+          this.opsSummary.set(null);
           this.opsBusy.set(false);
         },
       });
@@ -96,6 +110,11 @@ export class TrazasViewComponent implements OnInit {
 
   clearCorrFilter(): void {
     this.opsCorrId = "";
+    this.reloadOps();
+  }
+
+  filterService(service: string): void {
+    this.opsService = service || "all";
     this.reloadOps();
   }
 
@@ -118,12 +137,37 @@ export class TrazasViewComponent implements OnInit {
     this.lab.downloadExport(windowFile, params);
   }
 
+  formatTs(value: string): string {
+    const raw = (value || "").trim();
+    if (!raw) {
+      return "—";
+    }
+    // 2026-01-01T12:34:56.789Z → 01-01 12:34:56Z
+    const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+    if (!m) {
+      return raw.length > 22 ? raw.slice(0, 22) : raw;
+    }
+    return `${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6]}Z`;
+  }
+
+  levelLabel(level: string): string {
+    const lvl = (level || "").trim().toUpperCase();
+    if (!lvl) {
+      return "—";
+    }
+    if (lvl === "WARNING") {
+      return "WARN";
+    }
+    return lvl;
+  }
+
   protected readonly opsColumns: DataTableColumn<OpsLogRow>[] = [
     {
       id: "timestamp",
       label: "Cuando",
-      hint: "Timestamp UTC del log en Loki.",
+      hint: "Timestamp UTC del log en Loki (MM-DD HH:MM:SSZ).",
       get: (r) => r.timestamp,
+      format: (v) => this.formatTs(String(v || "")),
     },
     {
       id: "service",
@@ -133,15 +177,23 @@ export class TrazasViewComponent implements OnInit {
     },
     {
       id: "level",
-      label: "Level",
-      hint: "Nivel parseado del JSON de la app (si aplica).",
-      get: (r) => r.level || "—",
+      label: "Nivel",
+      hint: "Nivel parseado del JSON / label Loki.",
+      get: (r) => r.level || "",
+      format: (v) => this.levelLabel(String(v || "")),
     },
     {
       id: "corr",
       label: "CorrId",
       hint: "Id de correlación entre api y workers. Clic en Ver conjunción.",
       get: (r) => r.corr_id || "—",
+    },
+    {
+      id: "logger",
+      label: "Logger",
+      hint: "Logger Python de origen (si el line es JSON de la app).",
+      get: (r) => r.logger || "—",
+      defaultVisible: false,
     },
     {
       id: "msg",

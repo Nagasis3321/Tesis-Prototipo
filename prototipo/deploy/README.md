@@ -41,13 +41,22 @@ VPS: usá también `docker-compose.vps.yml` (ver `VPS-V1.md`).
 
 ### Observability (Alloy → Loki)
 
-Overlay opcional: logs de **todos** los contenedores del proyecto hacia Loki; Admin consulta vía JWT (`/v1/lab/ops-logs`, export `ops-logs-*.csv`). Grafana solo en `127.0.0.1:3000`.
+Overlay opcional: logs de **todos** los contenedores del proyecto hacia Loki; Admin consulta vía JWT (`/v1/lab/ops-logs` + `summary`, export `ops-logs-*.csv`). Grafana solo en `127.0.0.1:3000` (túnel SSH).
 
 ```bash
-# Flag en VPS: export TESIS_COMPOSE_OBS=1  (vps_update.sh lo incluye)
+# Flag en VPS / .vps_profile: export TESIS_COMPOSE_OBS=1  (vps_update.sh lo incluye)
 docker compose -f prototipo/deploy/docker-compose.yml \
   -f prototipo/deploy/docker-compose.vps.yml \
   -f prototipo/deploy/docker-compose.observability.yml up -d
+```
+
+Labels Loki de baja cardinalidad: `compose_project=elmisio-tesis`, `compose_service`, `role` (`api|web|worker|db|cache|proxy|other`), `level`. `corr_id` queda en el JSON de la línea (no es label).
+
+Dashboards provisionados: **Tesis · Overview** (`tesis-overview`) y **Tesis · Explore / corr_id** (`tesis-explore`). Acceso:
+
+```bash
+ssh -L 3000:127.0.0.1:3000 isaac@189.24.33.28
+# browser → http://127.0.0.1:3000  (admin / TESIS_GRAFANA_PASSWORD)
 ```
 
 Presupuesto KVM8 aprox.: Alloy 256 MiB · Loki 768 MiB · Grafana 256 MiB. Retención Loki 7 días. `TESIS_LOKI_URL=http://loki:3100` en `.env`.

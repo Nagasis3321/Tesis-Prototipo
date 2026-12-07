@@ -9,5 +9,9 @@ datasources:
     isDefault: true
     editable: false
     jsonData:
-      maxLines: 1000
-
+      maxLines: 2000
+      derivedFields:
+        - name: corr_id
+          matcherRegex: '"corr_id"\s*:\s*"([^"]+)"'
+          url: "/d/tesis-explore/tesis-explore?var-corr_id=${__value.raw}"
+          urlDisplayLabel: "Filtrar corr_id"
