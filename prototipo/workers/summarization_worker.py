@@ -67,24 +67,41 @@ def _consumer_loop(idx: int) -> None:
                     model_name=str(job.get("model_name") or _DEFAULT_MODEL),
                     local_files_only=bool(job.get("local_files_only", True)),
                 )
+                dur = int((time.perf_counter() - t0) * 1000)
                 publish_result(
                     r,
                     job_id,
                     {
                         "ok": True,
                         "text": text,
-                        "latency_ms": int((time.perf_counter() - t0) * 1000),
+                        "latency_ms": dur,
                         "consumer": idx,
                     },
                 )
-                _LOG.info(
-                    "consumer[%s] done job=%s depth=%s",
-                    idx,
-                    job_id[:8],
-                    queue_depth(r),
+                from prototipo.core.json_logging import log_event
+
+                log_event(
+                    _LOG,
+                    "summarization job done",
+                    job_id=job_id,
+                    family="summarization",
+                    phase="S5",
+                    method="summarization",
+                    duration_ms=dur,
+                    technique=str(job.get("technique") or "") or None,
                 )
             except Exception as exc:
-                _LOG.exception("consumer[%s] job failed", idx)
+                from prototipo.core.json_logging import log_event
+
+                log_event(
+                    _LOG,
+                    f"summarization job failed: {type(exc).__name__}",
+                    level=logging.ERROR,
+                    job_id=job_id,
+                    family="summarization",
+                    phase="S5",
+                    method="summarization",
+                )
                 publish_result(
                     r,
                     job_id,

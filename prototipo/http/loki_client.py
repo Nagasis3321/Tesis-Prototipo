@@ -39,6 +39,10 @@ _SERVICE_SELECTORS: dict[str, str] = {
     "worker-summarization": (
         f'compose_project="{COMPOSE_PROJECT}",compose_service="worker-summarization"'
     ),
+    "s4": f'compose_project="{COMPOSE_PROJECT}",family="s4"',
+    "pruning": f'compose_project="{COMPOSE_PROJECT}",family="pruning"',
+    "llmlingua": f'compose_project="{COMPOSE_PROJECT}",family="llmlingua"',
+    "summarization": f'compose_project="{COMPOSE_PROJECT}",family="summarization"',
     "db": f'compose_project="{COMPOSE_PROJECT}",compose_service="postgres"',
     "postgres": f'compose_project="{COMPOSE_PROJECT}",compose_service="postgres"',
     "npm": 'container="nginx-proxy-manager"',
@@ -97,6 +101,7 @@ def build_logql(
     cid = (corr_id or "").strip()
     if cid:
         safe_cid = cid.replace("\\", "\\\\").replace('"', '\\"')[:64]
+        # Structured metadata (Alloy) o substring en el JSON de la línea.
         parts.append(f'|="{safe_cid}"')
     text = (q or "").strip()
     if text and text != cid:
@@ -105,51 +110,65 @@ def build_logql(
     return " ".join(parts)
 
 
-def _parse_line(raw: str) -> dict[str, str]:
-    level = ""
-    corr_id = ""
-    msg = ""
-    logger = ""
-    service = ""
+def _coerce_fields(data: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "level": str(data.get("level") or "")[:16],
+        "corr_id": str(data.get("corr_id") or "")[:64],
+        "msg": str(data.get("msg") or data.get("message") or "")[:MSG_MAX],
+        "logger": str(data.get("logger") or "")[:120],
+        "service": str(data.get("service") or "")[:80],
+        "job_id": str(data.get("job_id") or "")[:64],
+        "method": str(data.get("method") or "")[:80],
+        "phase": str(data.get("phase") or "")[:16],
+        "family": str(data.get("family") or "")[:32],
+        "technique": str(data.get("technique") or "")[:80],
+        "participant_id": str(data.get("participant_id") or "")[:64],
+        "compare_id": str(data.get("compare_id") or "")[:64],
+        "duration_ms": "",
+        "queue_wait_ms": "",
+        "ttft_ms": "",
+    }
+    for key in ("duration_ms", "queue_wait_ms", "ttft_ms"):
+        raw = data.get(key)
+        if raw is None or raw == "":
+            continue
+        try:
+            out[key] = str(int(float(raw)))
+        except (TypeError, ValueError):
+            out[key] = str(raw)[:16]
+    return out
+
+
+def _parse_line(raw: str) -> dict[str, Any]:
+    empty = _coerce_fields({})
     line = raw or ""
     try:
         data = json.loads(line)
         if isinstance(data, dict):
-            level = str(data.get("level") or "")[:16]
-            corr_id = str(data.get("corr_id") or "")[:64]
-            msg = str(data.get("msg") or data.get("message") or "")[:MSG_MAX]
-            logger = str(data.get("logger") or "")[:120]
-            service = str(data.get("service") or "")[:80]
-            # Docker json-file wraps: {"log":"...","stream":"...","time":"..."}
-            if not msg and "log" in data:
+            fields = _coerce_fields(data)
+            if not fields["msg"] and "log" in data:
                 inner = str(data.get("log") or "").rstrip("\n")
                 try:
                     nested = json.loads(inner)
                     if isinstance(nested, dict):
-                        level = str(nested.get("level") or level)[:16]
-                        corr_id = str(nested.get("corr_id") or corr_id)[:64]
-                        msg = str(nested.get("msg") or nested.get("message") or inner)[:MSG_MAX]
-                        logger = str(nested.get("logger") or logger)[:120]
-                        service = str(nested.get("service") or service)[:80]
+                        fields = _coerce_fields(nested)
                         line = inner
                     else:
-                        msg = inner[:MSG_MAX]
+                        fields["msg"] = inner[:MSG_MAX]
                         line = inner
                 except Exception:
-                    msg = inner[:MSG_MAX]
+                    fields["msg"] = inner[:MSG_MAX]
                     line = inner
+            fields["level"] = _normalize_level(fields["level"]) if fields["level"] else ""
+            fields["line"] = line
+            if not fields["msg"]:
+                fields["msg"] = line[:MSG_MAX]
+            return fields
     except Exception:
-        msg = line[:MSG_MAX]
-    if not msg:
-        msg = line[:MSG_MAX]
-    return {
-        "level": _normalize_level(level) if level else "",
-        "corr_id": corr_id,
-        "msg": msg,
-        "logger": logger,
-        "service": service,
-        "line": line,
-    }
+        pass
+    empty["msg"] = line[:MSG_MAX]
+    empty["line"] = line
+    return empty
 
 
 def _labels_from_stream(stream: dict[str, Any]) -> dict[str, str]:
@@ -158,6 +177,7 @@ def _labels_from_stream(stream: dict[str, Any]) -> dict[str, str]:
         "compose_service": str(labels.get("compose_service") or labels.get("service") or "")[:80],
         "container": str(labels.get("container") or labels.get("filename") or "")[:120],
         "role": str(labels.get("role") or "")[:32],
+        "family": str(labels.get("family") or "")[:32],
         "level": _normalize_level(str(labels.get("level") or ""))[:16],
     }
 
@@ -247,19 +267,29 @@ def query_range(
             except Exception:
                 ts_iso = str(ts_ns)
             parsed = _parse_line(str(line))
-            level_out = parsed["level"] or labels["level"]
+            level_out = parsed.get("level") or labels["level"]
             rows.append(
                 {
                     "timestamp": ts_iso,
                     "compose_service": labels["compose_service"],
                     "container": labels["container"],
                     "role": labels["role"],
+                    "family": parsed.get("family") or labels.get("family") or "",
                     "level": level_out,
-                    "corr_id": parsed["corr_id"],
-                    "logger": parsed["logger"],
-                    "service": parsed["service"],
-                    "msg": parsed["msg"],
-                    "line": parsed["line"],
+                    "corr_id": parsed.get("corr_id") or "",
+                    "logger": parsed.get("logger") or "",
+                    "service": parsed.get("service") or "",
+                    "job_id": parsed.get("job_id") or "",
+                    "method": parsed.get("method") or "",
+                    "phase": parsed.get("phase") or "",
+                    "technique": parsed.get("technique") or "",
+                    "participant_id": parsed.get("participant_id") or "",
+                    "compare_id": parsed.get("compare_id") or "",
+                    "duration_ms": parsed.get("duration_ms") or "",
+                    "queue_wait_ms": parsed.get("queue_wait_ms") or "",
+                    "ttft_ms": parsed.get("ttft_ms") or "",
+                    "msg": parsed.get("msg") or "",
+                    "line": parsed.get("line") or "",
                 }
             )
 
@@ -267,6 +297,49 @@ def query_range(
     if len(rows) > cap:
         rows = rows[:cap]
     return rows
+
+
+def build_corr_timeline(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Ordena hops de un corr_id y calcula latencias entre eventos."""
+    ordered = sorted(rows, key=lambda r: str(r.get("timestamp") or ""))
+    hops: list[dict[str, Any]] = []
+    prev_ts: datetime | None = None
+    for row in ordered:
+        ts_raw = str(row.get("timestamp") or "")
+        try:
+            ts = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+        except Exception:
+            ts = None
+        gap_ms = None
+        if ts is not None and prev_ts is not None:
+            gap_ms = int((ts - prev_ts).total_seconds() * 1000)
+        if ts is not None:
+            prev_ts = ts
+        hops.append(
+            {
+                "timestamp": ts_raw,
+                "compose_service": row.get("compose_service"),
+                "family": row.get("family"),
+                "phase": row.get("phase"),
+                "method": row.get("method"),
+                "level": row.get("level"),
+                "duration_ms": row.get("duration_ms"),
+                "queue_wait_ms": row.get("queue_wait_ms"),
+                "ttft_ms": row.get("ttft_ms"),
+                "gap_ms": gap_ms,
+                "msg": row.get("msg"),
+                "job_id": row.get("job_id"),
+            }
+        )
+    total_ms = None
+    if hops:
+        try:
+            t0 = datetime.fromisoformat(str(hops[0]["timestamp"]).replace("Z", "+00:00"))
+            t1 = datetime.fromisoformat(str(hops[-1]["timestamp"]).replace("Z", "+00:00"))
+            total_ms = int((t1 - t0).total_seconds() * 1000)
+        except Exception:
+            total_ms = None
+    return {"hops": hops, "count": len(hops), "wall_ms": total_ms}
 
 
 def rows_to_csv(
@@ -281,9 +354,17 @@ def rows_to_csv(
         "timestamp",
         "compose_service",
         "role",
+        "family",
         "container",
         "level",
         "corr_id",
+        "job_id",
+        "phase",
+        "method",
+        "duration_ms",
+        "queue_wait_ms",
+        "ttft_ms",
+        "technique",
         "logger",
         "msg",
     ]

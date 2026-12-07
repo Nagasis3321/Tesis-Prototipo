@@ -13,6 +13,7 @@ export const PARTICIPANT_NAV: LabNavItem[] = [
 
 export const ADMIN_NAV: LabNavItem[] = [
   { path: "/administracion/panel", label: "Panel", kicker: "Admin · 01" },
+  { path: "/administracion/salud", label: "Salud", kicker: "Admin · Salud" },
   { path: "/administracion/usuarios", label: "Usuarios", kicker: "Admin · 02" },
   { path: "/administracion/banco", label: "Banco gold", kicker: "Admin · 03" },
   { path: "/administracion/trazas", label: "Trazas", kicker: "Admin · 04" },

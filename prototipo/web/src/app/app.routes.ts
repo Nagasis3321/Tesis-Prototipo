@@ -11,6 +11,7 @@ import { PanelViewComponent } from "./views/panel/panel.view";
 import { UsuariosViewComponent } from "./views/usuarios/usuarios.view";
 import { BancoViewComponent } from "./views/banco/banco.view";
 import { TrazasViewComponent } from "./views/trazas/trazas.view";
+import { SaludViewComponent } from "./views/salud/salud.view";
 import { ContextosViewComponent } from "./views/contextos/contextos.view";
 import { AnalisisViewComponent } from "./views/analisis/analisis.view";
 import { ExportacionViewComponent } from "./views/exportacion/exportacion.view";
@@ -60,6 +61,7 @@ export const routes: Routes = [
         children: [
           { path: "", redirectTo: "panel", pathMatch: "full" },
           { path: "panel", component: PanelViewComponent },
+          { path: "salud", component: SaludViewComponent },
           { path: "usuarios", component: UsuariosViewComponent },
           { path: "muestreo", redirectTo: "panel" },
           { path: "banco", component: BancoViewComponent },

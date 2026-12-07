@@ -15,6 +15,8 @@ import {
   MethodStat,
   OpsLogRow,
   OpsLogSummary,
+  OpsSparkline,
+  OpsTimeline,
   PageChip,
   Participant,
   ParticipantProfile,
@@ -756,13 +758,33 @@ export class LabStore {
     level?: string;
     corr_id?: string;
     limit?: number;
+    errors_only?: boolean | number | string;
   }) {
     return this.http.get<{
       rows?: OpsLogRow[];
       count?: number;
       summary?: OpsLogSummary;
+      sparkline?: OpsSparkline;
+      timeline?: OpsTimeline;
       detail?: { code?: string; message?: string };
-    }>(`${this.base}/ops-logs`, { params: params as Record<string, string | number> });
+    }>(`${this.base}/ops-logs`, { params: params as Record<string, string | number | boolean> });
+  }
+
+  fetchOpsTimeline(corrId: string, hours = 4) {
+    return this.http.get<OpsTimeline>(`${this.base}/ops-logs/timeline`, {
+      params: { corr_id: corrId, hours },
+    });
+  }
+
+  fetchSalud() {
+    return this.http.get<Record<string, unknown>>(`${this.base}/salud`);
+  }
+
+  fetchHostMetricsHistory(minutes = 60) {
+    return this.http.get<{ rows?: Array<Record<string, unknown>>; count?: number }>(
+      `${this.base}/host-metrics/history`,
+      { params: { minutes } },
+    );
   }
 
   listExportTables() {

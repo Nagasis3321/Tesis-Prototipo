@@ -87,6 +87,11 @@ services:
   api:
     environment:
       TESIS_LOKI_URL: ${TESIS_LOKI_URL:-http://loki:3100}
+      TESIS_HOST_METRICS: ${TESIS_HOST_METRICS:-1}
+      TESIS_HOST_METRICS_INTERVAL_S: ${TESIS_HOST_METRICS_INTERVAL_S:-5}
+      TESIS_DOCKER_SOCK: /var/run/docker.sock
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     depends_on:
       loki:
         condition: service_healthy

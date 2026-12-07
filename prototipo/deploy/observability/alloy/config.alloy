@@ -1,6 +1,6 @@
 // Grafana Alloy — scrape Docker logs → Loki (proyecto ELMISIO-TESIS + NPM).
-// Labels de baja cardinalidad: container, compose_*, job, role, level.
-// corr_id / logger quedan en el JSON de la línea (filtrar con |="…" o | json).
+// Labels baja cardinalidad: container, compose_*, job, role, family, level.
+// corr_id → structured_metadata (no series infinitas).
 
 discovery.docker "containers" {
 	host             = "unix:///var/run/docker.sock"
@@ -26,21 +26,18 @@ discovery.relabel "filtered" {
 		target_label  = "compose_project"
 	}
 
-	// Solo proyecto elmisio-tesis (Docker lowercases compose name) o NPM.
 	rule {
 		source_labels = ["compose_project", "container"]
 		regex         = "elmisio-tesis;.*|.*;nginx-proxy-manager"
 		action        = "keep"
 	}
 
-	// Evitar loop: no scrape de loki/alloy/grafana propios.
 	rule {
 		source_labels = ["compose_service"]
 		regex         = "loki|alloy|grafana"
 		action        = "drop"
 	}
 
-	// role de baja cardinalidad (api|web|worker|db|cache|proxy|other).
 	rule {
 		target_label = "role"
 		replacement  = "other"
@@ -87,6 +84,40 @@ discovery.relabel "filtered" {
 		target_label  = "role"
 		replacement   = "proxy"
 	}
+
+	// family de workers (s4|pruning|llmlingua|summarization|none).
+	rule {
+		target_label = "family"
+		replacement  = "none"
+	}
+
+	rule {
+		source_labels = ["compose_service"]
+		regex         = "worker-s4.*"
+		target_label  = "family"
+		replacement   = "s4"
+	}
+
+	rule {
+		source_labels = ["compose_service"]
+		regex         = "worker-pruning"
+		target_label  = "family"
+		replacement   = "pruning"
+	}
+
+	rule {
+		source_labels = ["compose_service"]
+		regex         = "worker-llmlingua"
+		target_label  = "family"
+		replacement   = "llmlingua"
+	}
+
+	rule {
+		source_labels = ["compose_service"]
+		regex         = "worker-summarization"
+		target_label  = "family"
+		replacement   = "summarization"
+	}
 }
 
 loki.source.docker "containers" {
@@ -106,20 +137,39 @@ loki.process "app" {
 		drop_counter_reason = "empty_line"
 	}
 
-	// Evita 400 de Loki al re-leer historial Docker más viejo que la retención.
 	stage.drop {
 		older_than          = "168h"
 		drop_counter_reason = "older_than_retention"
 	}
 
-	// Extraer campos del JSON de la app (corr_id/logger NO van a labels).
+	// Ruido: healthchecks uvicorn y checkpoints Postgres.
+	stage.drop {
+		expression          = "GET /v1/health"
+		drop_counter_reason = "healthcheck"
+	}
+
+	stage.drop {
+		expression          = "checkpoint (starting|complete)"
+		drop_counter_reason = "pg_checkpoint"
+	}
+
 	stage.json {
 		expressions = {
-			level   = "level",
-			msg     = "msg",
-			service = "service",
-			logger  = "logger",
-			corr_id = "corr_id",
+			level          = "level",
+			msg            = "msg",
+			service        = "service",
+			logger         = "logger",
+			corr_id        = "corr_id",
+			job_id         = "job_id",
+			method         = "method",
+			phase          = "phase",
+			duration_ms    = "duration_ms",
+			queue_wait_ms  = "queue_wait_ms",
+			ttft_ms        = "ttft_ms",
+			participant_id = "participant_id",
+			technique      = "technique",
+			compare_id     = "compare_id",
+			family_json    = "family",
 		}
 	}
 
@@ -137,6 +187,14 @@ loki.process "app" {
 	stage.labels {
 		values = {
 			level = "level_norm",
+		}
+	}
+
+	// corr_id como structured metadata (Loki 3) — no label de serie.
+	stage.structured_metadata {
+		values = {
+			corr_id = "corr_id",
+			job_id  = "job_id",
 		}
 	}
 }

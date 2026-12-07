@@ -159,6 +159,151 @@ button.lvl-chip:hover {
   color: var(--muted);
 }
 
+.field-check input {
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.45rem;
+}
+
+.btn.on {
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+
+.spark-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.spark {
+  width: 100%;
+  height: 36px;
+}
+
+.spark.err {
+  color: var(--danger, #c45c5c);
+}
+
+.spark.warn {
+  color: #c48a2a;
+}
+
+.timeline {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 0.75rem;
+  background: var(--bg-raised);
+}
+
+.timeline h3 {
+  margin: 0 0 0.45rem;
+  font-size: 0.88rem;
+}
+
+.timeline ol {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.timeline li {
+  display: grid;
+  grid-template-columns: 9.5rem 7rem 3rem 6rem 5.5rem 1fr;
+  gap: 0.35rem;
+  align-items: baseline;
+}
+
+.timeline em {
+  font-style: normal;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, #000 35%, transparent);
+  z-index: 40;
+}
+
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: min(28rem, 100%);
+  height: 100%;
+  background: var(--bg-card);
+  border-left: 1px solid var(--line-strong);
+  z-index: 41;
+  padding: 1rem;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.drawer header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.drawer h3 {
+  margin: 0;
+}
+
+.drawer pre {
+  margin: 0;
+  padding: 0.65rem;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) - 2px);
+  font-size: 0.75rem;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.drawer .meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.lvl-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.12rem 0.4rem;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+}
+
+.lvl-err {
+  color: var(--danger, #c45c5c);
+  border-color: color-mix(in srgb, var(--danger, #c45c5c) 50%, var(--line-strong));
+}
+
+.lvl-warn {
+  color: #c48a2a;
+}
+
+.lvl-info {
+  color: var(--muted);
+}
+
+@media (max-width: 900px) {
+  .timeline li {
+    grid-template-columns: 1fr;
+  }
+}
+
 .table-wrap {
   overflow-x: auto;
 }

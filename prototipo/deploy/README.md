@@ -50,7 +50,9 @@ docker compose -f prototipo/deploy/docker-compose.yml \
   -f prototipo/deploy/docker-compose.observability.yml up -d
 ```
 
-Labels Loki de baja cardinalidad: `compose_project=elmisio-tesis`, `compose_service`, `role` (`api|web|worker|db|cache|proxy|other`), `level`. `corr_id` queda en el JSON de la línea (no es label).
+Labels Loki de baja cardinalidad: `compose_project=elmisio-tesis`, `compose_service`, `role`, `family` (`s4|pruning|llmlingua|summarization|none`), `level`. `corr_id`/`job_id` van a structured metadata + JSON (`duration_ms`, `phase`, …).
+
+Admin: **Salud** (`/administracion/salud`) — CPU/RAM host + contenedores vs presupuesto (docker.sock RO, `TESIS_HOST_METRICS=1`). Trazas: timeline por `corr_id`, live tail, incidente.md, bitacora-pack.zip.
 
 Dashboards provisionados: **Tesis · Overview** (`tesis-overview`) y **Tesis · Explore / corr_id** (`tesis-explore`). Acceso:
 

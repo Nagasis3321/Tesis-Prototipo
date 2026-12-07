@@ -1,0 +1,131 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.65rem;
+}
+
+.kpi {
+  background: var(--bg-card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.kpi span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.kpi b {
+  font-size: 1.05rem;
+}
+
+.kpi small {
+  color: var(--faint);
+  font-size: 0.72rem;
+}
+
+.kpi.hot,
+tr.hot {
+  border-color: color-mix(in srgb, var(--danger, #c45c5c) 55%, var(--line-strong));
+}
+
+.block {
+  background: var(--bg-card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 0.95rem 1rem;
+}
+
+.block h2,
+.block h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+.block-head p,
+.note {
+  margin: 0.15rem 0 0.65rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.note-warn {
+  color: var(--danger, #c45c5c);
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+.spark {
+  width: 100%;
+  height: 48px;
+  color: var(--text);
+  opacity: 0.85;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.4rem 0.45rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.85rem;
+}
+
+.plain {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--text);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.ops-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.65rem;
+}
+
+.chip {
+  border: 1px solid var(--line-strong);
+  border-radius: calc(var(--radius) - 2px);
+  padding: 0.25rem 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.chip-err {
+  color: var(--danger, #c45c5c);
+}
+
+.chip-warn {
+  color: #c48a2a;
+}

@@ -4,14 +4,20 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, Query
-from fastapi.responses import PlainTextResponse, Response
+import asyncio
+import io
+import zipfile
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from prototipo.core.api_errors import api_error
 from prototipo.http.auth import require_admin
 from prototipo.http.loki_client import (
     LokiUnavailable,
+    build_corr_timeline,
     loki_configured,
     query_range,
     rows_to_csv,
@@ -478,16 +484,40 @@ def _ops_logs_csv(
     service: str = "all",
     corr_id: str = "",
     format: str = "full",
+    level: str = "",
+    errors_only: bool = False,
 ) -> PlainTextResponse:
     if not loki_configured():
         raise api_error("LAB_OPS_LOGS_UNAVAILABLE")
     try:
-        rows = query_range(
-            hours=hours,
-            minutes=minutes,
-            service=service,
-            corr_id=corr_id,
-        )
+        if errors_only:
+            err = query_range(
+                hours=hours,
+                minutes=minutes,
+                service=service,
+                corr_id=corr_id,
+                level="ERROR",
+            )
+            warn = query_range(
+                hours=hours,
+                minutes=minutes,
+                service=service,
+                corr_id=corr_id,
+                level="WARNING",
+            )
+            merged = {
+                (r.get("timestamp"), r.get("compose_service"), r.get("msg")): r
+                for r in err + warn
+            }
+            rows = sorted(merged.values(), key=lambda r: str(r.get("timestamp") or ""))
+        else:
+            rows = query_range(
+                hours=hours,
+                minutes=minutes,
+                service=service,
+                corr_id=corr_id,
+                level=level,
+            )
     except LokiUnavailable as exc:
         raise api_error("LAB_OPS_LOGS_UNAVAILABLE", message=str(exc)[:200]) from exc
     body = rows_to_csv(
@@ -504,6 +534,8 @@ def export_ops_logs(
     service: str = Query("all"),
     corr_id: str = Query(""),
     format: str = Query("full"),
+    level: str = Query(""),
+    errors_only: bool = Query(False),
 ) -> PlainTextResponse:
     return _ops_logs_csv(
         hours=1.0,
@@ -511,6 +543,8 @@ def export_ops_logs(
         service=service,
         corr_id=corr_id,
         format=format,
+        level=level,
+        errors_only=errors_only,
     )
 
 
@@ -519,6 +553,8 @@ def export_ops_logs_24h(
     service: str = Query("all"),
     corr_id: str = Query(""),
     format: str = Query("full"),
+    level: str = Query(""),
+    errors_only: bool = Query(False),
 ) -> PlainTextResponse:
     return _ops_logs_csv(
         hours=24,
@@ -526,6 +562,8 @@ def export_ops_logs_24h(
         service=service,
         corr_id=corr_id,
         format=format,
+        level=level,
+        errors_only=errors_only,
     )
 
 
@@ -534,6 +572,8 @@ def export_ops_logs_8h(
     service: str = Query("all"),
     corr_id: str = Query(""),
     format: str = Query("full"),
+    level: str = Query(""),
+    errors_only: bool = Query(False),
 ) -> PlainTextResponse:
     return _ops_logs_csv(
         hours=8,
@@ -541,6 +581,8 @@ def export_ops_logs_8h(
         service=service,
         corr_id=corr_id,
         format=format,
+        level=level,
+        errors_only=errors_only,
     )
 
 
@@ -549,6 +591,8 @@ def export_ops_logs_4h(
     service: str = Query("all"),
     corr_id: str = Query(""),
     format: str = Query("full"),
+    level: str = Query(""),
+    errors_only: bool = Query(False),
 ) -> PlainTextResponse:
     return _ops_logs_csv(
         hours=4,
@@ -556,6 +600,8 @@ def export_ops_logs_4h(
         service=service,
         corr_id=corr_id,
         format=format,
+        level=level,
+        errors_only=errors_only,
     )
 
 
@@ -564,6 +610,8 @@ def export_ops_logs_1h(
     service: str = Query("all"),
     corr_id: str = Query(""),
     format: str = Query("full"),
+    level: str = Query(""),
+    errors_only: bool = Query(False),
 ) -> PlainTextResponse:
     return _ops_logs_csv(
         hours=1,
@@ -571,6 +619,8 @@ def export_ops_logs_1h(
         service=service,
         corr_id=corr_id,
         format=format,
+        level=level,
+        errors_only=errors_only,
     )
 
 
@@ -579,6 +629,8 @@ def export_ops_logs_20m(
     service: str = Query("all"),
     corr_id: str = Query(""),
     format: str = Query("full"),
+    level: str = Query(""),
+    errors_only: bool = Query(False),
 ) -> PlainTextResponse:
     return _ops_logs_csv(
         minutes=20,
@@ -586,6 +638,8 @@ def export_ops_logs_20m(
         service=service,
         corr_id=corr_id,
         format=format,
+        level=level,
+        errors_only=errors_only,
     )
 
 
@@ -597,30 +651,138 @@ def list_ops_logs(
     level: str = Query(""),
     corr_id: str = Query(""),
     limit: int = Query(500, ge=1, le=5000),
+    errors_only: bool = Query(False),
 ) -> dict[str, Any]:
     if not loki_configured():
         raise api_error("LAB_OPS_LOGS_UNAVAILABLE")
+    lvl = level
+    if errors_only and not lvl:
+        lvl = "ERROR"
     try:
         rows = query_range(
             hours=hours,
             service=service,
             corr_id=corr_id,
             q=q,
-            level=level,
+            level=lvl,
             limit=limit,
         )
+        if errors_only and level == "":
+            # Incluir WARNING también cuando preset errores.
+            warn_rows = query_range(
+                hours=hours,
+                service=service,
+                corr_id=corr_id,
+                q=q,
+                level="WARNING",
+                limit=limit,
+            )
+            merged = { (r.get("timestamp"), r.get("compose_service"), r.get("msg")): r for r in rows + warn_rows }
+            rows = sorted(merged.values(), key=lambda r: str(r.get("timestamp") or ""))
+            if len(rows) > limit:
+                rows = rows[:limit]
     except LokiUnavailable as exc:
         raise api_error("LAB_OPS_LOGS_UNAVAILABLE", message=str(exc)[:200]) from exc
+    summary = summarize_rows(rows)
+    # Sparkline: buckets de 1 min con ERROR/WARN counts en la ventana.
+    spark = _ops_sparkline(rows, hours=hours)
+    timeline = build_corr_timeline(rows) if (corr_id or "").strip() else None
     return {
         "rows": rows,
         "count": len(rows),
-        "summary": summarize_rows(rows),
+        "summary": summary,
+        "sparkline": spark,
+        "timeline": timeline,
         "hours": hours,
         "service": service,
         "corr_id": corr_id or None,
         "q": q or None,
         "level": level or None,
+        "errors_only": errors_only,
     }
+
+
+def _ops_sparkline(rows: list[dict[str, Any]], *, hours: float) -> dict[str, Any]:
+    buckets = max(1, min(60, int(hours * 60)))
+    err = [0] * buckets
+    warn = [0] * buckets
+    now = datetime.now(timezone.utc)
+    span = max(60.0, float(hours) * 3600.0)
+    for row in rows:
+        try:
+            ts = datetime.fromisoformat(str(row.get("timestamp") or "").replace("Z", "+00:00"))
+        except Exception:
+            continue
+        age = (now - ts).total_seconds()
+        if age < 0 or age > span:
+            continue
+        idx = min(buckets - 1, int((1.0 - age / span) * buckets))
+        lvl = str(row.get("level") or "").upper()
+        if lvl in {"ERROR", "CRITICAL"}:
+            err[idx] += 1
+        elif lvl in {"WARNING", "WARN"}:
+            warn[idx] += 1
+    return {"buckets": buckets, "error": err, "warn": warn}
+
+
+@admin.get("/ops-logs/timeline")
+def ops_logs_timeline(
+    corr_id: str = Query(..., min_length=1),
+    hours: float = Query(4.0, ge=0.05, le=168.0),
+) -> dict[str, Any]:
+    if not loki_configured():
+        raise api_error("LAB_OPS_LOGS_UNAVAILABLE")
+    try:
+        rows = query_range(hours=hours, corr_id=corr_id.strip(), limit=2000)
+    except LokiUnavailable as exc:
+        raise api_error("LAB_OPS_LOGS_UNAVAILABLE", message=str(exc)[:200]) from exc
+    tl = build_corr_timeline(rows)
+    tl["corr_id"] = corr_id.strip()
+    tl["hours"] = hours
+    return tl
+
+
+@admin.get("/ops-logs/stream")
+async def ops_logs_stream(
+    request: Request,
+    hours: float = Query(0.25, ge=0.05, le=2.0),
+    service: str = Query("all"),
+    level: str = Query(""),
+    corr_id: str = Query(""),
+):
+    """SSE live tail (poll Loki cada 3s)."""
+    if not loki_configured():
+        raise api_error("LAB_OPS_LOGS_UNAVAILABLE")
+
+    async def gen():
+        last_ts = ""
+        while True:
+            if await request.is_disconnected():
+                break
+            try:
+                rows = await asyncio.to_thread(
+                    query_range,
+                    hours=hours,
+                    service=service,
+                    level=level,
+                    corr_id=corr_id,
+                    limit=80,
+                )
+            except Exception as exc:
+                yield f"event: error\ndata: {str(exc)[:120]}\n\n"
+                await asyncio.sleep(3)
+                continue
+            fresh = [r for r in rows if str(r.get("timestamp") or "") > last_ts]
+            if fresh:
+                last_ts = str(fresh[-1].get("timestamp") or last_ts)
+                import json as _json
+
+                yield f"event: logs\ndata: {_json.dumps({'rows': fresh[-40:]}, ensure_ascii=False)}\n\n"
+            else:
+                yield "event: ping\ndata: {}\n\n"
+            await asyncio.sleep(3)
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
 
 
 @admin.get("/export/respuestas.csv")
@@ -677,6 +839,275 @@ def export_named_table(table_name: str) -> PlainTextResponse:
     except KeyError:
         raise api_error("LAB_METRICS_TECHNIQUE_NOT_FOUND")
     return PlainTextResponse(body, media_type="text/csv")
+
+
+@admin.get("/host-metrics")
+def host_metrics_latest() -> dict[str, Any]:
+    from prototipo.ops import host_metrics as hm
+
+    snap = hm.latest()
+    return snap
+
+
+@admin.get("/host-metrics/history")
+def host_metrics_history(
+    minutes: float = Query(60.0, ge=1.0, le=180.0),
+) -> dict[str, Any]:
+    from prototipo.ops import host_metrics as hm
+
+    rows = hm.history(minutes=minutes)
+    return {"minutes": minutes, "count": len(rows), "rows": rows}
+
+
+def _host_metrics_csv(*, minutes: float, window_label: str) -> PlainTextResponse:
+    from prototipo.ops import host_metrics as hm
+
+    body = hm.rows_to_csv(hm.history(minutes=minutes), window_label=window_label)
+    return PlainTextResponse(body, media_type="text/csv; charset=utf-8")
+
+
+@admin.get("/export/host-metrics-1h.csv")
+def export_host_metrics_1h() -> PlainTextResponse:
+    return _host_metrics_csv(minutes=60, window_label="1h")
+
+
+@admin.get("/export/host-metrics-20m.csv")
+def export_host_metrics_20m() -> PlainTextResponse:
+    return _host_metrics_csv(minutes=20, window_label="20m")
+
+
+@admin.get("/export/host-metrics-4h.csv")
+def export_host_metrics_4h() -> PlainTextResponse:
+    return _host_metrics_csv(minutes=240, window_label="4h")
+
+
+@admin.get("/export/incidente.md")
+def export_incidente_md(
+    hours: float = Query(1.0, ge=0.05, le=24.0),
+    service: str = Query("all"),
+    corr_id: str = Query(""),
+) -> PlainTextResponse:
+    """Informe Markdown de corte de incidente (ops + host snapshot)."""
+    from prototipo.ops import host_metrics as hm
+
+    generated = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    host = hm.latest()
+    lines = [
+        f"# Corte de incidente — lab KVM8",
+        "",
+        f"- Generado: `{generated}`",
+        f"- Ventana: **{hours}h** · servicio: `{service}`",
+    ]
+    if corr_id.strip():
+        lines.append(f"- corr_id: `{corr_id.strip()}`")
+    lines += ["", "## Host (snapshot)", ""]
+    h = host.get("host") or {}
+    lines.append(
+        f"- loadavg: `{h.get('loadavg')}` · mem: `{h.get('mem_pct')}%` "
+        f"({h.get('mem_used_mb')}/{h.get('mem_total_mb')} MiB) · disco: `{h.get('disk_pct')}%`"
+    )
+    near = host.get("near_ceiling") or []
+    if near:
+        lines.append(f"- near_ceiling: {', '.join(near)}")
+    lines += ["", "## Contenedores cerca del techo", ""]
+    for c in host.get("containers") or []:
+        if not c.get("near_ceiling"):
+            continue
+        lines.append(
+            f"- `{c.get('compose_service')}` cpu={c.get('cpu_pct')}% "
+            f"mem={c.get('mem_used_mb')}MiB / budget {c.get('budget_cpus')}CPU {c.get('budget_mem_gb')}GiB"
+        )
+    if not any(c.get("near_ceiling") for c in (host.get("containers") or [])):
+        lines.append("- (ninguno)")
+
+    summary = None
+    top_err: list[dict[str, Any]] = []
+    exemplar = (corr_id or "").strip()
+    if loki_configured():
+        try:
+            rows = query_range(
+                hours=hours,
+                service=service,
+                corr_id=exemplar,
+                level="ERROR",
+                limit=200,
+            )
+            summary = summarize_rows(
+                query_range(hours=hours, service=service, corr_id=exemplar, limit=2000)
+            )
+            top_err = rows[-15:]
+            if not exemplar:
+                for r in reversed(rows):
+                    cid = str(r.get("corr_id") or "").strip()
+                    if cid:
+                        exemplar = cid
+                        break
+        except LokiUnavailable as exc:
+            lines += ["", f"> Loki no disponible: {exc}", ""]
+
+    lines += ["", "## Summary ops", ""]
+    if summary:
+        lines.append(
+            f"- total={summary.get('total')} · ERROR={summary.get('error_count')} · "
+            f"WARN={summary.get('warn_count')}"
+        )
+        lines.append(f"- by_service: `{summary.get('by_service')}`")
+    else:
+        lines.append("- (sin datos Loki)")
+
+    lines += ["", "## Top errores", ""]
+    if top_err:
+        for r in top_err:
+            dur = r.get("duration_ms") or "—"
+            lines.append(
+                f"- `{r.get('timestamp')}` · `{r.get('compose_service')}` · "
+                f"dur={dur}ms · {r.get('msg')}"
+            )
+    else:
+        lines.append("- (sin ERROR en la ventana)")
+
+    if exemplar:
+        lines += ["", f"## Timeline corr_id `{exemplar}`", ""]
+        try:
+            tl = build_corr_timeline(
+                query_range(hours=hours, corr_id=exemplar, limit=500)
+            )
+            lines.append(f"- wall_ms: **{tl.get('wall_ms')}** · hops: {tl.get('count')}")
+            for hop in tl.get("hops") or []:
+                lines.append(
+                    f"  - `{hop.get('timestamp')}` · {hop.get('compose_service')} · "
+                    f"phase={hop.get('phase') or '—'} · duration_ms={hop.get('duration_ms') or '—'} · "
+                    f"gap_ms={hop.get('gap_ms')}"
+                )
+        except Exception:
+            lines.append("- (no se pudo armar timeline)")
+
+    body = "\n".join(lines) + "\n"
+    return PlainTextResponse(body, media_type="text/markdown; charset=utf-8")
+
+
+@admin.get("/export/bitacora-pack.zip")
+def export_bitacora_pack(
+    hours: float = Query(1.0, ge=0.05, le=24.0),
+    service: str = Query("all"),
+) -> Response:
+    """Zip: ops CSV + audit + host-metrics + health + incidente.md."""
+    from prototipo.ops import host_metrics as hm
+    import json as _json
+    import urllib.request
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        # ops
+        if loki_configured():
+            try:
+                rows = query_range(hours=hours, service=service, limit=20000)
+                zf.writestr(
+                    "ops-logs.csv",
+                    rows_to_csv(rows, format="full", window_label=f"{hours}h", service=service),
+                )
+                err_rows = [r for r in rows if str(r.get("level") or "").upper() in {"ERROR", "WARNING"}]
+                zf.writestr(
+                    "ops-logs-errors.csv",
+                    rows_to_csv(
+                        err_rows,
+                        format="compact",
+                        window_label=f"{hours}h-errors",
+                        service=service,
+                    ),
+                )
+            except LokiUnavailable as exc:
+                zf.writestr("ops-logs-ERROR.txt", str(exc))
+        # audit
+        try:
+            zf.writestr("audit-logs.csv", lab_service().export_logs_csv(hours=hours))
+        except Exception as exc:
+            zf.writestr("audit-logs-ERROR.txt", str(exc))
+        # host metrics
+        zf.writestr(
+            "host-metrics.csv",
+            hm.rows_to_csv(hm.history(minutes=hours * 60), window_label=f"{hours}h"),
+        )
+        # health
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8000/v1/health", timeout=10) as resp:
+                zf.writestr("health.json", resp.read().decode("utf-8", errors="replace"))
+        except Exception:
+            zf.writestr("health.json", _json.dumps({"ok": False, "note": "unreachable_from_handler"}))
+        # incidente md (inline)
+        md = export_incidente_md(hours=hours, service=service, corr_id="")
+        raw_md = md.body if isinstance(md.body, (bytes, bytearray)) else str(md.body).encode("utf-8")
+        zf.writestr("incidente.md", raw_md)
+
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="bitacora-pack.zip"'},
+    )
+
+
+@admin.get("/salud")
+def lab_salud() -> dict[str, Any]:
+    """Snapshot unificado para Admin · Salud del lab."""
+    from prototipo.ops import host_metrics as hm
+
+    host = hm.latest()
+    ops_summary: dict[str, Any] | None = None
+    failed_corr: list[dict[str, Any]] = []
+    if loki_configured():
+        try:
+            rows = query_range(hours=1, level="ERROR", limit=200)
+            ops_summary = summarize_rows(rows)
+            # Últimos corr_id con ERROR (únicos, más recientes primero).
+            seen: set[str] = set()
+            for row in reversed(rows):
+                cid = str(row.get("corr_id") or "").strip()
+                if not cid or cid in seen:
+                    continue
+                seen.add(cid)
+                failed_corr.append(
+                    {
+                        "corr_id": cid,
+                        "compose_service": row.get("compose_service"),
+                        "timestamp": row.get("timestamp"),
+                        "msg": row.get("msg"),
+                        "duration_ms": row.get("duration_ms"),
+                    }
+                )
+                if len(failed_corr) >= 5:
+                    break
+        except LokiUnavailable:
+            ops_summary = None
+
+    inflight: dict[str, Any] = {}
+    try:
+        from prototipo.http.compare_limits import compare_inflight_status
+
+        inflight = compare_inflight_status()
+    except Exception:
+        inflight = {}
+
+    queues: dict[str, Any] = {}
+    try:
+        from prototipo.workers.protocol import redis_client
+
+        r = redis_client()
+        for fam in ("s4", "pruning", "llmlingua", "summarization"):
+            key = f"tesis:w:{fam}:jobs"
+            try:
+                queues[fam] = int(r.llen(key) or 0)
+            except Exception:
+                queues[fam] = None
+    except Exception:
+        pass
+
+    return {
+        "host": host,
+        "ops_summary": ops_summary,
+        "failed_corr_ids": failed_corr,
+        "compare_inflight": inflight,
+        "worker_queues": queues,
+    }
 
 
 admin.include_router(research_router)

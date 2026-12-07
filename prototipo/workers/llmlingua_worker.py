@@ -97,18 +97,31 @@ def _consumer_loop(idx: int) -> None:
         from prototipo.core.corr_id import bind_corr_id
 
         with bind_corr_id(str(job.get("corr_id") or "")):
+            from prototipo.core.json_logging import log_event
+
             try:
                 result = _run_compress(job)
                 publish_result(r, job_id, result)
-                _LOG.info(
-                    "consumer[%s] done job=%s latency_ms=%s depth=%s",
-                    idx,
-                    job_id[:8],
-                    result.get("latency_ms"),
-                    queue_depth(r),
+                log_event(
+                    _LOG,
+                    "llmlingua job done",
+                    job_id=job_id,
+                    family="llmlingua",
+                    phase="S5",
+                    method="llmlingua",
+                    duration_ms=int(result.get("latency_ms") or 0) or None,
+                    technique=str(job.get("technique") or "") or None,
                 )
             except Exception as exc:
-                _LOG.exception("consumer[%s] job failed %s", idx, job_id[:8])
+                log_event(
+                    _LOG,
+                    f"llmlingua job failed: {type(exc).__name__}",
+                    level=logging.ERROR,
+                    job_id=job_id,
+                    family="llmlingua",
+                    phase="S5",
+                    method="llmlingua",
+                )
                 publish_result(
                     r,
                     job_id,

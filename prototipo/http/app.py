@@ -93,7 +93,19 @@ async def _lifespan(_app: FastAPI):
         start_ragas_sweeper()
     except Exception:
         pass
+    try:
+        from prototipo.ops.host_metrics import start_sampler
+
+        start_sampler()
+    except Exception:
+        pass
     yield
+    try:
+        from prototipo.ops.host_metrics import stop_sampler
+
+        stop_sampler()
+    except Exception:
+        pass
 
 
 app = FastAPI(

@@ -241,12 +241,50 @@ export interface OpsLogRow {
   compose_service: string;
   container: string;
   role?: string;
+  family?: string;
   level: string;
   corr_id: string;
   logger?: string;
   service?: string;
+  job_id?: string;
+  method?: string;
+  phase?: string;
+  technique?: string;
+  participant_id?: string;
+  compare_id?: string;
+  duration_ms?: string | number;
+  queue_wait_ms?: string | number;
+  ttft_ms?: string | number;
   msg: string;
   line?: string;
+}
+
+export interface OpsSparkline {
+  buckets: number;
+  error: number[];
+  warn: number[];
+}
+
+export interface OpsTimelineHop {
+  timestamp: string;
+  compose_service?: string;
+  family?: string;
+  phase?: string;
+  method?: string;
+  level?: string;
+  duration_ms?: string | number;
+  queue_wait_ms?: string | number;
+  ttft_ms?: string | number;
+  gap_ms?: number | null;
+  msg?: string;
+  job_id?: string;
+}
+
+export interface OpsTimeline {
+  hops: OpsTimelineHop[];
+  count: number;
+  wall_ms?: number | null;
+  corr_id?: string;
 }
 
 /** Resumen agregado de una ventana ops-logs. */

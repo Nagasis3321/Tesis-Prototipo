@@ -1,0 +1,136 @@
+<app-page-frame
+  kicker="Admin · Salud"
+  title="Salud del lab"
+  lead="CPU/RAM del host KVM8 en vivo, cupos compare, colas Redis, errores Loki y corr_id fallidos."
+  [chips]="chips()"
+  [wide]="true"
+>
+  <div actions>
+    <button type="button" class="btn" [disabled]="busy()" (click)="reload()">Actualizar</button>
+    <button type="button" class="btn" (click)="downloadHostCsv()">host-metrics-1h.csv</button>
+    <button type="button" class="btn btn-accent" (click)="downloadPack()">Paquete bitácora</button>
+    <a class="btn" routerLink="/administracion/trazas">Trazas</a>
+  </div>
+
+  <div class="stack">
+    @if (error()) {
+      <p class="note note-warn">{{ error() }}</p>
+    }
+
+    <section class="kpis" aria-label="Host en vivo">
+      <div class="kpi">
+        <span>Load 1 / 5 / 15</span>
+        <b>{{ host()["loadavg"] || "—" }}</b>
+      </div>
+      <div class="kpi">
+        <span>RAM host</span>
+        <b>{{ host()["mem_pct"] ?? "—" }}%</b>
+        <small>{{ host()["mem_used_mb"] }}/{{ host()["mem_total_mb"] }} MiB</small>
+      </div>
+      <div class="kpi">
+        <span>Disco</span>
+        <b>{{ host()["disk_pct"] ?? "—" }}%</b>
+        <small>{{ host()["disk_used_gb"] }}/{{ host()["disk_total_gb"] }} GiB</small>
+      </div>
+      <div class="kpi" [class.hot]="nearCeiling().length">
+        <span>Near ceiling</span>
+        <b>{{ nearCeiling().length ? nearCeiling().join(", ") : "ok" }}</b>
+      </div>
+    </section>
+
+    <section class="block charts">
+      <div>
+        <h2>Load (60 min)</h2>
+        <svg viewBox="0 0 220 48" class="spark" aria-hidden="true">
+          <path [attr.d]="sparkPath('load')" fill="none" stroke="currentColor" stroke-width="1.5" />
+        </svg>
+      </div>
+      <div>
+        <h2>RAM % (60 min)</h2>
+        <svg viewBox="0 0 220 48" class="spark" aria-hidden="true">
+          <path [attr.d]="sparkPath('host_mem')" fill="none" stroke="currentColor" stroke-width="1.5" />
+        </svg>
+      </div>
+    </section>
+
+    <section class="block">
+      <header class="block-head">
+        <h2>Contenedores vs presupuesto</h2>
+        <p>CPU% Docker (100% = 1 core) y memoria vs límites compose Admin/KVM8.</p>
+      </header>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Servicio</th>
+              <th>CPU%</th>
+              <th>Budget CPU</th>
+              <th>Mem MiB</th>
+              <th>Budget GiB</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of containers(); track c["container"]) {
+              <tr [class.hot]="c['near_ceiling']">
+                <td>{{ c["compose_service"] }}</td>
+                <td>{{ c["cpu_pct"] ?? "—" }}</td>
+                <td>{{ c["budget_cpus"] ?? "—" }}</td>
+                <td>{{ c["mem_used_mb"] ?? "—" }}</td>
+                <td>{{ c["budget_mem_gb"] ?? "—" }}</td>
+                <td>{{ c["near_ceiling"] ? "techo" : "ok" }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6">Sin docker.sock / métricas aún (¿TESIS_HOST_METRICS=1?).</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <article class="block">
+        <h2>Compare inflight</h2>
+        <ul class="plain">
+          <li>S4 {{ inflight()["compare_s4_inflight"] }}/{{ inflight()["compare_s4_inflight_max"] }} (wait {{ inflight()["compare_s4_waiting"] }})</li>
+          <li>CPU/S5 {{ inflight()["compare_cpu_inflight"] }}/{{ inflight()["compare_cpu_inflight_max"] }} (wait {{ inflight()["compare_cpu_waiting"] }})</li>
+          <li>LLM {{ inflight()["compare_llm_inflight"] }}/{{ inflight()["compare_llm_inflight_max"] }}</li>
+        </ul>
+        <h3>Colas Redis</h3>
+        <ul class="plain">
+          @for (k of ["s4", "pruning", "llmlingua", "summarization"]; track k) {
+            <li>{{ k }}: {{ queues()[k] ?? "—" }}</li>
+          }
+        </ul>
+      </article>
+
+      <article class="block">
+        <h2>Ops 1h</h2>
+        @if (opsSummary(); as sum) {
+          <div class="ops-chips">
+            <span class="chip">{{ sum["total"] }} líneas</span>
+            <span class="chip chip-err">{{ sum["error_count"] }} ERROR</span>
+            <span class="chip chip-warn">{{ sum["warn_count"] }} WARN</span>
+          </div>
+        } @else {
+          <p class="note">Loki sin summary (¿OBS arriba?).</p>
+        }
+        <h3>Últimos corr_id con ERROR</h3>
+        <ul class="plain">
+          @for (f of failedCorr(); track f["corr_id"]) {
+            <li>
+              <a [routerLink]="['/administracion/trazas']" [queryParams]="{ corr_id: f['corr_id'], hours: 1 }">
+                {{ f["corr_id"] }}
+              </a>
+              · {{ f["compose_service"] }} · {{ f["msg"] }}
+            </li>
+          } @empty {
+            <li>Sin errores con corr_id en la última hora.</li>
+          }
+        </ul>
+      </article>
+    </section>
+  </div>
+</app-page-frame>

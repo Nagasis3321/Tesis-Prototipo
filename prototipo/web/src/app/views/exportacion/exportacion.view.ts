@@ -169,17 +169,17 @@ export class ExportacionViewComponent implements OnInit {
     {
       id: "ops-logs",
       title: "Logs de infraestructura (ops)",
-      lead: "Stdout/stderr de contenedores vía Loki. Informe optimizado con timestamp, servicio, level, corr_id y mensaje. Usá el filtro de servicio y el formato compacto/full.",
+      lead: "Loki + host metrics. CSV con role/family/job_id/duration_ms. Preset errors_only=true para solo ERROR+WARN.",
       modules: [
         {
           id: "ops-ventanas",
           title: "Ventanas temporales (contenedores)",
-          lead: "Descarga CSV consolidada de api, workers, web, postgres y redis. Topes por ventana para no saturar el API.",
+          lead: "Descarga CSV consolidada del stack. Topes por ventana para no saturar el API.",
           files: [
             {
               name: "ops-logs-24h.csv",
               label: "Ops · 24 horas",
-              detail: "Hasta 50k líneas. Columnas: timestamp, compose_service, container, level, corr_id, msg[, line].",
+              detail: "Hasta 50k líneas. Incluye duration_ms, family, job_id, phase.",
             },
             {
               name: "ops-logs-8h.csv",
@@ -199,12 +199,39 @@ export class ExportacionViewComponent implements OnInit {
             {
               name: "ops-logs-20m.csv",
               label: "Ops · 20 minutos",
-              detail: "Hasta 10k líneas — útil para un incidente reciente.",
+              detail: "Hasta 10k líneas — incidente reciente.",
             },
             {
               name: "ops-logs.csv",
               label: "Ops reciente (~1 h)",
-              detail: "Ventana corta por defecto. Ideal para adjuntar al corte con formato compacto.",
+              detail: "Ventana corta. Sumá errors_only=true desde Trazas.",
+            },
+          ],
+        },
+        {
+          id: "host-pack",
+          title: "Host + bitácora",
+          lead: "Telemetría CPU/RAM y paquete zip para el corte de tesis.",
+          files: [
+            {
+              name: "host-metrics-1h.csv",
+              label: "Host metrics · 1 h",
+              detail: "Samples Redis ring: load, mem, cpu/mem por contenedor, near_ceiling.",
+            },
+            {
+              name: "host-metrics-20m.csv",
+              label: "Host metrics · 20 m",
+              detail: "Ventana corta alineada a ops-logs-20m.",
+            },
+            {
+              name: "incidente.md",
+              label: "Corte de incidente (Markdown)",
+              detail: "Summary + top errores + timeline corr_id + snapshot CPU/RAM.",
+            },
+            {
+              name: "bitacora-pack.zip",
+              label: "Paquete bitácora",
+              detail: "ops + audit + host-metrics + health + incidente.md.",
             },
           ],
         },
@@ -229,6 +256,13 @@ export class ExportacionViewComponent implements OnInit {
       this.lab.downloadExport(file, {
         service: this.opsService || "all",
         format: this.opsFormat || "full",
+      });
+      return;
+    }
+    if (file.startsWith("host-metrics") || file === "incidente.md" || file === "bitacora-pack.zip") {
+      this.lab.downloadExport(file, {
+        service: this.opsService || "all",
+        hours: 1,
       });
       return;
     }

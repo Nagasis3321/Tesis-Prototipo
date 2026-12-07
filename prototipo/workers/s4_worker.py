@@ -104,10 +104,36 @@ def _consumer_loop(idx: int) -> None:
         from prototipo.core.corr_id import bind_corr_id
 
         with bind_corr_id(str(job.get("corr_id") or "")):
+            t0 = time.perf_counter()
             try:
                 result = _run_retrieve(job)
+                dur = int((time.perf_counter() - t0) * 1000)
+                from prototipo.core.json_logging import log_event
+
+                log_event(
+                    _LOG,
+                    "s4 job done",
+                    job_id=job_id,
+                    family="s4",
+                    phase="S4",
+                    method=str(job.get("method") or "retrieve"),
+                    duration_ms=dur,
+                    compare_id=str(job.get("compare_id") or "") or None,
+                    participant_id=str(job.get("participant_id") or "") or None,
+                )
             except Exception as exc:
-                _LOG.exception("s4 job failed %s", job_id)
+                dur = int((time.perf_counter() - t0) * 1000)
+                from prototipo.core.json_logging import log_event
+
+                log_event(
+                    _LOG,
+                    f"s4 job failed: {type(exc).__name__}",
+                    level=logging.ERROR,
+                    job_id=job_id,
+                    family="s4",
+                    phase="S4",
+                    duration_ms=dur,
+                )
                 result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"[:400]}
             try:
                 q.publish_result(client, job_id, result)
