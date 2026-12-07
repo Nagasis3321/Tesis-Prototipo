@@ -3,6 +3,7 @@ import { RouterLink } from "@angular/router";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
 import { DataTableComponent } from "../../components/data-table/data-table.component";
 import { TipComponent } from "../../components/tip/tip.component";
+import { AdminLabDataService } from "../../admin-lab-data.service";
 import { LabStore } from "../../lab.store";
 import { techniquePanelColumns } from "../../admin-columns";
 import { MethodStat } from "../../lab.types";
@@ -17,6 +18,7 @@ import { TIPS } from "../../metric-tips";
 })
 export class PanelViewComponent implements OnInit {
   protected readonly lab = inject(LabStore);
+  private readonly data = inject(AdminLabDataService);
   protected readonly tips = TIPS;
   protected readonly chips = computed(() => this.lab.tesistaChips());
   protected readonly totals = this.lab.totals;
@@ -26,7 +28,7 @@ export class PanelViewComponent implements OnInit {
   trackMethod = (m: MethodStat, index: number) => m.methodId || index;
 
   ngOnInit(): void {
-    this.lab.refresh();
+    this.data.enter("panel");
   }
 
   alerts(): string[] {

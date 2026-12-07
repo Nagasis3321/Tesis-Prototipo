@@ -12,6 +12,7 @@ export type AdminViewId =
   | "usuarios"
   | "banco"
   | "trazas"
+  | "contextos"
   | "analisis"
   | "exportacion"
   | "hipotesis";
@@ -31,6 +32,7 @@ type Loader<T> = () => {
 const PULSE_MS = 45_000;
 const BUNDLE_STALE_MS = 5 * 60_000;
 const AGG_STALE_MS = 3 * 60_000;
+const VIEW_STALE_MS = 3 * 60_000;
 
 /**
  * Recurso con carga diferida + multicast.
@@ -143,9 +145,8 @@ export class DeferredResource<T> {
  * this.data.decision.watch().subscribe({ next: (d) => this.payload.set(d) });
  * ```
  *
- * - `enter(vista)`: prioriza lo visible y prefetch paralelo del resto.
- * - Cada `DeferredResource.watch()` es suscribible y diferido.
- * - Pulso ~45s con `/stats` (solo revalida agregados si el corte cambió).
+ * - `enter(vista)`: carga solo esa vista vía `/admin/views/{id}` (+ pulse `/stats`).
+ * - Sin prefetch agresivo de Análisis/BI/bundle al entrar a cualquier pantalla.
  */
 @Injectable({ providedIn: "root" })
 export class AdminLabDataService {
@@ -159,14 +160,26 @@ export class AdminLabDataService {
   private lastTotalsFp = "";
   private bundleFetchedAt = 0;
   private bundleLoading = false;
+  private activeView: AdminViewId = "panel";
+  private readonly viewFetchedAt = new Map<AdminViewId, number>();
+  private readonly viewLoading = new Set<AdminViewId>();
 
   /** Decision board (Análisis de datos). */
   readonly decision = new DeferredResource<unknown>(
     () => ({
       start: (ok, fail) => {
-        this.http.get<unknown>(`${this.base}/decision`).subscribe({
-          next: (raw) => ok(deepCamel(raw)),
-          error: fail,
+        this.http.get<unknown>(`${this.base}/admin/views/analisis`).subscribe({
+          next: (raw) => {
+            const camel = deepCamel(raw) as { decision?: unknown };
+            this.lab.applyAdminView("analisis", raw);
+            ok(camel.decision ?? camel);
+          },
+          error: () => {
+            this.http.get<unknown>(`${this.base}/decision`).subscribe({
+              next: (legacy) => ok(deepCamel(legacy)),
+              error: fail,
+            });
+          },
         });
       },
     }),
@@ -177,9 +190,25 @@ export class AdminLabDataService {
   readonly exportTables = new DeferredResource<string[]>(
     () => ({
       start: (ok, fail) => {
-        this.http.get<{ tables?: string[] }>(`${this.base}/export/tablas`).subscribe({
-          next: (body) => ok(body.tables ?? []),
-          error: fail,
+        this.http.get<unknown>(`${this.base}/admin/views/exportacion`).subscribe({
+          next: (raw) => {
+            const camel = deepCamel(raw) as { tables?: string[] };
+            this.lab.applyAdminView("exportacion", raw);
+            if (Array.isArray(camel.tables)) {
+              ok(camel.tables);
+              return;
+            }
+            this.http.get<{ tables?: string[] }>(`${this.base}/export/tablas`).subscribe({
+              next: (body) => ok(body.tables ?? []),
+              error: fail,
+            });
+          },
+          error: () => {
+            this.http.get<{ tables?: string[] }>(`${this.base}/export/tablas`).subscribe({
+              next: (body) => ok(body.tables ?? []),
+              error: fail,
+            });
+          },
         });
       },
     }),
@@ -203,6 +232,28 @@ export class AdminLabDataService {
       res = new DeferredResource<unknown>(
         () => ({
           start: (ok, fail) => {
+            // Slice agregado materializado cuando no hay filtros; detalle filtrado vía dashboard.
+            if (!key) {
+              this.http.get<unknown>(`${this.base}/admin/views/hipotesis`).subscribe({
+                next: (raw) => {
+                  this.lastResearchKey.set(key);
+                  this.lab.applyAdminView("hipotesis", raw);
+                  ok(deepCamel(raw));
+                },
+                error: () => {
+                  this.http
+                    .get<unknown>(`${this.base}/research/dashboard`, { params: params || {} })
+                    .subscribe({
+                      next: (legacy) => {
+                        this.lastResearchKey.set(key);
+                        ok(deepCamel(legacy));
+                      },
+                      error: fail,
+                    });
+                },
+              });
+              return;
+            }
             this.http
               .get<unknown>(`${this.base}/research/dashboard`, { params: params || {} })
               .subscribe({
@@ -223,23 +274,24 @@ export class AdminLabDataService {
 
   /**
    * Entrar a una vista admin.
-   * 1) Prioridad: payload de esa vista.
-   * 2) Background paralelo: el resto queda listo al navegar.
+   * Solo prioriza la vista visible + pulse de stats; sin prefetch global.
    */
   enter(view: AdminViewId): void {
     if (!this.auth.hasAccess() && !this.auth.hasRefresh()) {
       return;
     }
+    this.activeView = view;
     if (!this.bootStarted) {
       this.bootStarted = true;
       this.phase.set("priority");
       this.runPriority(view);
-      queueMicrotask(() => this.runBackground(view));
       this.ensurePulse();
+      this.phase.set("ready");
       return;
     }
+    this.phase.set("priority");
     this.runPriority(view);
-    queueMicrotask(() => this.runBackground(view));
+    this.phase.set("ready");
   }
 
   /** Atajos Observable (misma semántica que `resource.watch()`). */
@@ -255,7 +307,7 @@ export class AdminLabDataService {
     return this.exportTables.watch(force);
   }
 
-  /** Bundle completo (usuarios/trazas). Diferido y con TTL largo. */
+  /** Bundle completo (solo bajo demanda explícita). */
   ensureBundle(force = false): void {
     if (!this.auth.hasAccess() && !this.auth.hasRefresh()) {
       return;
@@ -290,17 +342,27 @@ export class AdminLabDataService {
     }
     this.bundleFetchedAt = 0;
     this.bundleLoading = false;
+    this.viewFetchedAt.clear();
     this.bootStarted = true;
+    this.activeView = view;
     this.phase.set("priority");
     this.runPriority(view, true);
-    queueMicrotask(() => this.runBackground(view, true));
+    this.phase.set("ready");
   }
 
   private runPriority(view: AdminViewId, force = false): void {
     this.fetchStats();
-    this.lab.refreshMetrics();
 
     switch (view) {
+      case "panel":
+        this.fetchAdminView("panel", force);
+        break;
+      case "usuarios":
+      case "banco":
+      case "trazas":
+      case "contextos":
+        this.fetchAdminView(view, force);
+        break;
       case "analisis":
         this.decision.prefetch(force);
         break;
@@ -310,32 +372,40 @@ export class AdminLabDataService {
       case "exportacion":
         this.exportTables.prefetch(force);
         break;
-      case "usuarios":
-      case "trazas":
-        this.ensureBundle(force);
-        break;
       default:
         break;
     }
+
+    if (view === "trazas") {
+      this.lab.refreshAudit();
+      this.lab.refreshBlockedIps();
+    }
   }
 
-  private runBackground(view: AdminViewId, force = false): void {
-    this.phase.set("background");
-    if (view !== "analisis") {
-      this.decision.prefetch(force);
+  private fetchAdminView(view: AdminViewId, force = false): void {
+    const fetched = this.viewFetchedAt.get(view) || 0;
+    const stale = Date.now() - fetched > VIEW_STALE_MS;
+    if (!force && fetched && !stale) {
+      return;
     }
-    if (view !== "hipotesis") {
-      this.research().prefetch(force);
+    if (this.viewLoading.has(view)) {
+      return;
     }
-    if (view !== "exportacion") {
-      this.exportTables.prefetch(force);
-    }
-    if (view !== "usuarios" && view !== "trazas") {
-      this.ensureBundle(force);
-    }
-    this.lab.refreshAudit();
-    this.lab.refreshBlockedIps();
-    this.phase.set("ready");
+    this.viewLoading.add(view);
+    this.http.get<unknown>(`${this.base}/admin/views/${view}`).subscribe({
+      next: (payload) => {
+        this.lab.applyAdminView(view, payload);
+        this.viewFetchedAt.set(view, Date.now());
+        this.viewLoading.delete(view);
+      },
+      error: () => {
+        this.viewLoading.delete(view);
+        // Fallback puntual: usuarios/trazas históricos dependían del bundle.
+        if (view === "usuarios" || view === "trazas" || view === "banco") {
+          this.ensureBundle(force);
+        }
+      },
+    });
   }
 
   private fetchStats(): void {
@@ -363,7 +433,7 @@ export class AdminLabDataService {
     this.pulseTimer = setInterval(() => this.pulse(), PULSE_MS);
   }
 
-  /** Pulso corto: solo /stats. Si hay delta, revalida agregados (no el bundle). */
+  /** Pulso corto: solo /stats. Si hay delta, revalida la vista activa. */
   private pulse(): void {
     if (!this.auth.hasAccess() && !this.auth.hasRefresh()) {
       return;
@@ -384,14 +454,9 @@ export class AdminLabDataService {
         }
         this.lastPulseAt.set(Date.now());
         if (changed) {
-          this.pulseNote.set("Hay datos nuevos → actualizando Análisis/BI en background");
-          this.decision.invalidate();
-          this.decision.prefetch(true);
-          const key = this.lastResearchKey();
-          const res = this.researchByKey.get(key) || this.research();
-          res.invalidate();
-          res.prefetch(true);
-          this.lab.refreshMetrics();
+          this.pulseNote.set("Hay datos nuevos → actualizando vista activa");
+          this.viewFetchedAt.delete(this.activeView);
+          this.runPriority(this.activeView, true);
         } else {
           this.pulseNote.set("Sin cambios en el corte");
         }

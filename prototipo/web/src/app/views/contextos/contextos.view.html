@@ -1,0 +1,323 @@
+<app-page-frame
+  kicker="Admin · Contextos"
+  title="Contextos por consulta"
+  lead="Izquierda: consultas de más nueva a más vieja. Derecha: lectura en orden S4 (RAG) → S5 → enviado al LLM."
+  [chips]="chips()"
+  [wide]="true"
+  [fill]="true"
+>
+  <div actions>
+    <button type="button" class="btn" (click)="toggleUsersOnly()">
+      {{ usersOnly() ? "Solo usuarios" : "Todas" }}
+    </button>
+    <button type="button" class="btn" (click)="reloadList()" [disabled]="loadingList()">
+      {{ loadingList() ? "Cargando…" : "Recargar" }}
+    </button>
+  </div>
+
+  <div class="split">
+    <section class="pane list-pane" aria-label="Consultas recientes">
+      <header class="pane-head">
+        <h2>Consultas</h2>
+        <p>{{ filteredConsultations().length }} · más nuevas arriba</p>
+      </header>
+      <label class="field search">
+        <span>Buscar</span>
+        <input
+          type="search"
+          name="search"
+          [ngModel]="search()"
+          (ngModelChange)="onSearch($event)"
+          placeholder="Pregunta, usuario o id…"
+        />
+      </label>
+      @if (listError()) {
+        <p class="err">{{ listError() }}</p>
+      } @else if (loadingList() && !consultations().length) {
+        <p class="note">Cargando consultas…</p>
+      } @else if (!filteredConsultations().length) {
+        <p class="note">No hay consultas con estos filtros.</p>
+      } @else {
+        <ul class="q-list">
+          @for (row of filteredConsultations(); track row.consultationId) {
+            <li>
+              <button
+                type="button"
+                class="q-item"
+                [class.on]="selectedId() === row.consultationId"
+                (click)="selectConsultation(row)"
+              >
+                <span class="q-text">{{ row.question || "(sin pregunta)" }}</span>
+                <span class="q-meta">{{ rowMeta(row) }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="pane detail-pane" aria-label="Pipeline de contextos">
+      <header class="pane-head">
+        <h2>Contexto de consulta:</h2>
+        @if (detail(); as card) {
+          <p class="question">{{ card.question }}</p>
+          <p class="sub">
+            {{ card.participantId || "sin usuario" }} · {{ formatAt(card.at) }}
+            @if (card.conversationId) {
+              · conv {{ card.conversationId }}
+            }
+          </p>
+        } @else {
+          <p>Seleccioná una consulta.</p>
+        }
+      </header>
+
+      @if (detailError()) {
+        <p class="err">{{ detailError() }}</p>
+      }
+
+      @if (loadingDetail()) {
+        <p class="note">Cargando contextos…</p>
+      }
+
+      @if (detail(); as card) {
+        <div class="tech-bar" role="tablist" aria-label="Etapa">
+          <button
+            type="button"
+            class="chip"
+            role="tab"
+            [class.on]="view() === 's4'"
+            [attr.aria-selected]="view() === 's4'"
+            (click)="selectView('s4')"
+          >
+            S4 completo
+          </button>
+          @for (tech of card.techniques; track tech.techniqueId) {
+            <button
+              type="button"
+              class="chip"
+              role="tab"
+              [class.on]="view() === tech.techniqueId"
+              [attr.aria-selected]="view() === tech.techniqueId"
+              (click)="selectView(tech.techniqueId)"
+            >
+              S5 {{ techLabel(tech.techniqueId) }}
+            </button>
+          }
+        </div>
+
+        <div class="pipeline" tabindex="0">
+          @if (view() === "s4") {
+            <article class="block">
+              <header class="block-head">
+                <h3>1 · Pregunta → qué busca S4</h3>
+                <p>
+                  Términos de tema extraídos de la pregunta (raíces). Las secciones se puntúan por estos
+                  términos: en el título pesan ×4, en el cuerpo ×1; nombres de organismo casi no pesan.
+                </p>
+              </header>
+              <div class="facts">
+                @if (card.s4Meta.topicTerms.length) {
+                  <span class="fact-label">Términos</span>
+                  @for (term of card.s4Meta.topicTerms; track term) {
+                    <mark class="term">{{ term }}</mark>
+                  }
+                }
+                @if (card.s4Meta.intent) {
+                  <span class="fact">intent {{ card.s4Meta.intent }}</span>
+                }
+                @if (card.s4Meta.domain) {
+                  <span class="fact">dominio {{ card.s4Meta.domain }}</span>
+                }
+                @if (card.s4Meta.charsPre != null) {
+                  <span class="fact">
+                    {{ num(card.s4Meta.charsPre) }} → {{ num(card.s4Meta.charsPost) }} caracteres
+                  </span>
+                }
+              </div>
+              @if (card.s4Meta.topicMiss) {
+                <p class="warn">
+                  Ninguna sección contiene los términos de la pregunta: S4 devolvió lo más cercano, revisar
+                  si la KB cubre el tema.
+                </p>
+              }
+              @if (!hasProvenance()) {
+                <p class="note">
+                  Consulta anterior a la procedencia por sección: se muestran los pasajes sin documento ni sección.
+                </p>
+              }
+            </article>
+
+            @if (card.s4Meta.docs.length) {
+              <article class="block">
+                <header class="block-head">
+                  <h3>2 · Documentos recuperados (BM25 + FAISS → RRF)</h3>
+                  <p>
+                    Cada PDF de la KB es un documento. El retrieve elige documentos; luego S4 parte cada uno en
+                    secciones y se queda con las que responden.
+                  </p>
+                </header>
+                <table class="docs">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Documento</th>
+                      <th>RRF</th>
+                      <th>Léxico</th>
+                      <th>Vector</th>
+                      <th>Secciones</th>
+                      <th>Elegidas</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (doc of card.s4Meta.docs; track doc.docRank) {
+                      <tr [class.unused]="!doc.picked.length">
+                        <td>{{ doc.docRank }}</td>
+                        <td>{{ doc.source || "—" }}</td>
+                        <td>{{ num(doc.rrfScore, 4) }}</td>
+                        <td>{{ doc.lexRank != null ? "#" + doc.lexRank : "—" }}</td>
+                        <td>{{ doc.vecRank != null ? "#" + doc.vecRank : "—" }}</td>
+                        <td>{{ num(doc.nSections) }}</td>
+                        <td>{{ doc.picked.length ? doc.picked.join(" · ") : "ninguna" }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </article>
+            }
+
+            <article class="block">
+              <header class="block-head">
+                <h3>3 · Contexto S4 por sección (entrada de todas las técnicas S5)</h3>
+                <p>En amarillo, las palabras que coinciden con los términos de la pregunta.</p>
+              </header>
+              @for (item of s4Highlighted(); track $index) {
+                <section class="passage">
+                  <header class="passage-head">
+                    <span class="src">{{ passageLabel(item.passage, $index) }}</span>
+                    @if (item.passage.sectionScore != null) {
+                      <span class="fact">puntaje {{ num(item.passage.sectionScore, 1) }}</span>
+                    }
+                    @if (item.passage.matchedTerms.length) {
+                      <span class="fact">coincide: {{ item.passage.matchedTerms.join(", ") }}</span>
+                    }
+                    @if (item.passage.truncated) {
+                      <span class="fact warn-fact">recortada</span>
+                    }
+                  </header>
+                  <pre class="body">@for (seg of item.segments; track $index) {<span [class.hit]="seg.hit">{{ seg.text }}</span>}</pre>
+                </section>
+              } @empty {
+                <pre class="body">{{ blockText(card.s4Retrieved, "Sin contexto S4/RAG guardado.") }}</pre>
+              }
+            </article>
+          } @else {
+           @if (activeTechnique(); as tech) {
+            @if (activeDoc(); as doc) {
+              <article class="block technique-doc">
+                <header class="block-head">
+                  <h3>{{ techName(tech.techniqueId) }} <span class="tech-id">({{ tech.techniqueId }})</span></h3>
+                  <p><strong>Qué hace:</strong> {{ doc.what }}</p>
+                  <p><strong>Qué deberías ver:</strong> {{ doc.expect }}</p>
+                </header>
+              </article>
+            }
+
+            <article class="block">
+              <header class="block-head">
+                <h3>1 · S4 → S5: qué quitó la técnica, por sección</h3>
+                <p>
+                  <span class="legend keep">conservado</span>
+                  <span class="legend del">eliminado</span>
+                  <span class="legend add">agregado / reescrito (no estaba en S4)</span>
+                </p>
+                <p class="meta-line">
+                  @if (tech.tokensPre != null || tech.tokensPost != null) {
+                    tokens {{ tech.tokensPre ?? "—" }} → {{ tech.tokensPost ?? "—" }}
+                  }
+                  @if (tech.crPct != null) {
+                    · CR {{ num(tech.crPct, 1) }} %
+                  }
+                  · compresión {{ ms(tech.timings["reduceMs"] ?? tech.tCompMs) }}
+                </p>
+                @if (tech.focusWarnings.length) {
+                  <p class="warn">Avisos: {{ tech.focusWarnings.join(", ") }}</p>
+                }
+              </header>
+              @if (s5Diff(); as diff) {
+                <div class="facts">
+                  <span class="fact">palabras S4 {{ diff.words }}</span>
+                  <span class="fact keep-fact">conservadas {{ diff.kept }} ({{ pct(diff.kept, diff.words) }})</span>
+                  <span class="fact del-fact">eliminadas {{ diff.removed }} ({{ pct(diff.removed, diff.words) }})</span>
+                  <span class="fact add-fact">agregadas {{ diff.added }}</span>
+                </div>
+                @for (group of diff.groups; track group.index) {
+                  <section class="passage">
+                    <header class="passage-head">
+                      <span class="src">{{ group.label }}</span>
+                      <span class="fact">conserva {{ pct(group.kept, group.words) }}</span>
+                      @if (group.removed) {
+                        <span class="fact del-fact">−{{ group.removed }}</span>
+                      }
+                      @if (group.added) {
+                        <span class="fact add-fact">+{{ group.added }}</span>
+                      }
+                      @if (group.words && !group.kept) {
+                        <span class="fact warn-fact">sección descartada entera</span>
+                      }
+                    </header>
+                    <pre class="body diff">@for (seg of group.segments; track $index) {<span [class]="'d-' + seg.kind">{{ seg.text }}</span>}</pre>
+                  </section>
+                }
+              } @else {
+                <pre class="body">{{ blockText(tech.compressedContextRaw, "Sin texto post-técnica S5.") }}</pre>
+              }
+            </article>
+
+            <article class="block">
+              <header class="block-head">
+                <h3>2 · Enviado al LLM</h3>
+                @if (sentDiff(); as sd) {
+                  <p>
+                    Difiere del post-técnica: el empaquetado aplicó foco o fallback
+                    (−{{ sd.removed }} / +{{ sd.added }} palabras).
+                  </p>
+                } @else {
+                  <p>Igual al texto post-técnica.</p>
+                }
+                <p class="meta-line">enviado a t0 + {{ ms(tech.timings["llmSendFromT0Ms"]) }}</p>
+              </header>
+              @if (sentDiff(); as sd) {
+                <pre class="body diff">@for (seg of sd.groups[0].segments; track $index) {<span [class]="'d-' + seg.kind">{{ seg.text }}</span>}</pre>
+              } @else {
+                <pre class="body">{{ blockText(tech.compressedContext, "Sin texto enviado al LLM.") }}</pre>
+              }
+            </article>
+
+            <article class="block">
+              <header class="block-head">
+                <h3>3 · Respuesta</h3>
+                <p class="meta-line">
+                  @if (llmLine(tech)) {
+                    {{ llmLine(tech) }} ·
+                  }
+                  LLM {{ ms(tech.timings["llmMs"] ?? tech.tInfMs) }} · respuesta a t0 +
+                  {{ ms(tech.timings["answerFromT0Ms"]) }}
+                </p>
+                @if (tech.llmFallback) {
+                  <p class="warn">Respondió el fallback extractivo, no el LLM: la respuesta no refleja la técnica.</p>
+                }
+              </header>
+              <pre class="body">{{ blockText(tech.answer, "Sin respuesta guardada.") }}</pre>
+            </article>
+           } @else {
+            <p class="note">Esta consulta no tiene técnicas S5 guardadas.</p>
+           }
+          }
+        </div>
+      } @else if (!loadingDetail() && !detailError()) {
+        <p class="note">Elegí una consulta de la lista.</p>
+      }
+    </section>
+  </div>
+</app-page-frame>

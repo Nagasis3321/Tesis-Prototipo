@@ -14,6 +14,7 @@ proyecto:
 
 entrypoints:
   agentes: "shared/AGENTS.md"
+  lab_kvm8: "shared/processes/lab-kvm8-obligatorio.md"
   humano: "shared/README.md"
   colaboracion: "README.md"
   cambios: "Cambios/README.md"
@@ -23,6 +24,14 @@ entrypoints:
   realizado: "shared/seguimiento/realizado.yaml"
 
 recursos:
+  - id: proceso-lab-kvm8-obligatorio
+    path: shared/processes/lab-kvm8-obligatorio.md
+    tipo: proceso
+    descripcion: DOCUMENTACIÓN IMPORTANTE PARA AGENTES — OBLIGATORIA. Lab exclusivo Hostinger KVM8 (189.24.33.28); excepción solo con IP/host explícito del usuario
+    estado: activo
+    obligatorio_para_agentes: true
+    prioridad_lectura: 0
+
   - id: anteproyecto-meta
     path: shared/anteproyecto/meta.yaml
     tipo: meta

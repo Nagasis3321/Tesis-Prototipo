@@ -8,11 +8,12 @@
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
-  min-height: 0;
   min-width: 0;
   gap: 0.75rem;
   padding: 0.65rem 0.9rem 0.9rem;
-  overflow: auto;
+  /* Un solo scroller (page-frame): si overflow:auto acá, la rueda del mouse
+     sobre tabs/fórmulas no mueve la tabla y parece que “faltan” los cálculos. */
+  overflow: visible;
 }
 
 .block {

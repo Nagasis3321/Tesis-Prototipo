@@ -1,10 +1,8 @@
-"""Limita threads de BLAS/torch para no saturar CPU con 3 brazos compare.
+"""Limita threads de BLAS/torch para no saturar CPU con N brazos compare.
 
-Sin esto, LLMLingua-2 + pruning en paralelo pelean por núcleos y alargan
-T_comp (paquete B/C de latencia). No cambia algoritmos ni salidas S5.
-
-Bajo el lock heavy (una sola S5 a la vez) se puede subir a
-`TESIS_TORCH_HEAVY_THREADS` para aprovechar KVM8 sin pelear entre brazos.
+En modo paralelo (varios heavies), base y heavy deben ser iguales (p. ej. 2/2)
+para no pelear `torch.set_num_threads` a nivel proceso. El boost solo aplica
+si TESIS_TORCH_HEAVY_THREADS > base (perfil single-user).
 """
 
 from __future__ import annotations
@@ -16,6 +14,7 @@ from typing import Iterator
 
 _LOG = logging.getLogger(__name__)
 _APPLIED = False
+_CURRENT = 2
 
 
 def _thread_budget() -> int:
@@ -28,23 +27,23 @@ def _thread_budget() -> int:
 
 
 def _heavy_thread_budget() -> int:
-    """Hilos durante S5 pesado (lock global = sin pelea entre técnicas)."""
+    """Hilos durante S5 pesado. Default = base (sin boost global agresivo)."""
     raw = (os.environ.get("TESIS_TORCH_HEAVY_THREADS") or "").strip()
     base = _thread_budget()
     if raw.isdigit():
-        return max(base, min(int(raw), 8))
-    # Sin override: usar más núcleos si el host tiene holgura (KVM8).
-    try:
-        cpus = int(os.cpu_count() or base)
-    except Exception:
-        cpus = base
-    # Deja 1–2 vCPU a Postgres/Redis/nginx; tope 6.
-    return max(base, min(6, max(1, cpus - 2)))
+        # Permite == base; no forzar max(base, …) que reintroduciría pelea.
+        return max(1, min(int(raw), 8))
+    return base
+
+
+def effective_torch_threads() -> int:
+    """Threads efectivos actuales (para metrics_json)."""
+    return int(_CURRENT)
 
 
 def apply_inference_thread_limits() -> int:
     """Idempotente. Llama al arranque del API (antes de cargar modelos)."""
-    global _APPLIED
+    global _APPLIED, _CURRENT
     n = _thread_budget()
     if _APPLIED:
         return n
@@ -56,6 +55,7 @@ def apply_inference_thread_limits() -> int:
         import torch
 
         torch.set_num_threads(n)
+        _CURRENT = n
         if hasattr(torch, "set_num_interop_threads"):
             try:
                 torch.set_num_interop_threads(max(1, min(n, 2)))
@@ -75,24 +75,29 @@ def apply_inference_thread_limits() -> int:
 
 @contextmanager
 def heavy_s5_thread_boost() -> Iterator[int]:
-    """Sube torch threads solo mientras corre S5 pesado (bajo lock)."""
+    """Sube torch threads solo si HEAVY > base (perfil 1 usuario)."""
+    global _CURRENT
     base = _thread_budget()
     heavy = _heavy_thread_budget()
     if heavy <= base:
+        _CURRENT = base
         yield base
         return
     try:
         import torch
 
         torch.set_num_threads(heavy)
+        _CURRENT = heavy
         _LOG.debug("runtime_threads: heavy boost %s→%s", base, heavy)
         yield heavy
     except Exception:
+        _CURRENT = base
         yield base
     finally:
         try:
             import torch
 
             torch.set_num_threads(base)
+            _CURRENT = base
         except Exception:
             pass

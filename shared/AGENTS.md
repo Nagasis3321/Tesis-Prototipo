@@ -2,10 +2,24 @@
 
 **Fuente de verdad para agentes.** Este directorio (`shared/`) es la Project Memory Layer (PML) del TFC de Isaac Lorenzo Terleski y Daniel Mauricio Velázquez.
 
+## DOCUMENTACIÓN IMPORTANTE PARA AGENTES — OBLIGATORIA
+
+### 0) Lab = exclusivamente KVM8
+
+**Normativo:** `processes/lab-kvm8-obligatorio.md` (+ reglas `.cursor/rules/lab-kvm8-obligatorio.mdc` y `vps-hostinger-acceso.mdc`).
+
+- El **único lab** para deploy, medición, browser tests, logs y compose es el **Hostinger KVM8**: `isaac@189.24.33.28` (8 vCPU / 32 GB).
+- URL: `https://tesis.ibstudio.tech`. Repo en host: `~/Tesis-Prototipo`. Perfil: `TESIS_COMPOSE_KVM8=1`.
+- **Prohibido** usar el legacy `72.61.47.236` (u otro VPS chico) como lab, o “parchear a la baja” el compose KVM8.
+- Si el usuario dice “el VPS” / “el lab” / “Hostinger” → interpretar **KVM8**, **salvo** que indique **explícitamente** otra IP/host.
+
+Sin esa excepción explícita, **todo trabajo remoto de lab es solo KVM8**.
+
 ## Regla de entrada obligatoria
 
 **ANTES de trabajar**, leé:
 
+0. `shared/processes/lab-kvm8-obligatorio.md` — **lab exclusivo KVM8** (arriba)
 1. `shared/AGENTS.md` (este archivo)
 2. `shared/index.yaml` — índice machine-readable de recursos
 3. `shared/seguimiento/pendiente.yaml` + `shared/seguimiento/board.md` — **qué falta / foco actual**
@@ -36,7 +50,7 @@
 | Código ElMisio | `elmisio/estado-actual.md` | Arquitectura, Docker, riesgos Git, planes |
 | Prototipo modular | `../prototipo/README.md` | Puertos S1–S7, patrones, adapters de bibliotecas |
 | Estado del proyecto | `state/current.yaml` | Fase actual, blockers |
-| Procesos | `processes/` | Flujos operativos entre agentes |
+| Procesos | `processes/` | Flujos operativos entre agentes (incluye **lab-kvm8-obligatorio**) |
 | Plantillas | `templates/` | Change entries, handoffs, mover seguimiento |
 | Colaboración (fuera de shared/) | `../README.md`, `../Cambios/` | Cómo levantar ElMisio + auditoría diaria |
 

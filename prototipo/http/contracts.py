@@ -236,6 +236,11 @@ class CompareArmStatsOut(BaseModel):
     heavy_wait_ms: Optional[int] = None
     queue_wait_ms: Optional[int] = None
     ragas: Optional[dict[str, Any]] = None
+    # Tres capas literales (post-elección / revisión).
+    retrieved_context: Optional[list[str]] = None
+    compressed_context_raw: Optional[str] = None
+    compressed_context: Optional[str] = None
+    focus_warnings: Optional[list[str]] = None
 
 
 class CompareResponse(BaseModel):

@@ -43,7 +43,7 @@ Contrato público:
 | `POST /v1/chat` | S1–S4 (sin armar prompt) |
 | `POST /v1/compare` / `…/stream` | Compare ciego A/B/C |
 | `GET /v1/libraries` / `/v1/health` | Inventario y salud |
-| Lab admin JWT | Participantes, stats, auditoría |
+| Lab admin JWT | Participantes, stats, auditoría; vistas `/v1/lab/admin/views/*` (Redis→archivo) |
 
 Técnicas: catálogo en `prototipo/compression/catalog/` + secuencias en `prototipo/compression/sequences/` + motores en `prototipo/compression/modules/`.
 
@@ -72,7 +72,7 @@ docker compose -f prototipo/deploy/docker-compose.yml up --build
 - UI: http://localhost:4200  
 - API: http://localhost:8000/v1/health  
 
-VPS: `prototipo/deploy/VPS-V1.md` + `bash ~/Tesis-Prototipo/prototipo/deploy/scripts/vps_update.sh`.
+VPS / lab: **solo Hostinger KVM8** (`189.24.33.28`) — normativo `shared/processes/lab-kvm8-obligatorio.md`. Update: `bash ~/Tesis-Prototipo/prototipo/deploy/scripts/vps_update.sh`.
 
 ---
 

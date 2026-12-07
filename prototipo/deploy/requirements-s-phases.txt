@@ -13,9 +13,12 @@ tiktoken>=0.7.0
 llmlingua>=0.2.2
 nltk>=3.8
 
-# S6 — APIs de generación (opt-in generate=true; Claude si hay ANTHROPIC_API_KEY)
+# S6 — APIs de generación (Claude y/o Gemini; cascade en resolve_runtime_llm)
 openai>=1.40.0
 anthropic>=0.40.0
+google-genai>=1.0.0
+# google-genai 3.x exige tenacity<9.2
+tenacity>=8.2.3,<9.2.0
 
 # S7 — evaluación
 # ragas/instructor tienden a subir transformers a 5.x y datasets a 5.x.
@@ -32,8 +35,10 @@ tokenizers>=0.21.0,<0.23.0
 datasets>=2.14.0,<3.0.0
 
 # S7 — cache caliente del agente gestor de datos (opcional en runtime; fallback memoria)
-sqlalchemy>=2.0.0
+# Pin <2.1: sqlalchemy 2.1 tira dialecto psycopg3 (paquete `psycopg`) y rompe db_ok.
+sqlalchemy>=2.0.0,<2.1
 psycopg2-binary>=2.9.9
 redis>=5.0.0
+
 # Telemetría host por traza (ops_metrics); opcional pero recomendada en VPS.
 psutil>=5.9.0

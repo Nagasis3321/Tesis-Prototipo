@@ -18,10 +18,15 @@ import {
   SessionOffered,
   SessionTurn,
 } from "../../participant-session.store";
-import { mergeSessionTurns, turnsFromTraces as turnsFromTraceRows } from "../../session-from-traces";
+import {
+  canonicalizeOptionLabels,
+  mergeSessionTurns,
+  turnsFromTraces as turnsFromTraceRows,
+} from "../../session-from-traces";
 import { methodLabel, methodShortLabel } from "../../method-label";
 import { campaignMethodsForTurn, methodFitsCompression } from "../../campaign-methods";
 import { normalizeRagas } from "../../ragas-normalize";
+import { displayAnswer } from "../../text-display";
 
 interface QueryEntry {
   index: number;
@@ -449,8 +454,81 @@ export class ResumenViewComponent implements OnInit, OnDestroy {
   }
 
   private enrichTurn(turn: SessionTurn, index: number): SessionTurn {
-    const withWinner = this.enrichFromWinnerTrace(turn);
+    const withMessages = this.hydrateOptionsFromMessages(turn, index);
+    const withWinner = this.enrichFromWinnerTrace(withMessages);
     return this.fillMissingMethods(withWinner, index);
+  }
+
+  /**
+   * Si el turno quedó con 1–2 opciones (labels duplicados o merge agresivo) pero el
+   * mensaje assistant aún tiene las 3 respuestas, reconstruye A/B/C desde ahí.
+   */
+  private hydrateOptionsFromMessages(turn: SessionTurn, index: number): SessionTurn {
+    const current = canonicalizeOptionLabels(this.optionsOf(turn));
+    const messages = this.session.messages();
+    let userCount = 0;
+    let assistantOpts: Array<{ label?: string; answer?: string }> | null = null;
+    for (const msg of messages) {
+      if (msg.role === "user") {
+        userCount += 1;
+        continue;
+      }
+      if (msg.role === "assistant" && userCount - 1 === index) {
+        assistantOpts = msg.options || null;
+        break;
+      }
+    }
+    const fromAsst = (assistantOpts || [])
+      .map((opt) => ({
+        label: (opt.label || "").trim().toUpperCase(),
+        answer: displayAnswer(opt.answer || ""),
+      }))
+      .filter((opt) => opt.answer && opt.answer !== "—");
+    if (fromAsst.length <= current.length) {
+      if (
+        current.length === (turn.options || []).length &&
+        current.every((opt, i) => opt.label === turn.options?.[i]?.label)
+      ) {
+        return turn;
+      }
+      return { ...turn, options: current };
+    }
+    const relabeled = canonicalizeOptionLabels(
+      fromAsst.slice(0, 3).map((opt, i) => {
+        const prior = current[i];
+        return {
+          label: opt.label || ["A", "B", "C"][i],
+          answer: opt.answer,
+          methodId: prior?.methodId ?? null,
+          ragas: prior?.ragas ?? null,
+          tokensIn: prior?.tokensIn ?? null,
+          tokensOut: prior?.tokensOut ?? null,
+          latencyMs: prior?.latencyMs ?? null,
+          retrieveMs: prior?.retrieveMs ?? null,
+          reduceMs: prior?.reduceMs ?? null,
+          reduceDoneFromT0Ms: prior?.reduceDoneFromT0Ms ?? null,
+          llmSendFromT0Ms: prior?.llmSendFromT0Ms ?? null,
+          llmMs: prior?.llmMs ?? null,
+          answerFromT0Ms: prior?.answerFromT0Ms ?? null,
+          tokensReceived: prior?.tokensReceived ?? null,
+          tokensReducedTo: prior?.tokensReducedTo ?? null,
+          tokensCut: prior?.tokensCut ?? null,
+          processingSpeedTokS: prior?.processingSpeedTokS ?? null,
+          compressionRatio: prior?.compressionRatio ?? null,
+          costClaudeUsd: prior?.costClaudeUsd ?? null,
+          costGroqUsd: prior?.costGroqUsd ?? null,
+        } satisfies SessionOffered;
+      }),
+    );
+    const chosenAnswer = (turn.answer || "").trim();
+    const choice =
+      turn.choice && relabeled.some((opt) => opt.label === turn.choice)
+        ? turn.choice
+        : relabeled.find((opt) => (opt.answer || "").trim() === chosenAnswer)?.label ||
+          turn.choice ||
+          relabeled[0]?.label ||
+          "";
+    return { ...turn, options: relabeled, choice };
   }
 
   /** Completa methodId de A/B/C con trazas del lab y, si hace falta, la terna rotada del turno. */

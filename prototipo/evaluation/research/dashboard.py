@@ -24,7 +24,9 @@ from prototipo.evaluation.research.taxonomy import (
 )
 
 SCHEMA = "tesis.research.dashboard.v1"
-HARDWARE_DEFAULT = "VPS Hostinger 4 vCPU / 8 GB RAM — CPU-only"
+HARDWARE_DEFAULT = (
+    "Hostinger KVM8 · topología modular (API 1.6CPU/4g + workers S4×2/prune/LL/summ)"
+)
 DIVERGENCE_THRESHOLD = 0.35
 
 
@@ -826,6 +828,56 @@ def dashboard(
     }
 
 
+def _context_blob(item: dict[str, Any]) -> tuple[str, str, str, list[str]]:
+    """(retrieved, compressed_raw, compressed_sent, focus_warnings)."""
+    original = ""
+    cret = item.get("retrieved_context")
+    if isinstance(cret, list):
+        original = "\n\n".join(str(part) for part in cret if part)
+    elif cret:
+        original = str(cret)
+    compressed = str(item.get("compressed_context") or "")
+    extras = item.get("extras") if isinstance(item.get("extras"), dict) else {}
+    context_raw = str(
+        extras.get("context_raw")
+        or item.get("compressed_context_raw")
+        or ""
+    )
+    warnings = list(extras.get("focus_warnings") or item.get("focus_warnings") or [])
+    return original, context_raw, compressed, [str(w) for w in warnings]
+
+
+def _column_from_item(item: dict[str, Any]) -> dict[str, Any]:
+    original, context_raw, compressed, warnings = _context_blob(item)
+    return {
+        "score_id": item.get("score_id"),
+        "technique_id": item.get("technique_id"),
+        "participant_id": item.get("participant_id"),
+        "conversation_id": item.get("conversation_id"),
+        "compare_run_id": item.get("compare_run_id"),
+        "trace_id": item.get("trace_id"),
+        "at": item.get("at"),
+        "retrieved_context": original,
+        "compressed_context_raw": context_raw,
+        "compressed_context": compressed,
+        "focus_warnings": warnings,
+        "deleted_tokens": deleted_spans(original, compressed)[:80],
+        "answer": item.get("answer"),
+        "tokens_pre": item.get("tokens_pre"),
+        "tokens_post": item.get("tokens_post"),
+        "cr_pct": item.get("cr_pct"),
+        "t_comp_ms": item.get("t_comp_ms"),
+        "t_inf_ms": item.get("t_inf_ms"),
+        "faithfulness": item.get("faithfulness"),
+        "answer_relevancy": item.get("answer_relevancy"),
+        "likert_overall": item.get("likert_overall"),
+    }
+
+
+def _at_sort_key(row: dict[str, Any]) -> str:
+    return str(row.get("at") or "")
+
+
 def side_by_side(
     query_hash_value: str,
     techniques: Optional[str | list[str]] = None,
@@ -856,51 +908,44 @@ def side_by_side(
         if tech and item.get("technique_id") not in tech:
             continue
         matches.append(item)
-    matches.sort(key=lambda row: (0 if row.get("technique_id") == IDENTITY_ID else 1, str(row.get("technique_id"))))
-    if tech:
-        ordered = []
-        by_id = {m["technique_id"]: m for m in matches}
-        for tid in tech:
-            if tid in by_id:
-                ordered.append(by_id[tid])
-        matches = ordered
-    else:
-        matches = matches[:3]
     if not matches:
         return None
-    columns = []
-    for item in matches:
-        original = ""
-        cret = item.get("retrieved_context")
-        if isinstance(cret, list):
-            original = "\n\n".join(str(part) for part in cret if part)
-        elif cret:
-            original = str(cret)
-        compressed = str(item.get("compressed_context") or "")
-        columns.append(
-            {
-                "technique_id": item.get("technique_id"),
-                "retrieved_context": original,
-                "compressed_context": compressed,
-                "deleted_tokens": deleted_spans(original, compressed)[:80],
-                "answer": item.get("answer"),
-                "tokens_pre": item.get("tokens_pre"),
-                "tokens_post": item.get("tokens_post"),
-                "cr_pct": item.get("cr_pct"),
-                "t_comp_ms": item.get("t_comp_ms"),
-                "t_inf_ms": item.get("t_inf_ms"),
-                "faithfulness": item.get("faithfulness"),
-                "answer_relevancy": item.get("answer_relevancy"),
-                "likert_overall": item.get("likert_overall"),
-            }
-        )
-    first = matches[0]
+    # Todas las ocasiones (más reciente primero) — cada compare puede variar.
+    occasions_src = sorted(matches, key=_at_sort_key, reverse=True)
+    occasions = [_column_from_item(item) for item in occasions_src]
+
+    # columns: una por técnica (sin duplicar nombres). Preferir la más reciente.
+    by_tech: dict[str, dict[str, Any]] = {}
+    for item in occasions_src:
+        tid = str(item.get("technique_id") or IDENTITY_ID)
+        if tid not in by_tech:
+            by_tech[tid] = item
+    if tech:
+        ordered = [by_tech[tid] for tid in tech if tid in by_tech]
+    else:
+        ordered = sorted(
+            by_tech.values(),
+            key=lambda row: (
+                0 if row.get("technique_id") == IDENTITY_ID else 1,
+                str(row.get("technique_id") or ""),
+            ),
+        )[:3]
+    columns = [_column_from_item(item) for item in ordered]
+    technique_ids: list[str] = []
+    for item in occasions_src:
+        tid = str(item.get("technique_id") or "").strip()
+        if tid and tid not in technique_ids:
+            technique_ids.append(tid)
+
+    first = occasions_src[0]
     return {
         "schema": "tesis.research.side_by_side.v1",
         "query_hash": wanted,
         "question": first.get("question"),
         "organismo": first.get("organismo"),
         "doc_typology_label": first.get("doc_typology_label"),
+        "technique_ids": technique_ids,
+        "occasions": occasions,
         "columns": columns,
     }
 
@@ -932,4 +977,236 @@ def inspect_instance(score_id: str, *, session=None) -> Optional[dict[str, Any]]
         human=_human_index(snapshot),
     )
     item["schema"] = "tesis.research.inspect.v1"
+    extras = item.get("extras") if isinstance(item.get("extras"), dict) else {}
+    cret = item.get("retrieved_context")
+    if isinstance(cret, list):
+        retrieved_joined = "\n\n".join(str(part) for part in cret if part)
+    else:
+        retrieved_joined = str(cret or "")
+    item["context_layers"] = {
+        "retrieved_context": retrieved_joined,
+        "compressed_context_raw": str(
+            extras.get("context_raw") or item.get("compressed_context_raw") or ""
+        ),
+        "compressed_context": str(item.get("compressed_context") or ""),
+        "focus_warnings": list(
+            extras.get("focus_warnings") or item.get("focus_warnings") or []
+        ),
+    }
     return item
+
+
+def _consultation_id(item: dict[str, Any]) -> str:
+    return str(
+        item.get("compare_run_id")
+        or item.get("run_id")
+        or item.get("score_id")
+        or ""
+    ).strip()
+
+
+def _retrieved_text(item: dict[str, Any]) -> str:
+    original, _, _, _ = _context_blob(item)
+    return original
+
+
+def list_consultations(
+    *,
+    limit: int = 100,
+    offset: int = 0,
+    users_only: bool = False,
+    session=None,
+) -> dict[str, Any]:
+    """Consultas recientes (compare/run), más nuevas primero."""
+    lim = max(1, min(int(limit or 100), 500))
+    off = max(0, int(offset or 0))
+    with _session_scope(session) as sess:
+        raw = _load_score_dicts(sess, limit=20_000)
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for row in raw:
+        if users_only and not str(row.get("participant_id") or "").strip():
+            continue
+        cid = _consultation_id(row)
+        if not cid:
+            continue
+        groups.setdefault(cid, []).append(row)
+    stubs: list[dict[str, Any]] = []
+    for cid, items in groups.items():
+        items_sorted = sorted(items, key=_at_sort_key, reverse=True)
+        first = items_sorted[0]
+        tech_ids: list[str] = []
+        has_s4 = False
+        has_s5 = False
+        for item in items_sorted:
+            tid = str(item.get("technique_id") or "").strip()
+            if tid and tid not in tech_ids:
+                tech_ids.append(tid)
+            if _retrieved_text(item).strip():
+                has_s4 = True
+            original, raw_ctx, sent, _ = _context_blob(item)
+            if (raw_ctx or sent or original).strip() and tid != IDENTITY_ID:
+                has_s5 = True
+            elif (raw_ctx or sent).strip():
+                has_s5 = True
+        stubs.append(
+            {
+                "consultation_id": cid,
+                "compare_run_id": first.get("compare_run_id") or None,
+                "run_id": first.get("run_id") or None,
+                "participant_id": first.get("participant_id") or None,
+                "conversation_id": first.get("conversation_id") or None,
+                "question": first.get("question") or "",
+                "query_hash": first.get("query_hash") or "",
+                "at": first.get("at") or "",
+                "technique_ids": tech_ids,
+                "n_techniques": len(tech_ids),
+                "has_s4": has_s4,
+                "has_s5": has_s5,
+            }
+        )
+    stubs.sort(key=lambda row: str(row.get("at") or ""), reverse=True)
+    page = stubs[off : off + lim]
+    return {
+        "schema": "tesis.research.consultations.v1",
+        "n": len(stubs),
+        "limit": lim,
+        "offset": off,
+        "users_only": bool(users_only),
+        "rows": page,
+    }
+
+
+def consultation_contexts(
+    consultation_id: str,
+    *,
+    session=None,
+) -> Optional[dict[str, Any]]:
+    """S4 (RAG) + S5 por técnica para una consulta de usuario (compare/run)."""
+    wanted = (consultation_id or "").strip()
+    if not wanted:
+        return None
+    with _session_scope(session) as sess:
+        raw = _load_score_dicts(sess, limit=20_000)
+    matches = [row for row in raw if _consultation_id(row) == wanted]
+    if not matches:
+        # Fallback: comparar solo por compare_run_id o run_id sueltos.
+        matches = [
+            row
+            for row in raw
+            if str(row.get("compare_run_id") or "").strip() == wanted
+            or str(row.get("run_id") or "").strip() == wanted
+        ]
+    if not matches:
+        return None
+    matches.sort(
+        key=lambda row: (
+            0 if str(row.get("technique_id") or "") == IDENTITY_ID else 1,
+            int(row.get("order_index") or 0),
+            str(row.get("technique_id") or ""),
+        )
+    )
+    first = max(matches, key=_at_sort_key)
+    s4_text = ""
+    s4_tokens_pre = None
+    for item in matches:
+        text = _retrieved_text(item)
+        if text.strip():
+            s4_text = text
+            s4_tokens_pre = item.get("tokens_pre")
+            break
+    s4_passages: list[dict[str, Any]] = []
+    s4_meta: dict[str, Any] = {}
+    for item in matches:
+        extras = item.get("extras") if isinstance(item.get("extras"), dict) else {}
+        passages = extras.get("s4_passages")
+        if isinstance(passages, list) and passages:
+            s4_passages = [_s4_passage_out(p) for p in passages if isinstance(p, dict)]
+            s4_meta = dict(extras.get("s4_meta") or {})
+            break
+    if not s4_passages:
+        s4_passages = [
+            _s4_passage_out({"text": text, "rank": i + 1})
+            for i, text in enumerate(_retrieved_list(matches))
+        ]
+    techniques: list[dict[str, Any]] = []
+    seen_tech: set[str] = set()
+    for item in matches:
+        tid = str(item.get("technique_id") or IDENTITY_ID)
+        if tid in seen_tech:
+            continue
+        seen_tech.add(tid)
+        col = _column_from_item(item)
+        techniques.append(
+            {
+                "score_id": col.get("score_id"),
+                "technique_id": tid,
+                "participant_id": col.get("participant_id"),
+                "at": col.get("at"),
+                "answer": col.get("answer") or "",
+                "compressed_context_raw": col.get("compressed_context_raw") or "",
+                "compressed_context": col.get("compressed_context") or "",
+                "focus_warnings": list(col.get("focus_warnings") or []),
+                "deleted_tokens": list(col.get("deleted_tokens") or []),
+                "tokens_pre": col.get("tokens_pre"),
+                "tokens_post": col.get("tokens_post"),
+                "cr_pct": col.get("cr_pct"),
+                "t_comp_ms": col.get("t_comp_ms"),
+                "t_inf_ms": col.get("t_inf_ms"),
+                "faithfulness": col.get("faithfulness"),
+                "answer_relevancy": col.get("answer_relevancy"),
+                "timings": dict(extras_of(item).get("timings") or {}),
+                "llm_provider": extras_of(item).get("llm_provider"),
+                "llm_model": extras_of(item).get("llm_model"),
+                "llm_fallback": extras_of(item).get("llm_fallback"),
+                "judge_engine": extras_of(item).get("engine"),
+            }
+        )
+    return {
+        "schema": "tesis.research.consultation.v1",
+        "consultation_id": wanted,
+        "compare_run_id": first.get("compare_run_id") or None,
+        "run_id": first.get("run_id") or None,
+        "participant_id": first.get("participant_id") or None,
+        "conversation_id": first.get("conversation_id") or None,
+        "question": first.get("question") or "",
+        "query_hash": first.get("query_hash") or "",
+        "at": first.get("at") or "",
+        "s4": {
+            "retrieved_context": s4_text,
+            "tokens_pre": s4_tokens_pre,
+            "passages": s4_passages,
+            "meta": s4_meta,
+        },
+        "techniques": techniques,
+    }
+
+
+def extras_of(item: dict[str, Any]) -> dict[str, Any]:
+    extras = item.get("extras")
+    return extras if isinstance(extras, dict) else {}
+
+
+def _retrieved_list(matches: list[dict[str, Any]]) -> list[str]:
+    for item in matches:
+        ret = item.get("retrieved_context")
+        if not isinstance(ret, list) or not ret:
+            ret = extras_of(item).get("retrieved_context")
+        if isinstance(ret, list) and ret:
+            return [str(t) for t in ret if str(t or "").strip()]
+    return []
+
+
+def _s4_passage_out(p: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "rank": p.get("rank"),
+        "text": str(p.get("text") or ""),
+        "source": p.get("source") or p.get("category"),
+        "section_title": p.get("section_title"),
+        "section_score": p.get("section_score"),
+        "matched_terms": list(p.get("matched_terms") or []),
+        "doc_rank": p.get("doc_rank"),
+        "rrf_score": p.get("rrf_score"),
+        "lex_rank": p.get("lex_rank"),
+        "vec_rank": p.get("vec_rank"),
+        "truncated": bool(p.get("truncated")),
+    }

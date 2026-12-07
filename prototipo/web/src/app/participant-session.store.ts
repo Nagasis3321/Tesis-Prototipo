@@ -32,6 +32,10 @@ export interface SessionOffered {
   compressionRatio?: number | null;
   costClaudeUsd?: number | null;
   costGroqUsd?: number | null;
+  retrievedContext?: string[] | null;
+  compressedContextRaw?: string | null;
+  compressedContext?: string | null;
+  focusWarnings?: string[] | null;
 }
 
 export interface SessionTurn {

@@ -1,0 +1,1477 @@
+{
+  "generated_at": "2026-12-02T23:21:01.675640+00:00",
+  "meta": {
+    "wave_id": "sust15m-20261202-231349",
+    "base": "https://tesis.ibstudio.tech/api",
+    "duration_min": 5.0,
+    "rate_min": 6,
+    "rate_max": 12,
+    "repeat_ratio": 0.45,
+    "hot_questions": [
+      "¿Qué trámites relacionados con el DNI se pueden realizar?",
+      "¿Qué servicios y trámites ofrece la Municipalidad de Posadas?",
+      "¿Cómo puedo contactar a la Municipalidad de Posadas?"
+    ],
+    "techniques": [
+      "identity",
+      "truncate_chars",
+      "pruning"
+    ],
+    "scheduled": 44,
+    "elapsed_s": 411.69,
+    "seed": 42,
+    "answer_cache_expected": 0,
+    "s5_cache_expected": 1
+  },
+  "counts": {
+    "scheduled": 44,
+    "completed": 44,
+    "ok": 1,
+    "error": 43,
+    "err_rate": 0.9773,
+    "queries_per_min_scheduled_window": 8.8,
+    "queries_per_min_including_drain": 6.41,
+    "queries_per_min_effective": 8.8,
+    "by_kind": {
+      "first_hot": 3,
+      "repeat_hot": 18,
+      "unique": 23
+    }
+  },
+  "final_times": {
+    "compare_wall_ms": {
+      "n": 1,
+      "mean": 25727.0,
+      "p50": 25727.0,
+      "p95": 25727.0,
+      "max": 25727.0
+    },
+    "elapsed_s": 411.69
+  },
+  "techniques": {
+    "rerank_then_llmlingua2": {
+      "retrieve_ms": {
+        "n": 1,
+        "mean": 12.0,
+        "p50": 12.0,
+        "p95": 12.0
+      },
+      "reduce_ms": {
+        "n": 1,
+        "mean": 23452.0,
+        "p50": 23452.0,
+        "p95": 23452.0
+      },
+      "llm_ms": {
+        "n": 1,
+        "mean": 1674.0,
+        "p50": 1674.0,
+        "p95": 1674.0
+      },
+      "answer_from_t0_ms": {
+        "n": 1,
+        "mean": 25546.0,
+        "p50": 25546.0,
+        "p95": 25546.0
+      },
+      "heavy_wait_ms": {
+        "n": 1,
+        "mean": 0.0,
+        "p50": 0.0,
+        "p95": 0.0
+      }
+    },
+    "pruning": {
+      "retrieve_ms": {
+        "n": 1,
+        "mean": 12.0,
+        "p50": 12.0,
+        "p95": 12.0
+      },
+      "reduce_ms": {
+        "n": 1,
+        "mean": 25.0,
+        "p50": 25.0,
+        "p95": 25.0
+      },
+      "llm_ms": {
+        "n": 1,
+        "mean": 1631.0,
+        "p50": 1631.0,
+        "p95": 1631.0
+      },
+      "answer_from_t0_ms": {
+        "n": 1,
+        "mean": 2051.0,
+        "p50": 2051.0,
+        "p95": 2051.0
+      },
+      "heavy_wait_ms": {
+        "n": 1,
+        "mean": 0.0,
+        "p50": 0.0,
+        "p95": 0.0
+      }
+    },
+    "truncate_chars": {
+      "retrieve_ms": {
+        "n": 1,
+        "mean": 12.0,
+        "p50": 12.0,
+        "p95": 12.0
+      },
+      "reduce_ms": {
+        "n": 1,
+        "mean": 402.0,
+        "p50": 402.0,
+        "p95": 402.0
+      },
+      "llm_ms": {
+        "n": 1,
+        "mean": 2095.0,
+        "p50": 2095.0,
+        "p95": 2095.0
+      },
+      "answer_from_t0_ms": {
+        "n": 1,
+        "mean": 2524.0,
+        "p50": 2524.0,
+        "p95": 2524.0
+      },
+      "heavy_wait_ms": {
+        "n": 1,
+        "mean": 0.0,
+        "p50": 0.0,
+        "p95": 0.0
+      }
+    }
+  },
+  "cache": {
+    "s5_from_cache_true": 1,
+    "s5_from_cache_n": 3,
+    "s5_from_cache_rate": 0.3333,
+    "hot_heavy_reduce_ms_first": {
+      "n": 0,
+      "mean": null,
+      "p50": null
+    },
+    "hot_heavy_reduce_ms_repeat": {
+      "n": 0,
+      "mean": null,
+      "p50": null
+    },
+    "note": "repeat_hot usa el mismo texto de pregunta con participant_id distinto"
+  },
+  "host": {
+    "enabled": true,
+    "n_samples": 35,
+    "ncpu": 8,
+    "cpu_pct_p50": 95.29,
+    "cpu_pct_p95": 100.416,
+    "cpu_pct_max_seen": 101.01,
+    "cpu_norm_p50": 11.91125,
+    "cpu_norm_p95": 12.552,
+    "cpu_norm_max_seen": 12.62625,
+    "mem_pct_p95": 99.51599999999999,
+    "mem_pct_max_seen": 100.0,
+    "loadavg_last": "1.05 0.94 0.59",
+    "restart_baseline": 0,
+    "restart_max": 2,
+    "cpu_sustained_over_max": false,
+    "restart_detected": true,
+    "oom_suspected": false,
+    "samples": [
+      {
+        "ts": 1796253231.9400885,
+        "cpu_pct": 0.21,
+        "cpu_norm_pct": 0.02625,
+        "ncpu": 8,
+        "mem_pct": 65.37,
+        "mem": {
+          "raw": "1.961GiB / 3GiB",
+          "used": "1.961GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.31 0.46 0.30",
+        "mem_mb_host": "32100,6276,25823",
+        "restart_count": 0,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253243.9641492,
+        "cpu_pct": 99.37,
+        "cpu_norm_pct": 12.42125,
+        "ncpu": 8,
+        "mem_pct": 78.67,
+        "mem": {
+          "raw": "2.36GiB / 3GiB",
+          "used": "2.36GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.39 0.47 0.31",
+        "mem_mb_host": "32100,6522,25577",
+        "restart_count": 0,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253256.0097017,
+        "cpu_pct": 89.64,
+        "cpu_norm_pct": 11.205,
+        "ncpu": 8,
+        "mem_pct": 81.64,
+        "mem": {
+          "raw": "2.449GiB / 3GiB",
+          "used": "2.449GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.49 0.49 0.32",
+        "mem_mb_host": "32100,6791,25308",
+        "restart_count": 0,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253268.072778,
+        "cpu_pct": 61.27,
+        "cpu_norm_pct": 7.65875,
+        "ncpu": 8,
+        "mem_pct": 75.5,
+        "mem": {
+          "raw": "2.265GiB / 3GiB",
+          "used": "2.265GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.60 0.52 0.33",
+        "mem_mb_host": "32100,6606,25493",
+        "restart_count": 0,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253280.0059593,
+        "cpu_pct": 99.61,
+        "cpu_norm_pct": 12.45125,
+        "ncpu": 8,
+        "mem_pct": 94.16,
+        "mem": {
+          "raw": "2.825GiB / 3GiB",
+          "used": "2.825GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.66 0.53 0.34",
+        "mem_mb_host": "32100,7006,25093",
+        "restart_count": 0,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253292.1438134,
+        "cpu_pct": 67.42,
+        "cpu_norm_pct": 8.4275,
+        "ncpu": 8,
+        "mem_pct": 99.95,
+        "mem": {
+          "raw": "2.999GiB / 3GiB",
+          "used": "2.999GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.72 0.55 0.34",
+        "mem_mb_host": "32100,7234,24865",
+        "restart_count": 0,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253305.0560803,
+        "cpu_pct": 99.8,
+        "cpu_norm_pct": 12.475,
+        "ncpu": 8,
+        "mem_pct": 74.22,
+        "mem": {
+          "raw": "2.227GiB / 3GiB",
+          "used": "2.227GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.78 0.57 0.35",
+        "mem_mb_host": "32100,6357,25742",
+        "restart_count": 0,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253317.0168996,
+        "cpu_pct": 95.29,
+        "cpu_norm_pct": 11.91125,
+        "ncpu": 8,
+        "mem_pct": 78.94,
+        "mem": {
+          "raw": "2.368GiB / 3GiB",
+          "used": "2.368GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.96 0.62 0.37",
+        "mem_mb_host": "32100,6509,25590",
+        "restart_count": 0,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253328.9667141,
+        "cpu_pct": 79.58,
+        "cpu_norm_pct": 9.9475,
+        "ncpu": 8,
+        "mem_pct": 81.8,
+        "mem": {
+          "raw": "2.454GiB / 3GiB",
+          "used": "2.454GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.97 0.64 0.38",
+        "mem_mb_host": "32100,6611,25489",
+        "restart_count": 0,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253341.032289,
+        "cpu_pct": 94.57,
+        "cpu_norm_pct": 11.82125,
+        "ncpu": 8,
+        "mem_pct": 81.28,
+        "mem": {
+          "raw": "2.438GiB / 3GiB",
+          "used": "2.438GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.97 0.65 0.39",
+        "mem_mb_host": "32100,6569,25530",
+        "restart_count": 0,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253353.0528069,
+        "cpu_pct": 99.97,
+        "cpu_norm_pct": 12.49625,
+        "ncpu": 8,
+        "mem_pct": 80.58,
+        "mem": {
+          "raw": "2.417GiB / 3GiB",
+          "used": "2.417GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.98 0.67 0.40",
+        "mem_mb_host": "32100,6564,25535",
+        "restart_count": 0,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253364.9936333,
+        "cpu_pct": 99.32,
+        "cpu_norm_pct": 12.415,
+        "ncpu": 8,
+        "mem_pct": 81.96,
+        "mem": {
+          "raw": "2.459GiB / 3GiB",
+          "used": "2.459GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.98 0.68 0.41",
+        "mem_mb_host": "32100,7006,25093",
+        "restart_count": 0,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253377.0056322,
+        "cpu_pct": 88.56,
+        "cpu_norm_pct": 11.07,
+        "ncpu": 8,
+        "mem_pct": 88.08,
+        "mem": {
+          "raw": "2.643GiB / 3GiB",
+          "used": "2.643GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.99 0.69 0.41",
+        "mem_mb_host": "32100,7351,24748",
+        "restart_count": 0,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253388.980807,
+        "cpu_pct": 97.76,
+        "cpu_norm_pct": 12.22,
+        "ncpu": 8,
+        "mem_pct": 12.98,
+        "mem": {
+          "raw": "398.8MiB / 3GiB",
+          "used": "398.8MiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.99 0.71 0.42",
+        "mem_mb_host": "32100,5038,27061",
+        "restart_count": 1,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253400.9921315,
+        "cpu_pct": 91.03,
+        "cpu_norm_pct": 11.37875,
+        "ncpu": 8,
+        "mem_pct": 45.94,
+        "mem": {
+          "raw": "1.378GiB / 3GiB",
+          "used": "1.378GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.99 0.72 0.43",
+        "mem_mb_host": "32100,6079,26020",
+        "restart_count": 1,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253412.9329128,
+        "cpu_pct": 101.01,
+        "cpu_norm_pct": 12.62625,
+        "ncpu": 8,
+        "mem_pct": 78.94,
+        "mem": {
+          "raw": "2.368GiB / 3GiB",
+          "used": "2.368GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.00 0.73 0.44",
+        "mem_mb_host": "32100,6632,25467",
+        "restart_count": 1,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253424.9894924,
+        "cpu_pct": 90.76,
+        "cpu_norm_pct": 11.345,
+        "ncpu": 8,
+        "mem_pct": 84.94,
+        "mem": {
+          "raw": "2.548GiB / 3GiB",
+          "used": "2.548GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.00 0.74 0.45",
+        "mem_mb_host": "32100,7053,25046",
+        "restart_count": 1,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253436.9506965,
+        "cpu_pct": 99.24,
+        "cpu_norm_pct": 12.405,
+        "ncpu": 8,
+        "mem_pct": 99.33,
+        "mem": {
+          "raw": "2.98GiB / 3GiB",
+          "used": "2.98GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.00 0.75 0.45",
+        "mem_mb_host": "32100,7129,24970",
+        "restart_count": 1,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253448.9564629,
+        "cpu_pct": 98.19,
+        "cpu_norm_pct": 12.27375,
+        "ncpu": 8,
+        "mem_pct": 81.99,
+        "mem": {
+          "raw": "2.46GiB / 3GiB",
+          "used": "2.46GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.00 0.76 0.46",
+        "mem_mb_host": "32100,6958,25141",
+        "restart_count": 1,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253460.9490626,
+        "cpu_pct": 95.56,
+        "cpu_norm_pct": 11.945,
+        "ncpu": 8,
+        "mem_pct": 83.53,
+        "mem": {
+          "raw": "2.506GiB / 3GiB",
+          "used": "2.506GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.00 0.77 0.47",
+        "mem_mb_host": "32100,6650,25450",
+        "restart_count": 1,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253473.028129,
+        "cpu_pct": 99.99,
+        "cpu_norm_pct": 12.49875,
+        "ncpu": 8,
+        "mem_pct": 90.38,
+        "mem": {
+          "raw": "2.711GiB / 3GiB",
+          "used": "2.711GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.07 0.80 0.48",
+        "mem_mb_host": "32100,6866,25234",
+        "restart_count": 1,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253485.0867722,
+        "cpu_pct": 96.83,
+        "cpu_norm_pct": 12.10375,
+        "ncpu": 8,
+        "mem_pct": 100.0,
+        "mem": {
+          "raw": "3GiB / 3GiB",
+          "used": "3GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.06 0.81 0.49",
+        "mem_mb_host": "32100,7172,24927",
+        "restart_count": 1,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253497.1475594,
+        "cpu_pct": 94.89,
+        "cpu_norm_pct": 11.86125,
+        "ncpu": 8,
+        "mem_pct": 83.59,
+        "mem": {
+          "raw": "2.508GiB / 3GiB",
+          "used": "2.508GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.05 0.81 0.50",
+        "mem_mb_host": "32100,7039,25060",
+        "restart_count": 1,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253509.1383674,
+        "cpu_pct": 25.51,
+        "cpu_norm_pct": 3.18875,
+        "ncpu": 8,
+        "mem_pct": 12.92,
+        "mem": {
+          "raw": "396.9MiB / 3GiB",
+          "used": "396.9MiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.59 0.94 0.54",
+        "mem_mb_host": "32100,4487,27613",
+        "restart_count": 2,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253521.0975306,
+        "cpu_pct": 91.0,
+        "cpu_norm_pct": 11.375,
+        "ncpu": 8,
+        "mem_pct": 45.86,
+        "mem": {
+          "raw": "1.376GiB / 3GiB",
+          "used": "1.376GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.50 0.94 0.55",
+        "mem_mb_host": "32100,5450,26649",
+        "restart_count": 2,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253533.1007314,
+        "cpu_pct": 100.36,
+        "cpu_norm_pct": 12.545,
+        "ncpu": 8,
+        "mem_pct": 73.24,
+        "mem": {
+          "raw": "2.197GiB / 3GiB",
+          "used": "2.197GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.38 0.94 0.55",
+        "mem_mb_host": "32100,6332,25767",
+        "restart_count": 2,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253545.2173781,
+        "cpu_pct": 97.29,
+        "cpu_norm_pct": 12.16125,
+        "ncpu": 8,
+        "mem_pct": 73.36,
+        "mem": {
+          "raw": "2.201GiB / 3GiB",
+          "used": "2.201GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.25 0.93 0.55",
+        "mem_mb_host": "32100,6347,25752",
+        "restart_count": 2,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253557.2595127,
+        "cpu_pct": 8.62,
+        "cpu_norm_pct": 1.0775,
+        "ncpu": 8,
+        "mem_pct": 79.89,
+        "mem": {
+          "raw": "2.397GiB / 3GiB",
+          "used": "2.397GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.13 0.91 0.55",
+        "mem_mb_host": "32100,6692,25407",
+        "restart_count": 2,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253569.3679743,
+        "cpu_pct": 0.49,
+        "cpu_norm_pct": 0.06125,
+        "ncpu": 8,
+        "mem_pct": 86.25,
+        "mem": {
+          "raw": "2.587GiB / 3GiB",
+          "used": "2.587GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.95 0.89 0.55",
+        "mem_mb_host": "32100,6894,25205",
+        "restart_count": 2,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253581.3882363,
+        "cpu_pct": 100.43,
+        "cpu_norm_pct": 12.55375,
+        "ncpu": 8,
+        "mem_pct": 77.45,
+        "mem": {
+          "raw": "2.323GiB / 3GiB",
+          "used": "2.323GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.97 0.89 0.55",
+        "mem_mb_host": "32100,6486,25613",
+        "restart_count": 2,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253593.3719206,
+        "cpu_pct": 100.41,
+        "cpu_norm_pct": 12.55125,
+        "ncpu": 8,
+        "mem_pct": 73.61,
+        "mem": {
+          "raw": "2.208GiB / 3GiB",
+          "used": "2.208GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "0.90 0.88 0.55",
+        "mem_mb_host": "32100,6512,25588",
+        "restart_count": 2,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253605.454252,
+        "cpu_pct": 0.19,
+        "cpu_norm_pct": 0.02375,
+        "ncpu": 8,
+        "mem_pct": 73.67,
+        "mem": {
+          "raw": "2.21GiB / 3GiB",
+          "used": "2.21GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.07 0.92 0.57",
+        "mem_mb_host": "32100,6693,25406",
+        "restart_count": 2,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253617.4623172,
+        "cpu_pct": 52.17,
+        "cpu_norm_pct": 6.52125,
+        "ncpu": 8,
+        "mem_pct": 73.87,
+        "mem": {
+          "raw": "2.216GiB / 3GiB",
+          "used": "2.216GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.29 0.97 0.59",
+        "mem_mb_host": "32100,6509,25591",
+        "restart_count": 2,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253629.4476914,
+        "cpu_pct": 96.0,
+        "cpu_norm_pct": 12.0,
+        "ncpu": 8,
+        "mem_pct": 75.17,
+        "mem": {
+          "raw": "2.255GiB / 3GiB",
+          "used": "2.255GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.16 0.95 0.59",
+        "mem_mb_host": "32100,6349,25750",
+        "restart_count": 2,
+        "status": "running",
+        "container": "tesis-api"
+      },
+      {
+        "ts": 1796253641.4197924,
+        "cpu_pct": 1.24,
+        "cpu_norm_pct": 0.155,
+        "ncpu": 8,
+        "mem_pct": 81.74,
+        "mem": {
+          "raw": "2.452GiB / 3GiB",
+          "used": "2.452GiB",
+          "limit": "3GiB"
+        },
+        "loadavg": "1.05 0.94 0.59",
+        "mem_mb_host": "32100,6732,25367",
+        "restart_count": 2,
+        "status": "running",
+        "container": "tesis-api"
+      }
+    ]
+  },
+  "errors_sample": [
+    "profile HTTP 502",
+    "profile HTTP 502",
+    "profile HTTP 502",
+    "profile HTTP 502",
+    "profile HTTP 502",
+    "consent HTTP 502",
+    "identify/invite fail HTTP 0/502",
+    "identify/invite fail HTTP 0/502",
+    "identify/invite fail HTTP 0/502",
+    "identify/invite fail HTTP 502/502",
+    "identify/invite fail HTTP 502/502",
+    "identify/invite fail HTTP 502/502",
+    "identify/invite fail HTTP 502/502",
+    "identify/invite fail HTTP 502/502",
+    "identify/invite fail HTTP 502/502",
+    "identify/invite fail HTTP 502/502",
+    "identify/invite fail HTTP 502/502",
+    "identify/invite fail HTTP 502/502",
+    "identify/invite fail HTTP 502/502",
+    "identify/invite fail HTTP 0/502"
+  ],
+  "results": [
+    {
+      "i": 1,
+      "question": "¿Qué es el IMUSA?",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "profile HTTP 502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 2,
+      "question": "¿Cómo puedo contactar a la Municipalidad de Posadas?",
+      "kind": "first_hot",
+      "ok": false,
+      "errors": [
+        "profile HTTP 502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 3,
+      "question": "¿Qué necesito para renovar la licencia de conducir?",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "profile HTTP 502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 4,
+      "question": "¿Qué servicios y trámites ofrece la Municipalidad de Posadas?",
+      "kind": "first_hot",
+      "ok": false,
+      "errors": [
+        "profile HTTP 502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 5,
+      "question": "¿Cómo puedo contactar a la Municipalidad de Posadas?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "profile HTTP 502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 6,
+      "question": "¿Cómo doy de alta el servicio de luz en EMSA y qué papeles necesito?",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "consent HTTP 502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 7,
+      "question": "¿Cómo saco un turno en un hospital público?",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 0/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 8,
+      "question": "¿Cuáles son las vacunas del calendario de vacunación en Misiones?",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 0/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 9,
+      "question": "¿Cómo tramito el DNI en RENAPER?",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 0/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 10,
+      "question": "¿Qué es el boleto estudiantil provincial?",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 11,
+      "question": "¿Qué necesito para sacar el pasaporte en RENAPER?",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 12,
+      "question": "¿Qué trámites relacionados con el DNI se pueden realizar?",
+      "kind": "first_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 13,
+      "question": "¿Qué servicios y trámites ofrece la Municipalidad de Posadas?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 14,
+      "question": "¿Cómo puedo contactar a la Municipalidad de Posadas?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 15,
+      "question": "¿Qué trámites relacionados con el DNI se pueden realizar?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 16,
+      "question": "¿Qué servicios y trámites ofrece la Municipalidad de Posadas?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 17,
+      "question": "¿Cómo consulto la situación fiscal en ATM con clave fiscal? (variante 17)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 18,
+      "question": "¿Cómo doy de alta el servicio de luz en EMSA y qué papeles necesito? (variante 18)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 19,
+      "question": "¿Qué servicios y trámites ofrece la Municipalidad de Posadas?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 20,
+      "question": "¿Cuáles son las vacunas del calendario de vacunación en Misiones? (variante 20)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 0/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 21,
+      "question": "¿Qué trámites relacionados con el DNI se pueden realizar?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 0/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 22,
+      "question": "¿Qué es el boleto estudiantil provincial? (variante 22)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 500/0"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 23,
+      "question": "¿Qué necesito para sacar el pasaporte en RENAPER? (variante 23)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 0/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 24,
+      "question": "¿Qué trámites relacionados con el DNI se pueden realizar?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 0/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 25,
+      "question": "¿Qué servicios y trámites ofrece la Municipalidad de Posadas?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 0/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 26,
+      "question": "¿Cómo me doy de baja del servicio de luz en EMSA? (variante 26)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 0/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 27,
+      "question": "¿Qué trámites relacionados con el DNI se pueden realizar?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 0/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 28,
+      "question": "¿Dónde saco el certificado de domicilio? (variante 28)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 0/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 29,
+      "question": "¿Cómo consulto la situación fiscal en ATM con clave fiscal? (variante 29)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 30,
+      "question": "¿Qué trámites relacionados con el DNI se pueden realizar?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 31,
+      "question": "¿Qué servicios y trámites ofrece la Municipalidad de Posadas?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 32,
+      "question": "¿Cuáles son las vacunas del calendario de vacunación en Misiones? (variante 32)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 33,
+      "question": "¿Cómo tramito el DNI en RENAPER? (variante 33)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 34,
+      "question": "¿Qué servicios y trámites ofrece la Municipalidad de Posadas?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 35,
+      "question": "¿Cómo puedo contactar a la Municipalidad de Posadas?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 36,
+      "question": "¿Qué trámites relacionados con el DNI se pueden realizar?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 37,
+      "question": "¿Qué es el IMUSA? (variante 37)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 38,
+      "question": "¿Cómo me doy de baja del servicio de luz en EMSA? (variante 38)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 39,
+      "question": "¿Qué trámites relacionados con el DNI se pueden realizar?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 40,
+      "question": "¿Qué servicios y trámites ofrece la Municipalidad de Posadas?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 41,
+      "question": "¿Cómo puedo contactar a la Municipalidad de Posadas?",
+      "kind": "repeat_hot",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 42,
+      "question": "¿Cómo doy de alta el servicio de luz en EMSA y qué papeles necesito? (variante 42)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 43,
+      "question": "¿Cómo saco un turno en un hospital público? (variante 43)",
+      "kind": "unique",
+      "ok": false,
+      "errors": [
+        "identify/invite fail HTTP 502/502"
+      ],
+      "compare_wall_ms": null,
+      "compare_status": null,
+      "conversation_id": null,
+      "participant_id": null,
+      "arms": []
+    },
+    {
+      "i": 44,
+      "question": "¿Cuáles son las vacunas del calendario de vacunación en Misiones? (variante 44)",
+      "kind": "unique",
+      "ok": true,
+      "errors": [],
+      "compare_wall_ms": 25727,
+      "compare_status": 200,
+      "conversation_id": 2433,
+      "participant_id": "P-2138",
+      "arms": [
+        {
+          "label": "A",
+          "technique_id": "rerank_then_llmlingua2",
+          "retrieve_ms": 12,
+          "reduce_ms": 23452,
+          "t_comp_ms": 23452,
+          "llm_ms": 1674,
+          "answer_from_t0_ms": 25546,
+          "latency_ms": 25546,
+          "reduce_done_from_t0_ms": 23872,
+          "llm_send_from_t0_ms": 23872,
+          "s5_from_cache": false,
+          "heavy_wait_ms": 0,
+          "queue_wait_ms": 0,
+          "tokens_received": 5764,
+          "tokens_reduced_to": 1579,
+          "compression_ratio": 0.273941707147814
+        },
+        {
+          "label": "B",
+          "technique_id": "pruning",
+          "retrieve_ms": 12,
+          "reduce_ms": 25,
+          "t_comp_ms": 25,
+          "llm_ms": 1631,
+          "answer_from_t0_ms": 2051,
+          "latency_ms": 2051,
+          "reduce_done_from_t0_ms": 420,
+          "llm_send_from_t0_ms": 420,
+          "s5_from_cache": true,
+          "heavy_wait_ms": 0,
+          "queue_wait_ms": 0,
+          "tokens_received": 5764,
+          "tokens_reduced_to": 2721,
+          "compression_ratio": 0.4720680083275503
+        },
+        {
+          "label": "C",
+          "technique_id": "truncate_chars",
+          "retrieve_ms": 12,
+          "reduce_ms": 402,
+          "t_comp_ms": 402,
+          "llm_ms": 2095,
+          "answer_from_t0_ms": 2524,
+          "latency_ms": 2524,
+          "reduce_done_from_t0_ms": 429,
+          "llm_send_from_t0_ms": 429,
+          "s5_from_cache": false,
+          "heavy_wait_ms": 0,
+          "queue_wait_ms": 0,
+          "tokens_received": 5764,
+          "tokens_reduced_to": 300,
+          "compression_ratio": 0.0520471894517696
+        }
+      ],
+      "choice_status": 200,
+      "choice_wall_ms": 5326,
+      "technique_chosen": "pruning"
+    }
+  ]
+}

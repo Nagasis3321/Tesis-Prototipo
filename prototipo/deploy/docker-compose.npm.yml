@@ -15,7 +15,9 @@ services:
       - ../../ChatBot_ElMisio-GitLab/backend/base_conocimiento_original:/app/ChatBot_ElMisio-GitLab/backend/base_conocimiento_original:ro
       - ../../ChatBot_ElMisio-GitLab/backend/App/faiss_index:/app/ChatBot_ElMisio-GitLab/backend/App/faiss_index
       - ../../ChatBot_ElMisio-GitLab/backend/data:/app/ChatBot_ElMisio-GitLab/backend/data:ro
-      - ../../.hf-cache:/app/.hf-cache
+      # Vistas admin materializadas (Redis solo guarda punteros path/sha).
+      - admin-views:/var/lib/tesis/admin-views
+      # No bind-montar .hf-cache vacío: tapa los pesos baked (rerank/DistilBART).
     ports: !override
       - "127.0.0.1:8000:8000"
     networks:

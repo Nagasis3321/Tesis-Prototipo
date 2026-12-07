@@ -22,6 +22,7 @@ from prototipo.data.ledger import (
     record_compare_choice,
     record_compare_run,
     record_likert_hit,
+    revision_of,
 )
 from prototipo.lab.export import (
     codebook_csv,
@@ -319,6 +320,71 @@ class LabService:
         return data_agent().hot_payload(
             snap, lambda: self._payload(snap, include_alerts=True)
         )
+
+    def stats_payload(self) -> dict[str, Any]:
+        """Resumen liviano del Panel: Redis puntero → archivo; no llama a bundle()."""
+        panel = self.admin_view("panel")
+        return {
+            "totals": panel.get("totals") or {},
+            "methods": panel.get("methods") or [],
+            "users": panel.get("users") or [],
+            "alerts": panel.get("alerts") or [],
+            "revision": panel.get("revision"),
+            "view": "panel",
+        }
+
+    def admin_view(self, view_id: str) -> dict[str, Any]:
+        from prototipo.data.admin_views.index import admin_view_index
+        from prototipo.data.admin_views.materialize import ADMIN_VIEW_IDS, build_view_payload
+
+        key = str(view_id or "").strip().lower()
+        if key not in ADMIN_VIEW_IDS:
+            raise LabError(f"Vista admin desconocida: {view_id}", status_code=404)
+        snap = self.store.snapshot(copy=False)
+        payload, _pointer = admin_view_index().get_or_rebuild(
+            key,
+            snap,
+            lambda: build_view_payload(key, snap, lab_service=self),
+        )
+        return payload
+
+    def admin_view_meta(self, view_id: str) -> dict[str, Any]:
+        from prototipo.data.admin_views.index import admin_view_index
+        from prototipo.data.admin_views.materialize import ADMIN_VIEW_IDS, build_view_payload
+
+        key = str(view_id or "").strip().lower()
+        if key not in ADMIN_VIEW_IDS:
+            raise LabError(f"Vista admin desconocida: {view_id}", status_code=404)
+        snap = self.store.snapshot(copy=False)
+        return admin_view_index().meta_or_rebuild(
+            key,
+            snap,
+            lambda: build_view_payload(key, snap, lab_service=self),
+        )
+
+    def admin_views_index(self) -> dict[str, Any]:
+        """Índice liviano: ids + punteros ya calientes. No materializa las 8 vistas."""
+        from prototipo.data.admin_views.index import admin_view_index
+        from prototipo.data.admin_views.materialize import ADMIN_VIEW_IDS
+
+        snap = self.store.snapshot(copy=False)
+        rev = revision_of(snap)
+        cached = admin_view_index().get_index(rev)
+        if isinstance(cached, dict) and cached.get("views"):
+            return cached
+        views: dict[str, Any] = {}
+        idx = admin_view_index()
+        for view_id in ADMIN_VIEW_IDS:
+            ptr = idx.get_pointer(view_id, rev)
+            if ptr:
+                views[view_id] = ptr
+            else:
+                views[view_id] = {
+                    "view": view_id,
+                    "revision": rev,
+                    "ready": False,
+                }
+        return idx.put_index(rev, views)
 
     def session_bundle(self, participant_id: Optional[str] = None) -> dict[str, Any]:
         # copy=False: el wire state se arma sin mutar el cache; evita deepcopy del ledger.
@@ -1558,7 +1624,9 @@ class LabService:
         justification: str = "",
     ) -> bool:
         matched = self._traces_for_compare(state, person["id"], conversation_id, "")
-        if not matched or not any(row.get("compare_choice") or row.get("likert") for row in matched):
+        # Primera elección o revisión: si ya están los brazos A/B/C, marcar ganador
+        # sin inventar una traza suelta (eso dejaba el resumen con 1 sola opción).
+        if not matched:
             return False
         winner = str(method_id or winner_id or "")
         for row in matched:
@@ -1570,6 +1638,8 @@ class LabService:
             else:
                 row["compare_choice"] = None
                 row["compare_winner_id"] = None
+                if row.get("eval_kind") == "compare":
+                    row["eval_kind"] = None
         return True
 
     def _revise_likert(

@@ -4,19 +4,18 @@
 # Pregunta "qué falta" → leer este archivo + board.md
 
 schema_version: "1.0"
-actualizado: "2026-08-15"
-actualizado_por: "Agente C1 marco"
+actualizado: "2026-12-05"
+actualizado_por: "FASE1 RAG preciso / sync corte 1.2"
 fuente_cronograma: "shared/anteproyecto/tablas/tabla-02-cronograma.yaml"
 
 estado_actual:
-  macro_fase_activa: investigacion
-  foco_id: C1
-  foco_titulo: "Revisión bibliográfica inicial"
-  siguiente_despues_del_foco: C2
+  macro_fase_activa: implementacion_elmisio
+  foco_id: C6-C7
+  foco_titulo: "Prototipo 1.2 + precisión S4 (prep campaña)"
+  siguiente_despues_del_foco: C9
   nota: >
-    Orden operativo pedido: (1) investigación → (2) definición de métodos y bibliotecas
-    → (3) implementación adaptando ElMisio. No saltar a implementación fuerte
-    sin cerrar o avanzar C1–C3/C5.
+    Corte real: prototipo desplegado. C3/C5 documentados (inclusión + protocolo).
+    Falta cerrar smoke VPS de contextos y luego OE5 (campaña). Re-chunk diferido.
 
 macro_fases:
   - id: investigacion

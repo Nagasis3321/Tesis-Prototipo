@@ -1,8 +1,9 @@
-import { Component, computed, inject, signal } from "@angular/core";
+import { Component, OnInit, computed, inject, signal } from "@angular/core";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
 import { DataTableComponent } from "../../components/data-table/data-table.component";
 import { DataTableAction, DataTableColumn } from "../../components/data-table/data-table.types";
 import { TipComponent } from "../../components/tip/tip.component";
+import { AdminLabDataService } from "../../admin-lab-data.service";
 import { LabStore } from "../../lab.store";
 import { UserStat } from "../../lab.types";
 import { TIPS } from "../../metric-tips";
@@ -16,12 +17,17 @@ type UserTab = "included" | "excluded" | "deleted";
   templateUrl: "./usuarios.view.html",
   styleUrl: "./usuarios.view.css",
 })
-export class UsuariosViewComponent {
+export class UsuariosViewComponent implements OnInit {
   protected readonly lab = inject(LabStore);
+  private readonly data = inject(AdminLabDataService);
   protected readonly tips = TIPS;
   protected readonly chips = computed(() => this.lab.tesistaChips());
   protected readonly totals = this.lab.totals;
   protected readonly tab = signal<UserTab>("included");
+
+  ngOnInit(): void {
+    this.data.enter("usuarios");
+  }
 
   protected readonly tabs: Array<{ id: UserTab; label: string; hint: string }> = [
     { id: "included", label: "Incluidos", hint: "Entran al análisis final" },

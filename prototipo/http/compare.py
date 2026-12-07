@@ -50,6 +50,36 @@ def _s4_retrieved_texts(s4: Any) -> list[str]:
     return retrieved_texts(getattr(s4, "candidates", None))
 
 
+def _prepare_s4_shared_context(s4: Any, inbound: IncomingUserPayload) -> tuple[Any, list[str], dict[str, Any]]:
+    """Filtro rivales + intent sobre el C_ret compartido (antes de las 3 S5)."""
+    from prototipo.generation.s4_context_filter import filter_candidates_for_query
+
+    cands = getattr(s4, "candidates", None)
+    mode = ""
+    chunks = list(getattr(cands, "chunks", None) or [])
+    if chunks:
+        mode = str((chunks[0].metadata or {}).get("soft_route_mode") or "")
+    filtered = filter_candidates_for_query(
+        cands,
+        getattr(inbound, "text", "") or "",
+        getattr(inbound, "history", None),
+        soft_route_mode=mode,
+    )
+    try:
+        s4.candidates = filtered.candidates
+    except Exception:
+        pass
+    extras = dict(getattr(s4, "extras", None) or {})
+    extras.update(filtered.extras)
+    if filtered.warnings:
+        extras["s4_filter_warnings"] = list(filtered.warnings)
+    try:
+        s4.extras = extras
+    except Exception:
+        pass
+    return s4, list(filtered.retrieved_texts), extras
+
+
 def _s4_quality_payload(s4: Any) -> dict[str, Any]:
     from prototipo.data.s4_quality import summarize_s4_quality
 
@@ -58,6 +88,29 @@ def _s4_quality_payload(s4: Any) -> dict[str, Any]:
         getattr(s4, "candidates", None),
         from_cache=bool(extras.get("from_cache")),
         fallback=bool(extras.get("fallback")),
+        soft_route_mode=str(extras.get("soft_route_mode") or "") or None,
+        s4_intent=str(extras.get("s4_intent") or "") or None,
+        s4_domain=str(extras.get("s4_domain") or "") or None,
+        extra={
+            k: extras[k]
+            for k in (
+                "n_pre_filter",
+                "n_post_filter",
+                "rival_filter",
+                "s4_filter_warnings",
+                "chars_pre_filter",
+                "chars_post_filter",
+                "passage_focus",
+                "section_focus",
+                "max_chars_pre_s5",
+                "s4_topic_terms",
+                "s4_sections_considered",
+                "s4_top_section_score",
+                "s4_topic_miss",
+                "s4_docs",
+            )
+            if k in extras
+        },
     )
 
 
@@ -190,6 +243,51 @@ def _persist_pending_ragas(
             extras: dict[str, Any] = {}
             if cret:
                 extras["retrieved_context"] = cret
+            raw_ctx = str(run.get("compressed_context_raw") or "")
+            if raw_ctx:
+                extras["context_raw"] = raw_ctx
+            focus_warnings = list(run.get("focus_warnings") or [])
+            if focus_warnings:
+                extras["focus_warnings"] = focus_warnings
+            quality = run.get("s4_quality")
+            if isinstance(quality, dict):
+                extras["s4_passages"] = list(quality.get("chunks") or [])
+                extras["s4_meta"] = {
+                    k: quality.get(k)
+                    for k in (
+                        "s4_intent",
+                        "s4_domain",
+                        "soft_route_mode",
+                        "s4_topic_terms",
+                        "s4_topic_miss",
+                        "s4_sections_considered",
+                        "s4_docs",
+                        "s4_filter_warnings",
+                        "chars_pre_filter",
+                        "chars_post_filter",
+                        "n_pre_filter",
+                    )
+                    if quality.get(k) is not None
+                }
+            timings = {
+                k: run.get(k)
+                for k in (
+                    "retrieve_ms",
+                    "reduce_ms",
+                    "reduce_done_from_t0_ms",
+                    "llm_send_from_t0_ms",
+                    "llm_ms",
+                    "answer_from_t0_ms",
+                    "queue_wait_ms",
+                    "heavy_wait_ms",
+                )
+                if run.get(k) is not None
+            }
+            if timings:
+                extras["timings"] = timings
+            for key in ("llm_provider", "llm_model", "llm_fallback"):
+                if run.get(key) is not None:
+                    extras[key] = run.get(key)
             records.append(
                 build_record(
                     run_id=run_id,
@@ -628,6 +726,7 @@ def _publish_compare(
         "retrieved": retrieved,
         "answers": meta_answers,
         "participant_id": participant_id,
+        "retrieved_context": list(retrieved_context or []),
     }
     # Reveal ciego en memoria YA: el HTTP puede volver sin esperar Postgres.
     agent.put_blind(cid, blind, meta)
@@ -711,7 +810,7 @@ def handle_compare(
         from prototipo.http.warmup import wait_models_ready
 
         # Paquete B: no empezar S5 hasta que PromptCompressor/MiniLM estén listos.
-        wait_models_ready(timeout_s=180.0)
+        wait_models_ready(timeout_s=15.0)
     except Exception:
         pass
     from prototipo.http.compare_limits import (
@@ -833,11 +932,10 @@ def _handle_compare_body(
         )
     s4 = _run_s4(inbound)
     retrieve_ms = max(0, int((time.perf_counter() - started_at) * 1000))
+    s4, retrieved_context, extras = _prepare_s4_shared_context(s4, inbound)
     kb_fingerprint = getattr(s4, "kb_fingerprint", None)
     retrieved = len(getattr(getattr(s4, "candidates", None), "chunks", []) or [])
-    extras = getattr(s4, "extras", None) or {}
     s4_fallback = bool(extras.get("fallback"))
-    retrieved_context = _s4_retrieved_texts(s4)
     gold_answer = _lookup_gold_answer(body.text)
     cached = _cached_compare_runs(body.text, techniques, kb_fingerprint)
     if cached:
@@ -1049,6 +1147,15 @@ def _arm_stats_from_meta(
         ragas = _latest_ragas_for_technique(db_rows, technique_id, question=question)
         if ragas is None:
             ragas = run.get("ragas") if isinstance(run.get("ragas"), dict) else None
+        cret = run.get("retrieved_context")
+        if not isinstance(cret, list):
+            cret = meta.get("retrieved_context") if isinstance(meta.get("retrieved_context"), list) else None
+        raw_ctx = run.get("compressed_context_raw")
+        if raw_ctx is None and isinstance(run.get("extras"), dict):
+            raw_ctx = run["extras"].get("context_raw")
+        focus_warnings = run.get("focus_warnings")
+        if not isinstance(focus_warnings, list) and isinstance(run.get("extras"), dict):
+            focus_warnings = run["extras"].get("focus_warnings")
         arms.append(
             CompareArmStatsOut(
                 label=label,  # type: ignore[arg-type]
@@ -1074,6 +1181,18 @@ def _arm_stats_from_meta(
                 heavy_wait_ms=s5.get("heavy_wait_ms"),
                 queue_wait_ms=s5.get("queue_wait_ms"),
                 ragas=ragas,
+                retrieved_context=[str(x) for x in cret] if isinstance(cret, list) else None,
+                compressed_context_raw=str(raw_ctx) if raw_ctx is not None else None,
+                compressed_context=(
+                    str(run.get("compressed_context"))
+                    if run.get("compressed_context") is not None
+                    else None
+                ),
+                focus_warnings=(
+                    [str(w) for w in focus_warnings]
+                    if isinstance(focus_warnings, list)
+                    else None
+                ),
             )
         )
     return arms
@@ -1316,6 +1435,8 @@ def _run_dict_from_arm(
     s5_family: str = "",
     torch_threads_effective: int = 0,
     cpu_slot_released_before_llm: bool = False,
+    compressed_context_raw: str = "",
+    focus_warnings: Optional[list[str]] = None,
 ) -> dict[str, Any]:
     tokens_in = int(llm.tokens_in or 0)
     tokens_out = int(llm.tokens_out or max(1, len(answer) // 4))
@@ -1362,6 +1483,7 @@ def _run_dict_from_arm(
         "latency_ms": answer_from_t0_ms or llm_ms,
         "technique_id": technique_id,
         "compressed_context": compressed_context,
+        "compressed_context_raw": str(compressed_context_raw or ""),
         "retrieve_ms": retrieve_ms,
         "reduce_ms": reduce_ms,
         "reduce_done_from_t0_ms": reduce_done_from_t0_ms,
@@ -1385,6 +1507,9 @@ def _run_dict_from_arm(
         "torch_threads_effective": int(torch_threads_effective or 0),
         "cpu_slot_released_before_llm": bool(cpu_slot_released_before_llm),
         "llm_fallback": fallback,
+        "llm_provider": provider_name or None,
+        "llm_model": str(getattr(llm, "model", "") or "") or None,
+        "focus_warnings": list(focus_warnings or []),
     }
     payload.update({k: v for k, v in llm_ops.items() if k != "llm_fallback"})
     if llm_ops:
@@ -1546,10 +1671,13 @@ def handle_compare_stream(
             raise api_error("COMPARE_EMPTY_QUERY")
         if not body.techniques:
             raise api_error("COMPARE_TECHNIQUES_MISSING")
+        # Emitir fase S1 antes de esperar warmup: evita SSE en blanco / proxies
+        # que cortan por falta de primer byte mientras models cargan.
+        yield _sse("phase", {"id": "S1", "title": "Normalizar pregunta"})
         try:
             from prototipo.http.warmup import wait_models_ready
 
-            wait_models_ready(timeout_s=180.0)
+            wait_models_ready(timeout_s=15.0)
         except Exception:
             pass
 
@@ -1560,6 +1688,7 @@ def handle_compare_stream(
             on_s5_complete=on_s5_complete,
             on_cpu_release=on_cpu_release,
             on_enter_s5=on_enter_s5,
+            skip_initial_phase=True,
         )
     except Exception as exc:
         # Errores previos al slot / validate: emitir SSE error.
@@ -1583,11 +1712,15 @@ def _handle_compare_stream_body(
     on_s5_complete: Optional[Any] = None,
     on_cpu_release: Optional[Any] = None,
     on_enter_s5: Optional[Any] = None,
+    skip_initial_phase: bool = False,
 ) -> Iterator[str]:
     """Cuerpo SSE (cupo S4 ya adquirido; S5 al terminar retrieve)."""
     from prototipo.http.compare_limits import begin_compare_llm_slot
 
+    from prototipo.compression.s5_share import clear_share, new_share_id
+
     llm_release: Optional[Any] = None
+    share_id: Optional[str] = None
 
     def _skip_s5() -> None:
         done = on_cpu_release or on_s5_complete
@@ -1600,7 +1733,8 @@ def _handle_compare_stream_body(
     try:
         started_at = time.perf_counter()
         s4_from_cache = False
-        yield _sse("phase", {"id": "S1", "title": "Normalizar pregunta"})
+        if not skip_initial_phase:
+            yield _sse("phase", {"id": "S1", "title": "Normalizar pregunta"})
         techniques = _resolve_compare_techniques(body)
         mapping = body.to_inbound_mapping()
         if mapping.get("conversation_id") is None:
@@ -1632,12 +1766,11 @@ def _handle_compare_stream_body(
         yield _sse("phase", {"id": "S2", "title": "Recuperar fragmentos"})
         s4 = _run_s4(inbound)
         retrieve_ms = max(0, int((time.perf_counter() - started_at) * 1000))
+        s4, retrieved_context, extras = _prepare_s4_shared_context(s4, inbound)
         kb_fingerprint = getattr(s4, "kb_fingerprint", None)
         retrieved = len(getattr(getattr(s4, "candidates", None), "chunks", []) or [])
-        extras = getattr(s4, "extras", None) or {}
         s4_fallback = bool(extras.get("fallback"))
         s4_from_cache = bool(extras.get("from_cache"))
-        retrieved_context = _s4_retrieved_texts(s4)
         gold_answer = _lookup_gold_answer(body.text)
         candidates = candidates_as_dicts(s4.candidates)
         labels = ANSWER_LABELS[: len(techniques)]
@@ -1696,7 +1829,6 @@ def _handle_compare_stream_body(
         from prototipo.core.identity import IdentityQuerySource
         from prototipo.core.pipeline import DEFAULT_TEMPLATE as _DEFAULT
         from prototipo.generation import generate_labeled_contexts, warm_generation_catalog
-        from prototipo.generation.tramite_focus import focus_reduced_context
         from prototipo.orchestration.orchestrator import (
             acquire_s5_slot,
             is_control_technique,
@@ -1709,10 +1841,17 @@ def _handle_compare_stream_body(
         from prototipo.core.identity import ApproxTokenCounter, IdentityPromptBuilder
         from prototipo.http.prompting import COMPARE_CONTEXT_HEADER
 
+        # Tablero por terna BIBD: rerank (y futuros prerreq) 1× entre brazos en paralelo.
+        share_id = new_share_id(prefix=f"cmp-{cid or 'x'}")
+        inbound.extras = dict(inbound.extras or {})
+        inbound.extras["s5_share_id"] = share_id
+
         warm_generation_catalog(method_ids=list(techniques))
         llm = resolve_runtime_llm()
         query_source = IdentityQuerySource()
         user_message = query_source.load(inbound)
+        user_message.extras = dict(user_message.extras or {})
+        user_message.extras["s5_share_id"] = share_id
         prepared: list[dict[str, Any]] = []
 
         for label in labels:
@@ -1755,9 +1894,27 @@ def _handle_compare_stream_body(
             if labeled.reduced.latency_ms <= 0:
                 labeled.reduced.latency_ms = reduce_ms
             reduce_done = max(0, int((time.perf_counter() - started_at) * 1000))
-            reduced = labeled.reduced
-            if COMPARE_TEMPLATE != _DEFAULT and not is_control_technique(technique_id):
-                reduced = focus_reduced_context(labeled.reduced, user_message)
+            from prototipo.generation.tramite_focus import prepare_context_for_llm
+
+            try:
+                context_raw = labeled.reduced.as_text("compare_stream_raw")
+            except Exception:
+                context_raw = labeled.reduced.text or ""
+            if COMPARE_TEMPLATE == _DEFAULT:
+                prepared_reduced = labeled.reduced
+                compressed_text = context_raw
+                focus_warnings: list[str] = []
+            else:
+                prepared = prepare_context_for_llm(
+                    labeled.reduced,
+                    user_message,
+                    technique_id=technique_id,
+                    skip_focus=is_control_technique(technique_id),
+                )
+                prepared_reduced = prepared.reduced
+                compressed_text = prepared.context_sent
+                context_raw = prepared.context_raw or context_raw
+                focus_warnings = list(prepared.warnings)
             header = (
                 "Contexto de documentos:\n"
                 if COMPARE_TEMPLATE == _DEFAULT
@@ -1765,16 +1922,12 @@ def _handle_compare_stream_body(
             )
             prompt = IdentityPromptBuilder().build(
                 user_message,
-                reduced,
+                prepared_reduced,
                 COMPARE_TEMPLATE,
                 technique_id,
                 ApproxTokenCounter(),
                 context_header=header,
             )
-            try:
-                compressed_text = reduced.as_text("compare_stream")
-            except Exception:
-                compressed_text = reduced.text or ""
             return {
                 "label": label,
                 "technique_id": technique_id,
@@ -1782,6 +1935,8 @@ def _handle_compare_stream_body(
                 "reduce_ms": reduce_ms,
                 "reduce_done_from_t0_ms": reduce_done,
                 "compressed_text": compressed_text,
+                "compressed_context_raw": context_raw,
+                "focus_warnings": focus_warnings,
                 "tokens_received": int(labeled.reduced.tokens_in or 0),
                 "tokens_reduced_to": int(labeled.reduced.tokens_out or 0),
                 "heavy_wait_ms": int(slot_meta.get("heavy_wait_ms") or 0),
@@ -1796,7 +1951,10 @@ def _handle_compare_stream_body(
         # 1) Comprimir A/B/C en paralelo y disparar Haiku por brazo apenas termina S5
         #    (solapa LLM de identity/truncate con llmlingua/pruning aún comprimiendo).
         def _llm_complete(prompt: Any) -> tuple[str, LlmResult]:
-            result = llm.complete(prompt)
+            from prototipo.generation.answer_guard import guarded_complete
+
+            # Guardas: contexto vacío/basura → «no figura» sin LLM; eco → «no figura».
+            result = guarded_complete(llm, prompt)
             answer = (result.text or "").strip()
             return answer, result
 
@@ -1899,6 +2057,10 @@ def _handle_compare_stream_body(
                         answer=answer,
                         technique_id=str(arm["technique_id"]),
                         compressed_context=str(arm["compressed_text"]),
+                        compressed_context_raw=str(
+                            arm.get("compressed_context_raw") or ""
+                        ),
+                        focus_warnings=list(arm.get("focus_warnings") or []),
                         llm=llm_result,
                         retrieve_ms=retrieve_ms,
                         reduce_ms=int(arm["reduce_ms"]),
@@ -1985,6 +2147,11 @@ def _handle_compare_stream_body(
         yield _sse("error", {"message": message, "code": code})
         yield _sse("done", {"ok": False})
     finally:
+        if share_id:
+            try:
+                clear_share(share_id)
+            except Exception:
+                pass
         if llm_release is not None:
             try:
                 llm_release()

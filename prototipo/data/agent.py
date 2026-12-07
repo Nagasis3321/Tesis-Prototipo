@@ -29,6 +29,7 @@ _HOT_TTL = 120
 _ANSWER_TTL = 3600
 _S4_TTL = 86400
 _S5_TTL = 86400
+_ARM_TTL = 86400
 _BLIND_TTL = 86400
 _FREQ_TTL = 86400
 _COMPARE_RUN_TTL = 86400
@@ -52,6 +53,11 @@ def _s4_cache_enabled() -> bool:
 
 def _s5_cache_enabled() -> bool:
     raw = os.environ.get("TESIS_S5_CACHE", "1").strip().lower()
+    return raw not in {"0", "false", "no", "off"}
+
+
+def _arm_compute_cache_enabled() -> bool:
+    raw = os.environ.get("TESIS_ARM_COMPUTE_CACHE", "1").strip().lower()
     return raw not in {"0", "false", "no", "off"}
 
 
@@ -87,6 +93,7 @@ class DataManagerAgent:
             "answer_cache": _answer_cache_enabled(),
             "s4_cache": _s4_cache_enabled(),
             "s5_cache": _s5_cache_enabled(),
+            "arm_compute_cache": _arm_compute_cache_enabled(),
             "freq_cache": _freq_cache_enabled(),
             "cache_hits": hits,
             "cache_misses": misses,
@@ -96,6 +103,7 @@ class DataManagerAgent:
                 "answer_s": _ANSWER_TTL,
                 "s4_s": _S4_TTL,
                 "s5_s": _S5_TTL,
+                "arm_s": _ARM_TTL,
                 "frequent_s": _FREQ_TTL,
                 "blind_s": _BLIND_TTL,
             },
@@ -259,6 +267,61 @@ class DataManagerAgent:
         if isinstance(payload, dict) and payload.get("method_id"):
             self._hit()
             return payload
+        self._miss()
+        return None
+
+    def remember_arm_compute(self, arm_key: str, record: dict[str, Any]) -> None:
+        """Persiste snapshot S4/S5 (Redis + PG defer). Sin Likert."""
+        if not _arm_compute_cache_enabled() or not arm_key:
+            return
+        if not isinstance(record, dict) or not record:
+            return
+        try:
+            from prototipo.data.arm_compute import strip_non_server_fields
+
+            cleaned = strip_non_server_fields(record)
+        except Exception:
+            cleaned = dict(record)
+        self._set_json(keys.arm_compute(arm_key), cleaned, _ARM_TTL)
+        try:
+            from prototipo.data.arm_compute import persist_arm_compute_pg
+            from prototipo.lab.write_queue import enqueue_lab_write, lab_defer_compare_persist
+
+            if lab_defer_compare_persist():
+                enqueue_lab_write(
+                    key=f"arm:{arm_key}",
+                    fn=lambda: persist_arm_compute_pg(cleaned),
+                )
+            else:
+                persist_arm_compute_pg(cleaned)
+        except Exception:
+            try:
+                from prototipo.data.arm_compute import persist_arm_compute_pg
+
+                persist_arm_compute_pg(cleaned)
+            except Exception:
+                pass
+
+    def recall_arm_compute(self, arm_key: str) -> Optional[dict[str, Any]]:
+        if not _arm_compute_cache_enabled() or not arm_key:
+            return None
+        payload = self._get_json(keys.arm_compute(arm_key))
+        if isinstance(payload, dict) and payload.get("schema") == "tesis.arm_compute.v1":
+            self._hit()
+            return payload
+        try:
+            from prototipo.data.arm_compute import recall_arm_compute_pg
+
+            pg_row = recall_arm_compute_pg(arm_key)
+        except Exception:
+            pg_row = None
+        if isinstance(pg_row, dict) and pg_row.get("schema") == "tesis.arm_compute.v1":
+            self._hit()
+            try:
+                self._set_json(keys.arm_compute(arm_key), pg_row, _ARM_TTL)
+            except Exception:
+                pass
+            return pg_row
         self._miss()
         return None
 

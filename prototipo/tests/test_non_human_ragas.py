@@ -321,6 +321,6 @@ def test_ensure_ready_scores_never_leaves_pending(tmp_path, monkeypatch):
     assert updated
     rows = store.list_ragas(run_id=run_id)
     assert rows
-    assert all(row.get("status") == "ready" for row in rows)
+    assert all(row.get("status") in {"ready", "ready_fallback"} for row in rows)
     assert rows[0].get("faithfulness") is not None
 

@@ -113,13 +113,13 @@ export const TOUR_CATALOG: Record<string, TourStepDef> = {
   options: {
     target: "options",
     title: "Tres respuestas",
-    body: "Cada opción usa una técnica distinta. Leélas con calma y elegí la que mejor te sirva para el trámite.",
+    body: "Cada opción usa una técnica distinta, pero no te la mostramos: elegí a ciegas. Leélas con calma y quedate con la que más te sirva para el trámite.",
     action: "Seleccioná A, B o C.",
   },
   scales: {
     target: "scales",
     title: "Utilidad y completitud",
-    body: "Después de elegir, marcá qué tan útil y completa te resultó. Alimenta el análisis de la tesis.",
+    body: "Después de elegir, marcá del 1 al 5. Utilidad: 1 poco → 5 mucho para el trámite. Completitud: 1 falta → 5 trae requisitos, lugar y horario. No hay respuesta correcta.",
     action: "Marcá ambas escalas.",
   },
   confirm: {

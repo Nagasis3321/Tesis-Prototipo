@@ -1,0 +1,106 @@
+{
+  "schema": "tesis.prepublic.sustained_summary.v1",
+  "run_id": "20261202-232206",
+  "label": "latest",
+  "generated_at": "2026-12-02T23:35:43.274030+00:00",
+  "source": "last_sustained_15m.json",
+  "host_hint": "kvm8",
+  "stress": {
+    "duration_min": 5.0,
+    "rate_min": 6,
+    "rate_max": 12,
+    "qpm_effective": 8.8,
+    "scheduled": 44,
+    "completed": 44,
+    "ok": 2,
+    "error": 42,
+    "err_rate": 0.9545,
+    "by_kind": {
+      "first_hot": 3,
+      "repeat_hot": 18,
+      "unique": 23
+    },
+    "repeat_ratio": 0.45,
+    "seed": 42,
+    "wave_id": "sust15m-20261202-232206",
+    "base": "https://tesis.ibstudio.tech/api"
+  },
+  "latency_compare_wall_ms": {
+    "n": 2,
+    "mean": 59307.0,
+    "p50": 59307.0,
+    "p95": 77552.7,
+    "max": 79580.0,
+    "elapsed_s": 715.28
+  },
+  "cache": {
+    "s5_from_cache_rate": 0.3333,
+    "s5_from_cache_true": 2,
+    "s5_from_cache_n": 6,
+    "hot_heavy_reduce_first": {
+      "n": 0,
+      "mean": null,
+      "p50": null
+    },
+    "hot_heavy_reduce_repeat": {
+      "n": 0,
+      "mean": null,
+      "p50": null
+    }
+  },
+  "host": {
+    "enabled": true,
+    "ncpu": 8,
+    "cpu_norm_p50": 10.390625,
+    "cpu_norm_p95": 12.450624999999999,
+    "cpu_norm_max": 12.4775,
+    "cpu_pct_p95": 99.60499999999999,
+    "cpu_pct_max": 99.82,
+    "mem_pct_p95": 100.0,
+    "mem_pct_max": 100.0,
+    "n_samples": 60
+  },
+  "techniques": {
+    "pruning": {
+      "n": 2,
+      "reduce_p50": 4376.0,
+      "reduce_p95": 5696.299999999999,
+      "retrieve_p50": 6991.0,
+      "llm_p50": 2074.0,
+      "answer_from_t0_p50": 14957.0
+    },
+    "rerank_then_summarization": {
+      "n": 1,
+      "reduce_p50": 36.0,
+      "reduce_p95": 36.0,
+      "retrieve_p50": 1747.0,
+      "llm_p50": 942.0,
+      "answer_from_t0_p50": 2739.0
+    },
+    "identity": {
+      "n": 1,
+      "reduce_p50": 35.0,
+      "reduce_p95": 35.0,
+      "retrieve_p50": 1747.0,
+      "llm_p50": 1290.0,
+      "answer_from_t0_p50": 3082.0
+    },
+    "truncate_chars": {
+      "n": 1,
+      "reduce_p50": 6506.0,
+      "reduce_p95": 6506.0,
+      "retrieve_p50": 12235.0,
+      "llm_p50": 3071.0,
+      "answer_from_t0_p50": 23778.0
+    },
+    "rerank_then_llmlingua2": {
+      "n": 1,
+      "reduce_p50": 32608.0,
+      "reduce_p95": 32608.0,
+      "retrieve_p50": 12235.0,
+      "llm_p50": 3000.0,
+      "answer_from_t0_p50": 50335.0
+    }
+  },
+  "errors_sample_n": 20
+}

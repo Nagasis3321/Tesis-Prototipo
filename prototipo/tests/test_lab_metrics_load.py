@@ -113,6 +113,13 @@ def _metrics(method_id: str, slot: int) -> dict:
     spec["tokens_in"] = reduced
     spec["tokens_out"] = 15 + (slot % 9)
     spec["latency_ms"] = retrieve + reduce + llm + slot
+    # Contrato ALL_KEYS (cupos / cache / fallback) — valores sintéticos estables.
+    spec.setdefault("queue_wait_ms", slot % 5)
+    spec.setdefault("heavy_wait_ms", 0 if "llmlingua" not in method_id else 3 + slot % 4)
+    spec.setdefault("reduce_ms_orig", reduce)
+    spec.setdefault("s4_from_cache", False)
+    spec.setdefault("s5_from_cache", False)
+    spec.setdefault("llm_fallback", False)
     return spec
 
 
@@ -187,6 +194,12 @@ def _populate(state: dict, *, n_users: int = N_USERS, n_responses: int = N_RESPO
                     "cost_claude_usd": metrics["cost_claude_usd"],
                     "cost_groq_usd": metrics["cost_groq_usd"],
                     "compression_ratio": metrics["compression_ratio"],
+                    "queue_wait_ms": metrics["queue_wait_ms"],
+                    "heavy_wait_ms": metrics["heavy_wait_ms"],
+                    "reduce_ms_orig": metrics["reduce_ms_orig"],
+                    "s4_from_cache": metrics["s4_from_cache"],
+                    "s5_from_cache": metrics["s5_from_cache"],
+                    "llm_fallback": metrics["llm_fallback"],
                     "retrieved": 5,
                     "kb_fingerprint": "kb:elmisio:resumido:a3f2",
                     "api_version": "v1",

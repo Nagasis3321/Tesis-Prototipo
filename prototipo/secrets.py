@@ -78,8 +78,57 @@ def anthropic_prompt_cache() -> bool:
     return raw not in {"0", "false", "no", "off"}
 
 
+def gemini_api_key() -> str | None:
+    """Google AI / Gemini. Acepta GEMINI_API_KEY o GOOGLE_API_KEY."""
+    load_secrets()
+    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_API_KEY"):
+        key = (os.environ.get(name) or "").strip()
+        if key:
+            return key
+    return None
+
+
+def gemini_model() -> str:
+    load_secrets()
+    model = (os.environ.get("GEMINI_MODEL") or "").strip()
+    # Default estable en cuentas Gemini AI Pro actuales (listModels 2026-12).
+    return model or "gemini-3.5-flash-lite"
+
+
+def gemini_max_tokens() -> int:
+    load_secrets()
+    raw = (os.environ.get("GEMINI_MAX_TOKENS") or "").strip()
+    if raw.isdigit():
+        return max(64, min(int(raw), 8192))
+    return anthropic_max_tokens()
+
+
+def llm_provider_preference() -> str:
+    """Proveedor LLM externo activo.
+
+    Anthropic quedó deshabilitado: siempre se reporta `gemini` (o `none`
+    si no hay clave). `TESIS_LLM_PROVIDER=anthropic` se ignora a propósito.
+    """
+    load_secrets()
+    if gemini_api_key():
+        return "gemini"
+    return "none"
+
+
+def llm_balance_ratio() -> float:
+    """Fracción del cupo LLM a partir de la cual `auto` balancea Gemini↔Anthropic."""
+    load_secrets()
+    raw = (os.environ.get("TESIS_LLM_BALANCE_RATIO") or "").strip()
+    if not raw:
+        return 0.5
+    try:
+        return max(0.1, min(0.95, float(raw)))
+    except ValueError:
+        return 0.5
+
+
 def live_llm_enabled() -> bool:
-    """True solo fuera de pytest y con ANTHROPIC_API_KEY cargada."""
+    """True fuera de pytest si hay Gemini configurado (Anthropic no cuenta)."""
     if live_llm_blocked():
         return False
-    return bool(anthropic_api_key())
+    return bool(gemini_api_key())

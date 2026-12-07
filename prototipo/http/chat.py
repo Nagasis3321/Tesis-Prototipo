@@ -261,7 +261,9 @@ def handle_chat(body: ChatRequest) -> ChatResponse:
         packed = build_prompt(result.user_message, reduced, chosen, COMPARE_TEMPLATE)
         t_llm = time.perf_counter()
         try:
-            llm_result = resolve_runtime_llm().complete(packed)
+            from prototipo.generation.answer_guard import guarded_complete
+
+            llm_result = guarded_complete(resolve_runtime_llm(), packed)
         except Exception as exc:
             raise api_error("CHAT_GENERATION_FAILED") from exc
         llm_ms = max(0, int((time.perf_counter() - t_llm) * 1000))

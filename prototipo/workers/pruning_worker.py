@@ -56,9 +56,22 @@ def _warm() -> None:
     except Exception as exc:
         _LOG.warning("pruning warm MiniLM: %s", exc)
     try:
-        from sentence_transformers import CrossEncoder
+        # Respetar RERANK_ALLOW_DOWNLOAD (lab default=1) para poblar HF cache.
+        if not (os.environ.get("RERANK_ALLOW_DOWNLOAD") or "").strip():
+            os.environ["RERANK_ALLOW_DOWNLOAD"] = "1"
+        from prototipo.compression.modules.rerank.library import (
+            DEFAULT_CROSS_ENCODER_MODEL,
+            score_pairs_cross_encoder,
+        )
 
-        CrossEncoder("cross-encoder/mmarco-mMiniLMv2-L12-H384-v1")
+        scores, warn = score_pairs_cross_encoder(
+            "warmup",
+            ["warmup passage for CrossEncoder cache"],
+            model_name=DEFAULT_CROSS_ENCODER_MODEL,
+        )
+        if scores is None:
+            raise RuntimeError(warn or "CrossEncoder warm failed")
+        _LOG.info("pruning warm CrossEncoder ok (%s)", DEFAULT_CROSS_ENCODER_MODEL)
     except Exception as exc:
         _LOG.warning("pruning warm CrossEncoder: %s", exc)
     _mark_ready()

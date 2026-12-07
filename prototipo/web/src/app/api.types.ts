@@ -138,6 +138,10 @@ export interface CompareArmStats {
   cost_claude_usd?: number | null;
   cost_groq_usd?: number | null;
   ragas?: RagasScores | null;
+  retrieved_context?: string[] | null;
+  compressed_context_raw?: string | null;
+  compressed_context?: string | null;
+  focus_warnings?: string[] | null;
 }
 
 export interface UiMessage {

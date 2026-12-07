@@ -220,3 +220,79 @@ def test_mapper_roundtrip_empty_protocol(tmp_path):
     assert counts["lab_gold_queries"] == len(loaded["gold"])
     assert LabTrace.__tablename__ == "lab_traces"
     assert LabAuditLog.__tablename__ == "lab_audit_log"
+
+
+def test_mutate_append_traces_uses_cache_and_diff(tmp_path):
+    """Append-only no debe reescribir todo: cache + sync diferencial."""
+    store = reset_store(tmp_path / "campo.sqlite")
+
+    def add_person(state):
+        state["participants"].append(
+            {
+                "id": "P-2001",
+                "code": "T-2",
+                "status": "in_progress",
+                "exclude_reason": None,
+                "consent_at": "2026-09-07T00:00:00Z",
+                "protocol_version": "v1.3",
+                "first_name": "Bo",
+                "last_name": "Li",
+                "email": "bo@ugd.edu.ar",
+                "dni": "30999888",
+                "profile": None,
+                "assigned": None,
+                "created_at": "2026-09-07T00:00:00Z",
+            }
+        )
+        return state
+
+    store.mutate(add_person)
+    assert store._cache is not None
+    n0 = len(store.snapshot()["traces"])
+
+    def add_many(state):
+        for i in range(30):
+            state["traces"].append(
+                {
+                    "id": f"TR-bulk-{i}",
+                    "session_id": "S-P-2001",
+                    "participant_id": "P-2001",
+                    "query_id": "G01",
+                    "query": f"q{i}",
+                    "answer": f"a{i}",
+                    "method_id": "identity",
+                    "tokens_in": 1,
+                    "tokens_out": 1,
+                    "latency_ms": 1,
+                    "retrieved": 1,
+                    "kb_fingerprint": "kb:x",
+                    "api_version": "v1",
+                    "eval_kind": None,
+                    "likert": None,
+                    "compare_choice": None,
+                    "compare_winner_id": None,
+                    "justification": "",
+                    "s4_fallback": False,
+                    "at": f"2026-09-07T00:00:{i:02d}Z",
+                }
+            )
+        return state
+
+    store.mutate(add_many)
+    snap = store.snapshot()
+    assert len(snap["traces"]) == n0 + 30
+    assert store.counts()["lab_traces"] == n0 + 30
+
+    def patch_one(state):
+        for row in state["traces"]:
+            if row.get("id") == "TR-bulk-0":
+                row["compare_choice"] = "A"
+                row["compare_winner_id"] = "identity"
+                break
+        return state
+
+    store.mutate(patch_one)
+    again = reset_store(tmp_path / "campo.sqlite")
+    patched = [t for t in again.snapshot()["traces"] if t["id"] == "TR-bulk-0"][0]
+    assert patched["compare_choice"] == "A"
+    assert len(again.snapshot()["traces"]) == n0 + 30

@@ -799,3 +799,47 @@ Append-only. Plantilla: [`_plantilla-entrada.md`](_plantilla-entrada.md).
 - Cómo verificar:
   - http://127.0.0.1:4300/administracion/analisis
 - Estado: hecho
+
+---
+
+## 2026-12-05 — Admin por vistas + Redis punteros + doc KVM8 obligatoria
+- Autor: Isaac
+- Ámbito: prototipo | shared | docker | docs
+- Qué se hizo:
+  - Capa `prototipo/data/admin_views/`: materializa JSON por vista en disco; Redis guarda solo punteros (path/sha/bytes/revision).
+  - Endpoints `GET /v1/lab/admin/views`, `/views/{id}`, `/views/{id}/meta`; `/stats` ya no llama a `bundle()`.
+  - Front: `AdminLabDataService` carga solo la vista activa; shell sin refresh monolítico.
+  - Compose: volumen `ELMISIO-TESIS-admin-views` + `TESIS_ADMIN_VIEWS_DIR`.
+  - Documentación obligatoria agentes: lab exclusivo KVM8 (`shared/processes/lab-kvm8-obligatorio.md`, AGENTS.md #0, rules alwaysApply).
+- Por qué:
+  - Que la administración cargue por partes y responda rápido sin payloads monolíticos; y que ningún agente trabaje el lab fuera de KVM8 sin orden explícita.
+- Archivos tocados:
+  - `prototipo/data/admin_views/*`, `prototipo/data/keys.py`, `prototipo/lab/service.py`, `prototipo/http/lab.py`
+  - `prototipo/web/src/app/admin-lab-data.service.ts`, `lab.store.ts`, `shell/app-shell.component.ts`
+  - `prototipo/deploy/docker-compose.yml`, `prototipo/.env.example`, `prototipo/tests/test_admin_views.py`
+  - `shared/AGENTS.md`, `shared/processes/lab-kvm8-obligatorio.md`, `shared/index.yaml`, `.cursor/rules/*`
+  - `README.md`, `Cambios/Isaac_Terleski.md`
+- Cómo verificar:
+  - `py -3 -m pytest prototipo/tests/test_admin_views.py -q`
+  - Tras deploy KVM8: `GET /api/v1/lab/stats` y `GET /api/v1/lab/admin/views/panel`
+- Estado: hecho
+
+## 2026-11-30 — Portafolio migrado a KVM8 (ibstudio.tech)
+- Autor: Isaac
+- Ámbito: docker | infra
+- Qué se hizo:
+  - Se copió el portafolio del VPS viejo (`72.61.47.236`, `portfolio-web` / `ghcr.io/nagasis3321/portafolio:latest`) al KVM8 (`189.24.33.28`).
+  - Contenedor `portfolio-web` en la red `infraestructura_red-publica` de Nginx Proxy Manager.
+  - Proxy Hosts separados: `ibstudio.tech` + `www.ibstudio.tech` → portafolio; `tesis.ibstudio.tech` → `tesis-web` + `/api`/`/v1` → `tesis-api`.
+  - SSL Let’s Encrypt en ambos hosts.
+- Por qué:
+  - Liberar el apex del dominio nuevo para el portafolio y dejar ElMisio solo en el subdominio `tesis`.
+- Archivos tocados:
+  - (sin cambios de repo; solo ops en VPS / NPM)
+  - `Cambios/Isaac_Terleski.md`
+  - `shared/state/current.yaml`
+- Cómo verificar:
+  - https://ibstudio.tech → título «Isaac Terleski | Software Engineer»
+  - https://tesis.ibstudio.tech → ElMisio
+  - https://tesis.ibstudio.tech/api/v1/health → `ok` / `db_ok` / `redis_ok`
+- Estado: hecho

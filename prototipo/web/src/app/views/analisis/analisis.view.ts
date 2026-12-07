@@ -2,8 +2,8 @@ import { Component, OnInit, computed, inject, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
 import { TipComponent } from "../../components/tip/tip.component";
+import { AdminLabDataService } from "../../admin-lab-data.service";
 import { LabStore } from "../../lab.store";
-import { deepCamel } from "../../lab-map";
 import { methodLabel } from "../../method-label";
 import { formatApiError } from "../../error-report";
 
@@ -85,6 +85,7 @@ interface ColTip {
 })
 export class AnalisisViewComponent implements OnInit {
   protected readonly lab = inject(LabStore);
+  private readonly data = inject(AdminLabDataService);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly payload = signal<DecisionPayload | null>(null);
@@ -421,6 +422,11 @@ export class AnalisisViewComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.data.enter("analisis");
+    const cached = this.data.decision.snapshot() as DecisionPayload | null;
+    if (cached) {
+      this.payload.set(cached);
+    }
     this.reload();
   }
 
@@ -428,12 +434,13 @@ export class AnalisisViewComponent implements OnInit {
     this.tab.set(id);
   }
 
-  reload(): void {
+  reload(force = false): void {
     this.loading.set(true);
     this.error.set(null);
-    this.lab.decisionDashboard().subscribe({
+    // Suscripción diferida: si ya está en cache fresco, emite al toque.
+    this.data.decision$(force).subscribe({
       next: (raw) => {
-        this.payload.set(deepCamel(raw) as DecisionPayload);
+        this.payload.set(raw as DecisionPayload);
         this.loading.set(false);
       },
       error: (err) => {

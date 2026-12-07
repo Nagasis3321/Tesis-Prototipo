@@ -24,7 +24,11 @@ RUN pip install --no-cache-dir --upgrade pip \
         "huggingface-hub==0.34.4" \
         "tokenizers==0.21.4" \
         "datasets==2.21.0" \
-        "ragas==0.2.15"
+        "ragas==0.2.15" \
+    # ragas/langchain pueden subir SQLAlchemy a 2.1 (exige paquete psycopg v3).
+    && pip install --no-cache-dir --force-reinstall \
+        "sqlalchemy==2.0.43" \
+        "psycopg2-binary==2.9.10"
 
 # HF_HOME solo: el hub vive en $HF_HOME/hub (layout canónico).
 # No pisar HUGGINGFACE_HUB_CACHE/TRANSFORMERS_CACHE al mismo path: rompe local_files_only.
@@ -59,6 +63,7 @@ for name in models:
         print("skip", name, type(exc).__name__, exc)
 PY
 
+# Incluye prototipo/workers (s4, pruning, llmlingua, summarization) en la misma imagen.
 COPY prototipo /app/prototipo
 COPY ChatBot_ElMisio-GitLab/backend /app/ChatBot_ElMisio-GitLab/backend
 
@@ -66,6 +71,9 @@ ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1
 ENV GIT_PYTHON_REFRESH=quiet
 ENV ELMISIO_BACKEND_ROOT=/app/ChatBot_ElMisio-GitLab/backend
+
+# Falla el build si faltan workers (API orquestador + cajas remotas).
+RUN python -c "import prototipo.workers.protocol, prototipo.workers.s4_worker, prototipo.workers.pruning_worker, prototipo.workers.llmlingua_worker, prototipo.workers.summarization_worker"
 
 # Falla el build si no entraron los PDFs de trámites + FAISS (fuente de verdad ElMisio).
 RUN python -m prototipo.http.knowledge

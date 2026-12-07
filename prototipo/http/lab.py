@@ -114,16 +114,26 @@ def lab_bundle() -> dict[str, Any]:
 
 @admin.get("/stats")
 def lab_stats() -> dict[str, Any]:
+    """Panel liviano: Redis puntero → archivo materializado (sin bundle completo)."""
     store = lab_service().store
     if not store.ping():
         raise api_error("LAB_STATS_LOAD_FAILED")
-    data = _call(lambda: lab_service().bundle())
-    return {
-        "totals": data["totals"],
-        "methods": data["methods"],
-        "users": data["users"],
-        "alerts": data["alerts"],
-    }
+    return _call(lambda: lab_service().stats_payload())
+
+
+@admin.get("/admin/views")
+def lab_admin_views_index() -> dict[str, Any]:
+    return _call(lambda: lab_service().admin_views_index())
+
+
+@admin.get("/admin/views/{view_id}/meta")
+def lab_admin_view_meta(view_id: str) -> dict[str, Any]:
+    return _call(lambda: lab_service().admin_view_meta(view_id))
+
+
+@admin.get("/admin/views/{view_id}")
+def lab_admin_view(view_id: str) -> dict[str, Any]:
+    return _call(lambda: lab_service().admin_view(view_id))
 
 
 @admin.get("/metrics")

@@ -1,15 +1,17 @@
 ---
-description: Acceso SSH al VPS Hostinger — pedir contraseña en cada operación remota
+description: DOCUMENTACIÓN IMPORTANTE PARA AGENTES — Acceso SSH lab = SOLO KVM8
 alwaysApply: true
 ---
 
-# VPS Hostinger — acceso SSH
+# VPS Hostinger — acceso SSH (lab = KVM8)
 
-Cuando el usuario pida actualizar, desplegar, reiniciar contenedores, revisar logs o cualquier cambio en el VPS:
+**Normativo:** `shared/processes/lab-kvm8-obligatorio.md`. Trabajar exclusivamente en KVM8 salvo IP/host explícito del usuario.
 
-1. **Pedí siempre la contraseña SSH** en ese mismo mensaje (o confirmá que la pegó en el chat de esa sesión).
-2. **No guardes** la contraseña en el repo, en reglas, en `.env` versionado ni en archivos permanentes del workspace.
-3. **No asumas** que una contraseña de un chat anterior sigue válida: pedila de nuevo en cada pedido de trabajo remoto.
-4. Datos de conexión (sin secreto): `isaac@72.61.47.236`, repo en `~/Tesis-Prototipo`.
-5. Update canónico tras `git pull`: `bash ~/Tesis-Prototipo/prototipo/deploy/scripts/vps_update.sh`.
+Cuando el usuario pida actualizar, desplegar, reiniciar contenedores, revisar logs o cualquier cambio en el VPS/lab:
+
+1. **El lab es solo KVM8**: `isaac@189.24.33.28` (8 vCPU / 32 GB). Ver regla `lab-kvm8-obligatorio.mdc`. **No** usar el legacy `72.61.47.236` como lab.
+2. **Pedí siempre la contraseña SSH** en ese mismo mensaje (o confirmá que la pegó en el chat de esa sesión), salvo que la clave `id_ed25519_kvm8` autentique en batch.
+3. **No guardes** la contraseña en el repo, en reglas, en `.env` versionado ni en archivos permanentes del workspace.
+4. **No asumas** que una contraseña de un chat anterior sigue válida: pedila de nuevo en cada pedido de trabajo remoto si no hay clave SSH usable.
+5. Repo en el host: `~/Tesis-Prototipo`. Update canónico: `bash ~/Tesis-Prototipo/prototipo/deploy/scripts/vps_update.sh` con `TESIS_COMPOSE_KVM8=1`.
 6. Si no hay clave SSH local usable, autenticá con la contraseña que el usuario dé en ese turno (p. ej. `SSH_ASKPASS`) y borrá archivos temporales de askpass al terminar.

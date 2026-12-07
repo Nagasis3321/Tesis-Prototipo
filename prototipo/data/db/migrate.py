@@ -111,6 +111,14 @@ def _ensure_indexes(engine: Engine, dialect: str, tables: set[str]) -> None:
                 "CREATE INDEX IF NOT EXISTS ix_ragas_run_technique ON lab_ragas_scores (run_id, technique_id)",
             ]
         )
+    if "lab_arm_compute" in tables:
+        statements.extend(
+            [
+                "CREATE INDEX IF NOT EXISTS ix_arm_compute_technique ON lab_arm_compute (technique_id)",
+                "CREATE INDEX IF NOT EXISTS ix_arm_compute_kb ON lab_arm_compute (kb_fingerprint)",
+                "CREATE INDEX IF NOT EXISTS ix_arm_compute_question ON lab_arm_compute (question_norm)",
+            ]
+        )
     if not statements:
         return
     with engine.begin() as conn:

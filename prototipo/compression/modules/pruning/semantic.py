@@ -16,6 +16,10 @@ from typing import Callable, Sequence
 from prototipo.compression.offline.text import overlap_score, split_sentences
 from prototipo.compression.offline.units import SentenceUnit
 from prototipo.core.context import Chunk
+from prototipo.runtime_infer_slots import (
+    infer_parallelism,
+    reset_infer_semaphores,
+)
 
 # Mismo checkpoint que ChatBot_ElMisio-GitLab/backend/App/embeddings/hf_embeddings.py
 DEFAULT_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
@@ -28,6 +32,22 @@ _model = None
 _model_error: BaseException | None = None
 _encode_override: EncodeFn | None = None
 _model_lock = threading.Lock()
+
+
+def _pruning_infer_parallel() -> int:
+    return infer_parallelism("pruning", default=4)
+
+
+def _infer_semaphore():
+    """Compat tests: expone semáforo vía acquire (N = SLOTS_PRUNING)."""
+    from prototipo.runtime_infer_slots import _semaphore
+
+    return _semaphore("pruning")
+
+
+def reset_pruning_infer_semaphore() -> None:
+    """Solo tests."""
+    reset_infer_semaphores()
 
 
 def set_encode_override(fn: EncodeFn | None) -> None:
@@ -98,26 +118,44 @@ def _load_sentence_transformer(model_name: str = DEFAULT_MODEL):
             raise
 
 
+def _build_pruning_encoder(model_name: str, index: int):
+    """Réplica MiniLM dedicada al canal de pruning (no pelear el encode)."""
+    # Réplica 0 reusa el stack S4 si está; el resto son copias propias.
+    if index == 0:
+        try:
+            return _load_sentence_transformer(model_name)
+        except Exception:
+            pass
+    from sentence_transformers import SentenceTransformer
+
+    return SentenceTransformer(model_name)
+
+
 def encode_texts(texts: Sequence[str], *, model_name: str = DEFAULT_MODEL) -> list[list[float]]:
     """Embeddea una lista de textos. Override de tests gana sobre MiniLM."""
     if not texts:
         return []
     if _encode_override is not None:
         return _encode_override(list(texts))
-    model = _load_sentence_transformer(model_name)
-    if hasattr(model, "encode"):
-        # batch_size explícito: menos overhead de micro-batches en CPU.
-        vectors = model.encode(
-            list(texts),
-            normalize_embeddings=True,
-            show_progress_bar=False,
-            batch_size=64,
-        )
-        return [list(map(float, row)) for row in vectors]
-    if hasattr(model, "embed_documents"):
-        return _encode_via_langchain_wrapper(model, list(texts))
-    raise RuntimeError("MiniLM compartido no expone encode ni embed_documents")
+    from prototipo.runtime_infer_slots import acquire_infer_worker
 
+    # N canales = TESIS_S5_SLOTS_PRUNING (réplicas exclusivas).
+    with acquire_infer_worker(
+        "pruning",
+        model_name,
+        lambda i: _build_pruning_encoder(model_name, i),
+    ) as model:
+        if hasattr(model, "encode"):
+            vectors = model.encode(
+                list(texts),
+                normalize_embeddings=True,
+                show_progress_bar=False,
+                batch_size=64,
+            )
+            return [list(map(float, row)) for row in vectors]
+        if hasattr(model, "embed_documents"):
+            return _encode_via_langchain_wrapper(model, list(texts))
+    raise RuntimeError("MiniLM no expone encode ni embed_documents")
 
 def try_semantic_available(*, model_name: str = DEFAULT_MODEL) -> tuple[bool, str | None]:
     """True si hay override o MiniLM importable. No fuerza descarga si ya falló."""

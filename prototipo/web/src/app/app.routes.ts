@@ -11,6 +11,7 @@ import { PanelViewComponent } from "./views/panel/panel.view";
 import { UsuariosViewComponent } from "./views/usuarios/usuarios.view";
 import { BancoViewComponent } from "./views/banco/banco.view";
 import { TrazasViewComponent } from "./views/trazas/trazas.view";
+import { ContextosViewComponent } from "./views/contextos/contextos.view";
 import { AnalisisViewComponent } from "./views/analisis/analisis.view";
 import { ExportacionViewComponent } from "./views/exportacion/exportacion.view";
 import { HipotesisViewComponent } from "./views/hipotesis/hipotesis.view";
@@ -63,6 +64,7 @@ export const routes: Routes = [
           { path: "muestreo", redirectTo: "panel" },
           { path: "banco", component: BancoViewComponent },
           { path: "trazas", component: TrazasViewComponent },
+          { path: "contextos", component: ContextosViewComponent },
           { path: "resultados", redirectTo: "analisis" },
           { path: "analisis", component: AnalisisViewComponent },
           { path: "tablas", redirectTo: "exportacion" },
@@ -85,6 +87,7 @@ export const routes: Routes = [
   { path: "muestreo", redirectTo: "/administracion/muestreo" },
   { path: "banco", redirectTo: "/administracion/banco" },
   { path: "trazas", redirectTo: "/administracion/trazas" },
+  { path: "contextos", redirectTo: "/administracion/contextos" },
   { path: "resultados", redirectTo: "/administracion/analisis" },
   { path: "tablas", redirectTo: "/administracion/tablas" },
   { path: "exportacion", redirectTo: "/administracion/exportacion" },
@@ -95,6 +98,7 @@ export const routes: Routes = [
   { path: "admin/muestreo", redirectTo: "/administracion/muestreo" },
   { path: "admin/banco", redirectTo: "/administracion/banco" },
   { path: "admin/trazas", redirectTo: "/administracion/trazas" },
+  { path: "admin/contextos", redirectTo: "/administracion/contextos" },
   { path: "admin/resultados", redirectTo: "/administracion/analisis" },
   { path: "admin/tablas", redirectTo: "/administracion/tablas" },
   { path: "admin/exportacion", redirectTo: "/administracion/exportacion" },

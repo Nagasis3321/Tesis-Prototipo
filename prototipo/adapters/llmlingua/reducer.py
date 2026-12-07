@@ -13,7 +13,8 @@ from __future__ import annotations
 import os
 import threading
 import time
-from typing import Any, Optional, Sequence
+from contextlib import contextmanager
+from typing import Any, Iterator, Optional, Sequence
 
 from prototipo.core.context import (
     CandidateSet,
@@ -37,15 +38,30 @@ def reset_prompt_compressor_cache() -> None:
     """Solo tests: evita que un mock de PromptCompressor quede en el proceso."""
     with _COMPRESSOR_LOCK:
         _COMPRESSORS.clear()
+    try:
+        from prototipo.runtime_infer_slots import reset_infer_semaphores
+
+        reset_infer_semaphores()
+    except Exception:
+        pass
 
 
 def _llmlingua2_max_batch() -> int:
-    """Batch chico: menos padding cruzado entre ventanas de distinta longitud."""
-    raw = (os.environ.get("TESIS_LLMLINGUA2_MAX_BATCH") or "4").strip()
+    """Batch de ventanas; default 8 en KVM8 (pad_trim mitiga padding)."""
+    raw = (os.environ.get("TESIS_LLMLINGUA2_MAX_BATCH") or "8").strip()
     try:
         return max(1, min(16, int(raw)))
     except ValueError:
-        return 4
+        return 8
+
+
+def _llmlingua2_pool_size() -> int:
+    raw = (os.environ.get("TESIS_LLMLINGUA2_POOL_SIZE") or "").strip()
+    if raw.isdigit():
+        return max(1, min(16, int(raw)))
+    from prototipo.runtime_infer_slots import infer_parallelism
+
+    return infer_parallelism("llmlingua")
 
 
 def _install_pad_trim(compressor: Any) -> None:
@@ -109,45 +125,82 @@ def _install_pad_trim(compressor: Any) -> None:
     model._tesis_pad_trim = True
 
 
+def _build_prompt_compressor(model_name: str, device_map: str) -> Any:
+    from llmlingua import PromptCompressor  # type: ignore
+
+    batch = _llmlingua2_max_batch()
+    kwargs: dict[str, Any] = {
+        "model_name": str(model_name or DEFAULT_LLMLINGUA2_MODEL),
+        "use_llmlingua2": True,
+        "device_map": str(device_map or "cpu"),
+    }
+    try:
+        compressor = PromptCompressor(
+            **kwargs,
+            llmlingua2_config={"max_batch_size": batch},
+        )
+    except TypeError:
+        compressor = PromptCompressor(**kwargs)
+        for attr in ("max_batch_size", "llmlingua2_max_batch_size"):
+            if hasattr(compressor, attr):
+                try:
+                    setattr(compressor, attr, batch)
+                except Exception:
+                    pass
+    _install_pad_trim(compressor)
+    return compressor
+
+
 def get_prompt_compressor(
     model_name: str = DEFAULT_LLMLINGUA2_MODEL,
     device_map: str = "cpu",
 ) -> Any:
-    """Una instancia de PromptCompressor por (modelo, device) en este proceso.
+    """Réplica 0 del pool (compat warmup/tests). Preferir `borrow_prompt_compressor`."""
+    from prototipo.runtime_infer_slots import get_or_create_pool
 
-    Construir el clasificador destilado es lo caro (HF/torch). Reusarlo no
-    cambia la poda: compress_prompt sigue siendo extractivo task-agnostic.
-    """
-    key = (str(model_name or DEFAULT_LLMLINGUA2_MODEL), str(device_map or "cpu"))
-    with _COMPRESSOR_LOCK:
-        cached = _COMPRESSORS.get(key)
-        if cached is not None:
-            return cached
-        from llmlingua import PromptCompressor  # type: ignore
+    key = f"{model_name or DEFAULT_LLMLINGUA2_MODEL}|{device_map or 'cpu'}"
+    pool = get_or_create_pool(
+        "llmlingua",
+        key,
+        lambda _i: _build_prompt_compressor(model_name, device_map),
+        size=_llmlingua2_pool_size(),
+    )
+    return pool.ensure_one()
 
-        batch = _llmlingua2_max_batch()
-        kwargs: dict[str, Any] = {
-            "model_name": key[0],
-            "use_llmlingua2": True,
-            "device_map": key[1],
-        }
-        # Config opcional según versión de llmlingua instalada.
-        try:
-            compressor = PromptCompressor(
-                **kwargs,
-                llmlingua2_config={"max_batch_size": batch},
-            )
-        except TypeError:
-            compressor = PromptCompressor(**kwargs)
-            for attr in ("max_batch_size", "llmlingua2_max_batch_size"):
-                if hasattr(compressor, attr):
-                    try:
-                        setattr(compressor, attr, batch)
-                    except Exception:
-                        pass
-        _install_pad_trim(compressor)
-        _COMPRESSORS[key] = compressor
-        return compressor
+
+def warm_prompt_compressor_pool(
+    model_name: str = DEFAULT_LLMLINGUA2_MODEL,
+    device_map: str = "cpu",
+) -> int:
+    """Materializa las N réplicas del pool (warmup)."""
+    from prototipo.runtime_infer_slots import get_or_create_pool
+
+    key = f"{model_name or DEFAULT_LLMLINGUA2_MODEL}|{device_map or 'cpu'}"
+    pool = get_or_create_pool(
+        "llmlingua",
+        key,
+        lambda _i: _build_prompt_compressor(model_name, device_map),
+        size=_llmlingua2_pool_size(),
+    )
+    return len(pool.warm_all())
+
+
+@contextmanager
+def borrow_prompt_compressor(
+    model_name: str = DEFAULT_LLMLINGUA2_MODEL,
+    device_map: str = "cpu",
+) -> Iterator[Any]:
+    """Canal exclusivo: cupo llmlingua + réplica PromptCompressor del pool."""
+    from prototipo.runtime_infer_slots import acquire_infer_worker
+
+    key = f"{model_name or DEFAULT_LLMLINGUA2_MODEL}|{device_map or 'cpu'}"
+    with acquire_infer_worker(
+        "llmlingua",
+        key,
+        lambda _i: _build_prompt_compressor(model_name, device_map),
+        size=_llmlingua2_pool_size(),
+    ) as compressor:
+        yield compressor
 
 
 def _as_int_list(value: Any) -> list[int]:
@@ -233,9 +286,6 @@ class LLMLingua2Reducer:
                 os.environ[key] = "1"
 
         try:
-            # Paso 1 — clasificador destilado (cache de proceso; no Llama causal).
-            compressor = get_prompt_compressor(self.model_name, self.device_map)
-
             # Paso 2 — compress_prompt con use_llmlingua2 despacha a
             # compress_prompt_llmlingua2: keep/drop token-level, sin question.
             # instruction/question vacíos = task-agnostic (no LongLLMLingua).
@@ -257,7 +307,28 @@ class LLMLingua2Reducer:
             # query se ignora a propósito (task-agnostic). Queda en firma del puerto.
             _ = query
 
-            out = compressor.compress_prompt(**kwargs)
+            # Admin topology: cola Redis → worker; si no, pool local in-process.
+            from prototipo.workers.llmlingua_queue import (
+                compress_via_queue,
+                remote_llmlingua_enabled,
+            )
+
+            if remote_llmlingua_enabled():
+                out = compress_via_queue(
+                    context=context,
+                    target_token=None if self.rate is not None else target,
+                    rate=self.rate,
+                    force_context_ids=self.force_context_ids,
+                    use_context_level_filter=self.use_context_level_filter,
+                    force_tokens=self.force_tokens,
+                    force_reserve_digit=self.force_reserve_digit,
+                    model_name=self.model_name,
+                )
+            else:
+                with borrow_prompt_compressor(
+                    self.model_name, self.device_map
+                ) as compressor:
+                    out = compressor.compress_prompt(**kwargs)
         finally:
             for key, value in prev_env.items():
                 if value is None:

@@ -40,17 +40,32 @@ def peek_kb_fingerprint(pipeline: Any) -> Optional[str]:
     return str(value) if value is not None else None
 
 
+def _s4_policy_tag() -> str:
+    """Versiona la clave de cache cuando cambia la política de retrieve/filtro."""
+    import os
+
+    ver = (os.environ.get("TESIS_S4_POLICY_VER") or "pass-v3").strip() or "pass-v3"
+    hard = (os.environ.get("TESIS_S4_HARD_SOFT_ROUTE") or "1").strip().lower()
+    focused = (os.environ.get("TESIS_S4_FINAL_K_FOCUSED") or "4").strip() or "4"
+    rival = (os.environ.get("TESIS_S4_RIVAL_FILTER") or "1").strip().lower()
+    passage = (os.environ.get("TESIS_S4_PASSAGE_FOCUS") or "1").strip().lower()
+    budget = (os.environ.get("TESIS_S4_MAX_CHARS_PRE_S5") or "2800").strip() or "2800"
+    return f"{ver}|hard={hard}|k={focused}|rival={rival}|pass={passage}|b={budget}"
+
+
 def _s4_cache_question(inbound: IncomingUserPayload) -> str:
-    """Misma pregunta + misma KB. El follow-up también distingue el historial."""
+    """Misma pregunta + misma KB + política S4. El follow-up distingue historial."""
     text = (inbound.text or "").strip()
+    policy = _s4_policy_tag()
     if not should_search_history_questions(text):
-        return text
+        return f"{text}\n@@s4_policy:{policy}"
     prior = "\n".join(
         f"{turn.role}:{(turn.content or '').strip()}"
         for turn in (inbound.history or [])
         if (turn.content or "").strip()
     )
-    return f"{text}\n---\n{prior}" if prior else text
+    base = f"{text}\n---\n{prior}" if prior else text
+    return f"{base}\n@@s4_policy:{policy}"
 
 
 def turn_from_s4_cache(payload: dict[str, Any], inbound: IncomingUserPayload) -> TurnS4Result:
@@ -81,6 +96,52 @@ def turn_from_s4_cache(payload: dict[str, Any], inbound: IncomingUserPayload) ->
     )
 
 
+def _s4_remote_enabled() -> bool:
+    """Si TESIS_S4_REMOTE=1, exige el módulo workers (sin fallback silencioso a local)."""
+    import os
+
+    raw = (os.environ.get("TESIS_S4_REMOTE") or "").strip().lower()
+    want = raw in {"1", "true", "yes", "si", "sí", "on"}
+    try:
+        from prototipo.workers.s4_queue import remote_s4_enabled
+
+        return remote_s4_enabled()
+    except Exception as exc:
+        if want:
+            raise RuntimeError(
+                f"TESIS_S4_REMOTE=1 pero falta prototipo.workers.s4_queue: {exc}"
+            ) from exc
+        return False
+
+
+def _run_s4_via_worker(inbound: IncomingUserPayload) -> TurnS4Result:
+    from prototipo.workers.s4_queue import retrieve_via_queue
+
+    payload = {
+        "text": inbound.text,
+        "history": [
+            {"role": t.role, "content": t.content} for t in (inbound.history or [])
+        ],
+        "conversation_id": inbound.conversation_id,
+        "user_id": inbound.user_id,
+        "extras": dict(inbound.extras or {}),
+    }
+    out = retrieve_via_queue(payload)
+    if not out.get("ok", True) and out.get("error"):
+        raise RuntimeError(str(out.get("error") or "s4_worker_error"))
+    cached_shape = {
+        "candidates": list(out.get("candidates") or []),
+        "kb_fingerprint": out.get("kb_fingerprint"),
+        "extras": {
+            **dict(out.get("extras") or {}),
+            "s4_remote": True,
+            "s4_worker_latency_ms": out.get("latency_ms"),
+            "remote_wait_ms": out.get("remote_wait_ms"),
+        },
+    }
+    return turn_from_s4_cache(cached_shape, inbound)
+
+
 def run_s4_cached(
     inbound: IncomingUserPayload,
     *,
@@ -89,20 +150,35 @@ def run_s4_cached(
 ) -> TurnS4Result:
     """Corre S1–S4; reutiliza candidatos cacheados si la pregunta + KB coinciden."""
     agent = data_agent()
-    pipeline = build_pipeline()
-    kb_fp = peek_kb_fingerprint(pipeline)
+    remote = _s4_remote_enabled()
+    pipeline = None
+    kb_fp = None
+    if not remote:
+        pipeline = build_pipeline()
+        kb_fp = peek_kb_fingerprint(pipeline)
+    else:
+        try:
+            from prototipo.adapters.elmisio.retrieval_stack import cached_kb_fingerprint
+
+            kb_fp = cached_kb_fingerprint()
+        except Exception:
+            kb_fp = None
     cache_question = _s4_cache_question(inbound)
     cached = agent.recall_s4(cache_question, kb_fp)
     if isinstance(cached, dict) and cached.get("candidates") is not None:
         return turn_from_s4_cache(cached, inbound)
 
-    try:
-        result = pipeline.run_until_s4(inbound)
-    except Exception:
-        if build_fallback is None:
-            raise
-        _LOG.exception("s4: fallo retrieve primario; se usa fallback")
-        result = build_fallback().run_until_s4(inbound)
+    if remote:
+        result = _run_s4_via_worker(inbound)
+    else:
+        try:
+            assert pipeline is not None
+            result = pipeline.run_until_s4(inbound)
+        except Exception:
+            if build_fallback is None:
+                raise
+            _LOG.exception("s4: fallo retrieve primario; se usa fallback")
+            result = build_fallback().run_until_s4(inbound)
 
     result = fill_empty_candidates(result)
     agent.remember_s4(

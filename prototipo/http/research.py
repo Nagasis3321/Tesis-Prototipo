@@ -556,6 +556,30 @@ def research_side_by_side(
     return payload
 
 
+@router.get("/research/dashboard/consultations")
+def research_consultations(
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    users_only: bool = Query(default=False),
+) -> dict[str, Any]:
+    from prototipo.evaluation.research.dashboard import list_consultations
+
+    return list_consultations(limit=limit, offset=offset, users_only=users_only)
+
+
+@router.get("/research/dashboard/consultations/{consultation_id}")
+def research_consultation_detail(consultation_id: str) -> dict[str, Any]:
+    from prototipo.evaluation.research.dashboard import consultation_contexts
+
+    key = (consultation_id or "").strip()
+    if not key:
+        raise api_error("RESEARCH_CONSULTATION_ID_REQUIRED")
+    payload = consultation_contexts(key)
+    if payload is None:
+        raise api_error("RESEARCH_CONSULTATION_NOT_FOUND")
+    return payload
+
+
 @router.get("/research/dashboard/inspect/{score_id}")
 def research_inspect(score_id: str) -> dict[str, Any]:
     from prototipo.evaluation.research.dashboard import inspect_instance

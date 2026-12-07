@@ -249,9 +249,8 @@ export class FichaViewComponent implements OnInit {
         create: true,
       });
       await this.lab.saveProfile(this.profile, { firstName, lastName, dni });
-      if (!this.lab.current()?.assigned?.goldQueryIds?.length) {
-        await this.lab.assignBlock();
-      }
+      // identify ya asigna gold; solo pega /assign si faltara.
+      await this.lab.ensureAssigned();
       this.session.resetSession();
       if (result.created) {
         this.guidedTour.markNewUser();

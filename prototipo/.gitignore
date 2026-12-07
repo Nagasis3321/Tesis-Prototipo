@@ -6,3 +6,4 @@ secrets/
 *.pem
 *.key
 evaluation/campaign_s5/results/*.json
+lab/data/admin-views/

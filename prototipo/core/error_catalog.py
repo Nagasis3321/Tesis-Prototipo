@@ -119,6 +119,8 @@ _e("RESEARCH_COMPARE_ID_REQUIRED", 400, "Indicá compare_run_id o conversation_i
 _e("RESEARCH_QUERY_HASH_REQUIRED", 400, "Indicá query_hash o query_id.", where="GET research/dashboard/side-by-side", hint="Pasá query_hash o query_id.")
 _e("RESEARCH_RUNS_NOT_FOUND", 404, "No hay corridas para esa consulta.", where="GET research/dashboard/side-by-side", hint="Elegí una consulta con corridas.")
 _e("RESEARCH_RAGAS_INSTANCE_NOT_FOUND", 404, "No hay esa instancia RAGAS.", where="GET research/dashboard/inspect", hint="Revisá el score_id.")
+_e("RESEARCH_CONSULTATION_ID_REQUIRED", 400, "Indicá consultation_id (compare_run_id o run_id).", where="GET research/dashboard/consultations/{id}", hint="Pasá el id de la consulta.")
+_e("RESEARCH_CONSULTATION_NOT_FOUND", 404, "No hay esa consulta de usuario.", where="GET research/dashboard/consultations/{id}", hint="Elegí una consulta de la lista.")
 
 # --- SEC / INFRA ---
 _e("SEC_IP_BLOCKED", 403, "Acceso bloqueado.", where="lab_request_guard", hint="Tu IP fue bloqueada por administración.")
@@ -170,7 +172,7 @@ _e("FE_PROMPTS_FALLBACK", 503, "No se pudieron cargar los prompts; se usa respal
 ALL_ERRORS: tuple[ErrorDef, ...] = tuple(ERRORS.values())
 ERROR_CATALOG: Mapping[str, ErrorDef] = ERRORS
 
-assert len(ERRORS) == 90, f"Se esperaban 90 códigos canónicos, hay {len(ERRORS)}"
+assert len(ERRORS) == 92, f"Se esperaban 92 códigos canónicos, hay {len(ERRORS)}"
 
 
 def get_error(code: str) -> ErrorDef:

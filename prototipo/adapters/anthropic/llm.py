@@ -170,6 +170,14 @@ class AnthropicClaudeClient:
                 "Falta el paquete anthropic. Instalá: pip install anthropic"
             ) from exc
 
+        from prototipo.adapters.anthropic.limits import (
+            anthropic_call_slot,
+            anthropic_max_retries,
+            http_status as _limits_http_status,
+            is_rate_or_server_error as _limits_is_rate,
+            retry_backoff_seconds,
+        )
+
         client = self._http_client(api_key)
         models = _model_candidates(self.model)
         cache = anthropic_prompt_cache()
@@ -180,69 +188,91 @@ class AnthropicClaudeClient:
         retry_count = 0
         backoff_ms = 0
         http_errors: list[dict[str, Any]] = []
-        for model in models:
-            try:
-                response = self._create_message(client, model, prompt, cache=cache)
-                used_model = model
-                self.model = model
-                break
-            except Exception as exc:
-                last_error = exc
-                status = _http_status(exc)
-                http_errors.append(
-                    {"model": model, "status": status, "error": _exc_label(exc)}
-                )
-                if _is_rate_or_server_error(exc):
-                    wait_s = _retry_backoff_s(retry_count)
-                    retry_count += 1
-                    backoff_ms += int(wait_s * 1000)
-                    _LOG.warning(
-                        "Claude HTTP %s; reintento #%s en %.1fs",
-                        status,
-                        retry_count,
-                        wait_s,
+        max_retries = anthropic_max_retries()
+        anthropic_queue_ms = 0.0
+        with anthropic_call_slot(where="llm.complete") as slot_meta:
+            anthropic_queue_ms = float(slot_meta.get("anthropic_queue_wait_ms") or 0.0)
+            for model in models:
+                try:
+                    response = self._create_message(client, model, prompt, cache=cache)
+                    used_model = model
+                    self.model = model
+                    break
+                except Exception as exc:
+                    last_error = exc
+                    status = _limits_http_status(exc) or _http_status(exc)
+                    http_errors.append(
+                        {"model": model, "status": status, "error": _exc_label(exc)}
                     )
-                    time.sleep(wait_s)
-                    try:
-                        response = self._create_message(
-                            client, model, prompt, cache=cache
-                        )
-                        used_model = model
-                        self.model = model
-                        break
-                    except Exception as retry_exc:
-                        last_error = retry_exc
-                        http_errors.append(
-                            {
-                                "model": model,
-                                "status": _http_status(retry_exc),
-                                "error": _exc_label(retry_exc),
-                            }
-                        )
-                if cache and _is_cache_rejected(exc):
-                    _LOG.info("Claude rechazó prompt cache; se reintenta sin cache")
-                    cache = False
-                    retry_count += 1
-                    try:
-                        response = self._create_message(
-                            client, model, prompt, cache=False
-                        )
-                        used_model = model
-                        self.model = model
-                        break
-                    except Exception as retry_exc:
-                        last_error = retry_exc
-                        if not _is_missing_model(retry_exc):
-                            raise
+                    if _limits_is_rate(exc) or _is_rate_or_server_error(exc):
+                        recovered = False
+                        for _ in range(max_retries):
+                            wait_s = retry_backoff_seconds(retry_count, exc)
+                            retry_count += 1
+                            backoff_ms += int(wait_s * 1000)
+                            _LOG.warning(
+                                "Claude HTTP %s; reintento #%s en %.1fs",
+                                status,
+                                retry_count,
+                                wait_s,
+                            )
+                            time.sleep(wait_s)
+                            try:
+                                response = self._create_message(
+                                    client, model, prompt, cache=cache
+                                )
+                                used_model = model
+                                self.model = model
+                                recovered = True
+                                break
+                            except Exception as retry_exc:
+                                last_error = retry_exc
+                                exc = retry_exc
+                                status = _limits_http_status(retry_exc) or _http_status(
+                                    retry_exc
+                                )
+                                http_errors.append(
+                                    {
+                                        "model": model,
+                                        "status": status,
+                                        "error": _exc_label(retry_exc),
+                                    }
+                                )
+                                if not (
+                                    _limits_is_rate(retry_exc)
+                                    or _is_rate_or_server_error(retry_exc)
+                                ):
+                                    break
+                        if recovered:
+                            break
+                    if cache and _is_cache_rejected(exc):
+                        _LOG.info("Claude rechazó prompt cache; se reintenta sin cache")
+                        cache = False
+                        retry_count += 1
+                        try:
+                            response = self._create_message(
+                                client, model, prompt, cache=False
+                            )
+                            used_model = model
+                            self.model = model
+                            break
+                        except Exception as retry_exc:
+                            last_error = retry_exc
+                            if not _is_missing_model(retry_exc):
+                                raise
+                            continue
+                    if not _is_missing_model(exc) and not (
+                        _limits_is_rate(exc) or _is_rate_or_server_error(exc)
+                    ):
+                        raise
+                    if _is_missing_model(exc):
                         continue
-                if not _is_missing_model(exc) and not _is_rate_or_server_error(exc):
-                    raise
-                if _is_missing_model(exc):
-                    continue
-                if response is None and not _is_rate_or_server_error(exc):
-                    raise
-        if response is None:
-            raise last_error or RuntimeError("Claude no devolvió una respuesta.")
+                    if response is None and not (
+                        _limits_is_rate(exc) or _is_rate_or_server_error(exc)
+                    ):
+                        raise
+            if response is None:
+                raise last_error or RuntimeError("Claude no devolvió una respuesta.")
         latency_ms = int((time.perf_counter() - t0) * 1000)
         from prototipo.generation.answer_format import sanitize_citizen_answer
 
@@ -276,6 +306,7 @@ class AnthropicClaudeClient:
             "llm_tok_s": llm_tok_s,
             "llm_retry_count": retry_count,
             "llm_retry_backoff_ms": backoff_ms,
+            "anthropic_queue_wait_ms": int(anthropic_queue_ms),
             "cache_creation_input_tokens": cache_creation,
             "cache_read_input_tokens": cache_read,
             "cost_claude_cache_usd": cost_cache_usd,
@@ -344,8 +375,10 @@ class AnthropicClaudeClient:
                 http_client = _shared_http_client()
                 kwargs: dict[str, Any] = {
                     "api_key": api_key,
-                    "max_retries": 1,
-                    "timeout": 45.0,
+                    # Reintentos los maneja complete() (Retry-After + jitter).
+                    "max_retries": 0,
+                    # Cola local Anthropic + retries: 45s cortaba compares válidos.
+                    "timeout": 90.0,
                 }
                 if http_client is not None:
                     kwargs["http_client"] = http_client

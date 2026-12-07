@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, inject } from "@angular/core";
+import { Component, Input, inject } from "@angular/core";
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
 import { AdminAuthService } from "../admin-auth.service";
 import { BrandMarkComponent } from "../components/brand-mark/brand-mark.component";
@@ -22,7 +22,7 @@ import { UiStateService } from "../ui-state.service";
   templateUrl: "./app-shell.component.html",
   styleUrl: "./app-shell.component.css",
 })
-export class AppShellComponent implements OnInit {
+export class AppShellComponent {
   private router = inject(Router);
   private auth = inject(AdminAuthService);
   private lab = inject(LabStore);
@@ -34,12 +34,6 @@ export class AppShellComponent implements OnInit {
   @Input() bare = false;
 
   protected readonly navCollapsed = this.ui.adminNavCollapsed;
-
-  ngOnInit(): void {
-    if (!this.bare) {
-      this.lab.refresh();
-    }
-  }
 
   toggleNav(): void {
     this.ui.toggleAdminNav();

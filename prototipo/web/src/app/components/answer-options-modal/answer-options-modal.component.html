@@ -129,7 +129,7 @@
             ‹
           </button>
           <div class="tabs" role="tablist">
-            @for (item of answers; track item.label) {
+            @for (item of answers; track item.order + ':' + item.label + ':' + $index) {
               <button
                 type="button"
                 role="tab"
@@ -162,7 +162,7 @@
           [class.duo]="answers.length === 2"
           [class.triple]="answers.length >= 3"
         >
-          @for (item of answers; track item.label) {
+          @for (item of answers; track item.order + ':' + item.label + ':' + $index) {
             <article
               class="option"
               [class.on]="picked === item.label"

@@ -145,3 +145,86 @@ def test_compare_turn_picks_best_considerable_label():
     assert result["best_label"] == "A"
     assert result["n_grave"] == 2
     assert result["by_label"]["A"]["considerable_logic"] is True
+
+
+def test_packed_prompt_context_block_shared_for_anthropic_and_gemini_shape():
+    """Misma estructura PackedPrompt → packed_to_anthropic; Gemini reusa ese split."""
+    from prototipo.adapters.anthropic.llm import split_system_parts
+    from prototipo.generation.tramite_focus import prepare_context_for_llm
+
+    user = UserMessage(text="horario oficina EMSA Posadas")
+    reduced = ReducedContext(
+        kind=RepresentationKind.TEXT,
+        text=(
+            "Oficina Comercial Central Yaboti. Ayacucho 2035. "
+            "Horario lunes a viernes 07:00 a 13:45. energiademisiones.com.ar"
+        ),
+        method_id="truncate_chars",
+    )
+    prepared = prepare_context_for_llm(
+        reduced, user, technique_id="truncate_chars"
+    )
+    assert prepared.context_sent.strip()
+    packed = build_prompt(user, prepared.reduced, "truncate_chars")
+    template, context = split_system_parts(packed)
+    system, conv = packed_to_anthropic(packed)
+    assert "ElMisio" in template or "ElMisio" in system
+    assert COMPARE_CONTEXT_HEADER.strip() in context
+    assert "Ayacucho" in context or "07:00" in context
+    assert context in system
+    assert conv[-1]["role"] == "user"
+    assert conv[-1]["content"] == "horario oficina EMSA Posadas"
+
+
+def test_three_techniques_keep_their_own_context():
+    """Cada brazo manda solo su texto. El S4 común no se copia a los tres."""
+    user = UserMessage(text="¿Cuánto sale el arancel del DNI en RENAPER Posadas?")
+    arms = {
+        "identity": "RENAPER Posadas arancel $7500 turno web",
+        "llmlingua2": "RENAPER Posadas Horario Lunes Viernes 8 14 [UNK]",
+        "truncate_chars": "RENAPER Posadas Direccion 3 Febrero corte",
+    }
+    sent: dict[str, str] = {}
+    for technique_id, text in arms.items():
+        packed = build_prompt(
+            user,
+            ReducedContext(
+                kind=RepresentationKind.TEXT,
+                text=text,
+                method_id=technique_id,
+            ),
+            technique_id,
+        )
+        ctx = next(
+            m.content
+            for m in packed.messages
+            if m.role == "system" and m.content.startswith("Contexto de documentos")
+        )
+        body = ctx.split("\n", 1)[1]
+        sent[technique_id] = body
+        assert body.strip() == text
+        assert packed.method_id == technique_id
+    assert len(set(sent.values())) == 3
+    assert "$7500" in sent["identity"]
+    assert "$7500" not in sent["llmlingua2"]
+    assert "[UNK]" in sent["llmlingua2"]
+    assert "[UNK]" not in sent["identity"]
+    assert "corte" in sent["truncate_chars"]
+    assert "corte" not in sent["identity"]
+
+
+def test_build_prompt_identity_does_not_strip_mixed_context():
+    user = UserMessage(text="¿Qué es el boleto estudiantil provincial?")
+    reduced = ReducedContext(
+        kind=RepresentationKind.TEXT,
+        text="Boleto estudiantil 80 pasajes. IMUSA castraciones en Zaiman.",
+        method_id="identity",
+    )
+    packed = build_prompt(user, reduced, "identity")
+    ctx = next(
+        m
+        for m in packed.messages
+        if m.role == "system" and m.content.startswith(COMPARE_CONTEXT_HEADER[:20])
+    )
+    assert "IMUSA" in ctx.content
+    assert "Boleto" in ctx.content

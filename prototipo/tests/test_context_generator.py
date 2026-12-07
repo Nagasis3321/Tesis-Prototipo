@@ -148,3 +148,79 @@ def test_s5_reduced_cache_reuses_same_compression(monkeypatch):
     assert not first.contexts[0].reduced.params.get("s5_from_cache")
     assert second.contexts[0].reduced.params.get("s5_from_cache") is True
     assert second.contexts[0].reduced.params.get("s5_reduce_ms_orig") is not None
+
+
+def test_same_candidates_share_tokens_in_across_techniques():
+    """Todas las técnicas del compare miden el mismo contexto de entrada."""
+    from prototipo.compression.offline.text import count_tokens, joined_text
+    from prototipo.core.context import Chunk
+
+    chunks = [Chunk(id=row["id"], text=row["text"]) for row in CHUNKS]
+    expected = count_tokens(joined_text(chunks))
+    bundle = generate_labeled_contexts(
+        "¿horario de vacunación?",
+        ["identity", "truncate_chars", "pruning"],
+        candidates=CHUNKS,
+    )
+    by_id = bundle.by_technique()
+    assert by_id["identity"].reduced.tokens_in == expected
+    assert by_id["truncate_chars"].reduced.tokens_in == expected
+    assert by_id["pruning"].reduced.tokens_in == expected
+
+
+def test_remote_pruning_uses_approx_tokens_not_word_count(monkeypatch):
+    """Regresión: poda remota no debe reportar tokens_in por .split() (palabras)."""
+    from prototipo.compression.offline.text import count_tokens, joined_text
+    from prototipo.core.context import CandidateSet, Chunk, UserMessage
+    from prototipo.core.trials import TechniqueRequest
+    from prototipo.generation import generator as gen
+
+    long_text = ("Vacunas gratuitas en Misiones. " * 80).strip()
+    chunks = [
+        Chunk(id="c1", text=long_text),
+        Chunk(id="c2", text=("Calendario nacional obligatorio. " * 60).strip()),
+    ]
+    candidates = CandidateSet(chunks=chunks)
+    origin = joined_text(chunks)
+    expected_in = count_tokens(origin)
+    word_count = sum(max(1, len((c.text or "").split())) for c in chunks)
+    assert word_count != expected_in  # el bug viejo divergía
+
+    kept = [Chunk(id="c1", text=long_text[:200])]
+
+    def fake_queue(payload):
+        return {
+            "ok": True,
+            "chunks": [
+                {
+                    "id": c.id,
+                    "text": c.text,
+                    "score": 1.0,
+                    "metadata": {},
+                }
+                for c in kept
+            ],
+            "text": "\n".join(c.text for c in kept),
+            "warnings": [],
+            "latency_ms": 12,
+        }
+
+    monkeypatch.setenv("TESIS_PRUNING_REMOTE", "1")
+    monkeypatch.setattr(
+        "prototipo.workers.pruning_queue.remote_pruning_enabled",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "prototipo.workers.pruning_queue.compress_via_queue",
+        fake_queue,
+    )
+
+    reduced = gen._try_remote_pruning(
+        TechniqueRequest(technique_id="pruning", order=0),
+        UserMessage(text="¿qué vacunas hay?"),
+        candidates,
+    )
+    assert reduced is not None
+    assert reduced.tokens_in == expected_in
+    assert reduced.tokens_in != word_count
+    assert reduced.tokens_out == count_tokens(joined_text(kept))

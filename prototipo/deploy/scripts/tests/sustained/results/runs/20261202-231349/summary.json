@@ -1,0 +1,90 @@
+{
+  "schema": "tesis.prepublic.sustained_summary.v1",
+  "run_id": "20261202-231349",
+  "label": "latest",
+  "generated_at": "2026-12-02T23:21:01.675640+00:00",
+  "source": "last_sustained_15m.json",
+  "host_hint": "kvm8",
+  "stress": {
+    "duration_min": 5.0,
+    "rate_min": 6,
+    "rate_max": 12,
+    "qpm_effective": 8.8,
+    "scheduled": 44,
+    "completed": 44,
+    "ok": 1,
+    "error": 43,
+    "err_rate": 0.9773,
+    "by_kind": {
+      "first_hot": 3,
+      "repeat_hot": 18,
+      "unique": 23
+    },
+    "repeat_ratio": 0.45,
+    "seed": 42,
+    "wave_id": "sust15m-20261202-231349",
+    "base": "https://tesis.ibstudio.tech/api"
+  },
+  "latency_compare_wall_ms": {
+    "n": 1,
+    "mean": 25727.0,
+    "p50": 25727.0,
+    "p95": 25727.0,
+    "max": 25727.0,
+    "elapsed_s": 411.69
+  },
+  "cache": {
+    "s5_from_cache_rate": 0.3333,
+    "s5_from_cache_true": 1,
+    "s5_from_cache_n": 3,
+    "hot_heavy_reduce_first": {
+      "n": 0,
+      "mean": null,
+      "p50": null
+    },
+    "hot_heavy_reduce_repeat": {
+      "n": 0,
+      "mean": null,
+      "p50": null
+    }
+  },
+  "host": {
+    "enabled": true,
+    "ncpu": 8,
+    "cpu_norm_p50": 11.91125,
+    "cpu_norm_p95": 12.552,
+    "cpu_norm_max": 12.62625,
+    "cpu_pct_p95": 100.416,
+    "cpu_pct_max": 101.01,
+    "mem_pct_p95": 99.51599999999999,
+    "mem_pct_max": 100.0,
+    "n_samples": 35
+  },
+  "techniques": {
+    "rerank_then_llmlingua2": {
+      "n": 1,
+      "reduce_p50": 23452.0,
+      "reduce_p95": 23452.0,
+      "retrieve_p50": 12.0,
+      "llm_p50": 1674.0,
+      "answer_from_t0_p50": 25546.0
+    },
+    "pruning": {
+      "n": 1,
+      "reduce_p50": 25.0,
+      "reduce_p95": 25.0,
+      "retrieve_p50": 12.0,
+      "llm_p50": 1631.0,
+      "answer_from_t0_p50": 2051.0
+    },
+    "truncate_chars": {
+      "n": 1,
+      "reduce_p50": 402.0,
+      "reduce_p95": 402.0,
+      "retrieve_p50": 12.0,
+      "llm_p50": 2095.0,
+      "answer_from_t0_p50": 2524.0
+    }
+  },
+  "errors_sample_n": 20
+}

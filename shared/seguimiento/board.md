@@ -1,6 +1,6 @@
 # Board de seguimiento (vista humana)
 
-**Actualizado:** 2026-08-12  
+**Actualizado:** 2026-12-05  
 **Fuente de verdad machine-readable:** `pendiente.yaml` + `realizado.yaml`  
 **Cronograma canónico:** `../anteproyecto/tablas/tabla-02-cronograma.yaml`
 
@@ -8,34 +8,24 @@
 
 ## Orden de trabajo (macro-fases)
 
-| # | Macro-fase | Estado | Ítems cronograma | Siguiente acción |
-|---|------------|--------|------------------|------------------|
-| 1 | Investigación | `en_progreso` | C1 | Continuar revisión biblio (ya hay avance en `Bibliografia/`) |
-| 2 | Métodos y bibliotecas | `pendiente` | C2, C3, C5 | Tras cerrar C1: relevar frameworks y definir técnicas |
-| 3 | Implementación adaptando ElMisio | `pendiente` | C4, C6, C7, C8 | Tras métodos: DataSet → prototipo → módulos → UI |
-| 4 | Experimentación y análisis | `pendiente` | C9, C10, C11 | Tras prototipo modular |
-| 5 | Cierre | `pendiente` | C12, C13 | Tras análisis |
+| # | Macro-fase | Estado | Notas corte 1.2 |
+|---|------------|--------|-----------------|
+| 1 | Investigación | avanzado | C1 catálogo + glosario en EjecucionTesis |
+| 2 | Métodos y bibliotecas | avanzado | C3/C5 docs en `Bibliografia/EjecucionTesis/` |
+| 3 | Implementación ElMisio | **activo** | Prototipo 1.2 + soft-route duro + filtro pre-S5 |
+| 4 | Experimentación | pendiente | OE5–OE7 no abiertos |
+| 5 | Cierre | pendiente | Informe final |
 
 ---
 
 ## Ahora (foco)
 
-1. **C1 — Revisión bibliográfica inicial** (`en_progreso`)  
-   Evidencia parcial: `Bibliografia/Anteproyecto/` (mapa, bib, fichas).
-2. Después: **C2 — Relevamiento de frameworks y bibliotecas**.
-3. Luego: **C3 + C5** (adaptabilidad + metodología) antes de tocar fuerte el código de ElMisio.
-4. Recién entonces: **C4 → C6 → C7** (DataSet + prototipo adaptando ElMisio + módulos de reducción).
+1. **Cerrar smoke VPS** de contextos RAG coherentes (EMSA/ATM).
+2. **FASE 2 feedback** — ajustar umbrales/keywords según opinión del tester.
+3. Luego **OE5 campaña** con técnicas congeladas (C3) y protocolo C5.
 
 ---
 
-## Infra / colaboración (paralelo, no bloquea la ciencia)
+## Infra / colaboración
 
-Ítems operativos (Docker unificado, `.env.example`, GitHub privado, roles) están en `pendiente.yaml` bajo `bloque: infra_colaboracion`. No sustituyen el cronograma; facilitan compartirlo.
-
----
-
-## Cómo leer “qué falta”
-
-- Lista completa pendiente → `pendiente.yaml`
-- Ya hecho → `realizado.yaml`
-- Pregunta rápida → esta board + `estado_actual` en `pendiente.yaml`
+VPS KVM8 + workers modulares (`docker-compose.admin.yml`). Soft-route/filtro: env en API y `worker-s4-*`.

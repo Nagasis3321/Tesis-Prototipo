@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from typing import Any
 
 # Multilingual mMARCO: mejor para trámites en español que ms-marco EN.
@@ -19,6 +20,8 @@ DEFAULT_CROSS_ENCODER_MODEL = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
 
 _logger = logging.getLogger(__name__)
 _CACHE: dict[str, Any] = {}
+_CACHE_LOCK = threading.Lock()
+_INFER_LOCKS: dict[str, threading.Lock] = {}
 
 
 def resolve_model_name(requested: str | None = None) -> str:
@@ -59,21 +62,19 @@ def score_pairs_cross_encoder(
             "Para el camino paper: pip install sentence-transformers"
         )
     try:
-        model = _get_or_load(name)
-    except Exception as exc:  # noqa: BLE001 — fallback explícito para CI
-        _logger.warning("CrossEncoder load failed (%s): %s", name, exc)
-        return None, (
-            f"rerank: no se pudo cargar CrossEncoder '{name}' ({type(exc).__name__}); "
-            "se usa offline. No se fuerza descarga en CI "
-            "(RERANK_ALLOW_DOWNLOAD=1 para permitirla)."
-        )
-    try:
         pairs = [(query, text) for text in passages]
-        # batch_size explícito: mejor throughput CPU sin cambiar scores.
-        try:
-            raw = model.predict(pairs, batch_size=16, show_progress_bar=False)
-        except TypeError:
-            raw = model.predict(pairs)
+        # Canal exclusivo: N CrossEncoder en pool (TESIS_S5_SLOTS_RERANK).
+        from prototipo.runtime_infer_slots import acquire_infer_worker
+
+        with acquire_infer_worker(
+            "rerank",
+            name,
+            lambda _i: _build_cross_encoder(name),
+        ) as model:
+            try:
+                raw = model.predict(pairs, batch_size=16, show_progress_bar=False)
+            except TypeError:
+                raw = model.predict(pairs)
         scores = [float(s) for s in raw]
         if len(scores) != len(passages):
             return None, (
@@ -97,13 +98,10 @@ def _allow_download() -> bool:
     }
 
 
-def _get_or_load(model_name: str) -> Any:
-    if model_name in _CACHE:
-        return _CACHE[model_name]
+def _build_cross_encoder(model_name: str) -> Any:
     from sentence_transformers import CrossEncoder  # type: ignore
 
     # Preferir caché local: evita colgar CI sin red / sin peso.
-    # Si RERANK_ALLOW_DOWNLOAD=1, se permite bajar el modelo.
     model = None
     last_err: Exception | None = None
     if not _allow_download():
@@ -122,18 +120,35 @@ def _get_or_load(model_name: str) -> Any:
         if model is None and last_err is not None:
             raise last_err
         if model is None:
-            # API sin local_files_only: no cargamos a ciegas (evitar download).
             raise RuntimeError(
                 "CrossEncoder no aceptó local_files_only y "
                 "RERANK_ALLOW_DOWNLOAD no está activo"
             )
     else:
         model = CrossEncoder(model_name)
-
-    _CACHE[model_name] = model
     return model
+
+
+def _get_or_load(model_name: str) -> Any:
+    """Réplica 0 del pool (compat). Preferir acquire_infer_worker en hot path."""
+    from prototipo.runtime_infer_slots import get_or_create_pool
+
+    pool = get_or_create_pool(
+        "rerank",
+        model_name,
+        lambda _i: _build_cross_encoder(model_name),
+    )
+    return pool.ensure_one()
 
 
 def clear_cache() -> None:
     """Solo para tests."""
-    _CACHE.clear()
+    with _CACHE_LOCK:
+        _CACHE.clear()
+        _INFER_LOCKS.clear()
+    try:
+        from prototipo.runtime_infer_slots import reset_infer_semaphores
+
+        reset_infer_semaphores()
+    except Exception:
+        pass

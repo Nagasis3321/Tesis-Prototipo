@@ -1,0 +1,356 @@
+# Topología ADMIN modular (ciclo 2): API coordinador + workers por rol.
+# Retune post-stress 20261203-001455 (API 100%/3g, S4 idle, LL marca wall):
+# Reparto 2026-12-07 (medido: api throttled 25% de períodos CFS con 1.5 CPU;
+# S4/pruning casi idle; summarization = 8 CPU-s por job):
+#   api                  3.0 CPU / 6g   ← orquestación+LLM+RAGAS/persist en background
+#   worker-s4 (x2)       1.0 CPU / 2g   ← retrieve (0.3 CPU-s/4 consultas; 0.5 throttleaba ráfagas)
+#   worker-pruning       1.0 CPU / 3g   ← prune+rerank
+#   worker-llmlingua     2.2 CPU / 7g   ← sin throttling
+#   worker-summarization 3.5 CPU / 8g   ← cuello del wall; RAM para modelo multilingüe
+#   cpu_shares: api 2048 > summ/LL 1024 > pruning 512 > S4 256 (arbitra bajo contención)
+#
+#   docker compose -f docker-compose.yml -f docker-compose.vps.yml \
+#     -f docker-compose.npm.yml -f docker-compose.kvm8.yml \
+#     -f docker-compose.admin.yml up -d --build
+#
+# Presupuesto sobre-suscrito a propósito (~9.5 CPU / ~28g de 8/32): BIBD paralelo.
+# Knobs API en literales (no ${}) para que kvm8.yml/.env no reinflate ANYIO/cupos.
+
+x-worker-logging: &worker-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-worker-common: &worker-common
+  image: elmisio-tesis-api:latest
+  build:
+    context: ../..
+    dockerfile: prototipo/deploy/api.Dockerfile
+  env_file:
+    - path: ../.env
+      required: false
+  restart: unless-stopped
+  logging: *worker-logging
+  networks:
+    - default
+  # Cache HF compartido (CrossEncoder / DistilBART / LLMLingua). Sin esto el
+  # download del warm se pierde al recreate y REQUIRE_LIBRARY=1 falla.
+  volumes:
+    - ../../.hf-cache:/app/.hf-cache
+  depends_on:
+    redis:
+      condition: service_healthy
+
+services:
+  api:
+    cpus: "3.0"
+    cpu_shares: 2048
+    mem_limit: 6g
+    mem_reservation: 4g
+    environment:
+      TESIS_ADMIN_VIEWS_DIR: /var/lib/tesis/admin-views
+      TESIS_ADMIN_TOPOLOGY: "1"
+      TESIS_HARDWARE_LABEL: "Hostinger KVM8 · BIBD parallel (API 3.0 · S4×2 1.0 · prune 1.0 · LL 2.2 · summ 3.5)"
+      TESIS_ORCHESTRATOR_ONLY: "1"
+      TESIS_S4_REMOTE: "1"
+      TESIS_PRUNING_REMOTE: "1"
+      TESIS_LLMLINGUA_REMOTE: "1"
+      TESIS_SUMMARIZATION_REMOTE: "1"
+      TESIS_S4_REMOTE_TIMEOUT_S: "90"
+      TESIS_PRUNING_REMOTE_TIMEOUT_S: "90"
+      TESIS_LLMLINGUA_REMOTE_TIMEOUT_S: "120"
+      TESIS_SUMMARIZATION_REMOTE_TIMEOUT_S: "120"
+      TESIS_S4_QUEUE_MAX: "24"
+      TESIS_PRUNING_QUEUE_MAX: "16"
+      TESIS_LLMLINGUA_QUEUE_MAX: "24"
+      TESIS_SUMMARIZATION_QUEUE_MAX: "16"
+      TESIS_LLMLINGUA2_POOL_SIZE: "0"
+      TESIS_S5_SLOTS_LLMLINGUA: "6"
+      TESIS_S5_SLOTS_SUMMARIZATION: "2"
+      TESIS_S5_SLOTS_PRUNING: "4"
+      TESIS_S5_SLOTS_RERANK: "4"
+      TESIS_SUMM_NUM_BEAMS: "1"
+      TESIS_SUMM_MAX_INPUT_TOKENS: "768"
+      TESIS_SUMM_MAX_NEW_TOKENS: "128"
+      TESIS_ANSWER_CACHE: "0"
+      TESIS_S4_CACHE: "1"
+      TESIS_S5_CACHE: "1"
+      TESIS_ARM_COMPUTE_CACHE: "1"
+      TESIS_S5_GLOBAL_MAX: "12"
+      TESIS_HEAVY_S5_MAX: "12"
+      TESIS_TORCH_NUM_THREADS: "2"
+      TESIS_TORCH_HEAVY_THREADS: "2"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      TESIS_ANYIO_THREADS: "32"
+      TESIS_S4_EXECUTOR_WORKERS: "4"
+      TESIS_COMPARE_CPU_INFLIGHT: "10"
+      TESIS_COMPARE_MAX_INFLIGHT: "10"
+      TESIS_COMPARE_S4_INFLIGHT: "12"
+      TESIS_COMPARE_ADMIT_QUEUE: "4"
+      TESIS_COMPARE_LLM_INFLIGHT: "12"
+      TESIS_COMPARE_RETRY_AFTER_S: "120"
+      TESIS_ANTHROPIC_MAX_INFLIGHT: "10"
+      TESIS_LAB_DEFER_COMPARE_PERSIST: "1"
+      # Filtro C_ret pre-S5 corre en la API (no en workers S4).
+      TESIS_S4_HARD_SOFT_ROUTE: ${TESIS_S4_HARD_SOFT_ROUTE:-1}
+      TESIS_S4_FINAL_K_FOCUSED: ${TESIS_S4_FINAL_K_FOCUSED:-4}
+      TESIS_S4_RIVAL_FILTER: ${TESIS_S4_RIVAL_FILTER:-1}
+      TESIS_S4_PASSAGE_FOCUS: ${TESIS_S4_PASSAGE_FOCUS:-1}
+      TESIS_S4_MAX_CHARS_PRE_S5: ${TESIS_S4_MAX_CHARS_PRE_S5:-2800}
+      TESIS_S4_PASSAGE_WINDOW: ${TESIS_S4_PASSAGE_WINDOW:-900}
+      TESIS_S4_MAX_PASSAGES: ${TESIS_S4_MAX_PASSAGES:-3}
+      TESIS_S4_POLICY_VER: ${TESIS_S4_POLICY_VER:-pass-v3}
+    logging: *worker-logging
+    depends_on:
+      redis:
+        condition: service_healthy
+      worker-s4-a:
+        condition: service_healthy
+      worker-s4-b:
+        condition: service_healthy
+      worker-pruning:
+        condition: service_healthy
+      worker-llmlingua:
+        condition: service_healthy
+      worker-summarization:
+        condition: service_healthy
+
+  worker-s4-a:
+    <<: *worker-common
+    container_name: tesis-worker-s4-a
+    hostname: tesis-worker-s4-a
+    command: ["python", "-m", "prototipo.workers.s4_worker"]
+    environment:
+      TESIS_ADMIN_TOPOLOGY: "1"
+      TESIS_S4_REMOTE: "0"
+      TESIS_PRUNING_REMOTE: "0"
+      TESIS_LLMLINGUA_REMOTE: "0"
+      TESIS_SUMMARIZATION_REMOTE: "0"
+      TESIS_REDIS_URL: redis://redis:6379/0
+      TESIS_S4_WORKER_CONSUMERS: "2"
+      TESIS_WORKER_READY_FILE: /tmp/tesis_worker_s4_ready
+      TESIS_S4_HARD_SOFT_ROUTE: ${TESIS_S4_HARD_SOFT_ROUTE:-1}
+      TESIS_S4_FINAL_K_FOCUSED: ${TESIS_S4_FINAL_K_FOCUSED:-4}
+      TESIS_S4_RIVAL_FILTER: ${TESIS_S4_RIVAL_FILTER:-1}
+      TESIS_S4_PASSAGE_FOCUS: ${TESIS_S4_PASSAGE_FOCUS:-1}
+      TESIS_S4_MAX_CHARS_PRE_S5: ${TESIS_S4_MAX_CHARS_PRE_S5:-2800}
+      TESIS_S4_PASSAGE_WINDOW: ${TESIS_S4_PASSAGE_WINDOW:-900}
+      TESIS_S4_MAX_PASSAGES: ${TESIS_S4_MAX_PASSAGES:-3}
+      TESIS_S4_POLICY_VER: ${TESIS_S4_POLICY_VER:-pass-v3}
+      TESIS_S4_FAST_SOFT_ROUTE: ${TESIS_S4_FAST_SOFT_ROUTE:-1}
+      TESIS_TORCH_NUM_THREADS: "2"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      HF_HOME: /app/.hf-cache
+      SENTENCE_TRANSFORMERS_HOME: /app/.hf-cache
+      S5_ALLOW_MODEL_DOWNLOAD: "0"
+      PYTHONPATH: /app
+      PYTHONUNBUFFERED: "1"
+    cpus: "1.0"
+    cpu_shares: 256
+    mem_limit: 2g
+    mem_reservation: 1g
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,pathlib,redis; r=redis.Redis.from_url(os.environ.get('TESIS_REDIS_URL','redis://redis:6379/0')); r.ping(); assert pathlib.Path(os.environ.get('TESIS_WORKER_READY_FILE','/tmp/tesis_worker_s4_ready')).exists()",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 15
+      start_period: 240s
+
+  worker-s4-b:
+    <<: *worker-common
+    container_name: tesis-worker-s4-b
+    hostname: tesis-worker-s4-b
+    command: ["python", "-m", "prototipo.workers.s4_worker"]
+    environment:
+      TESIS_ADMIN_TOPOLOGY: "1"
+      TESIS_S4_REMOTE: "0"
+      TESIS_PRUNING_REMOTE: "0"
+      TESIS_LLMLINGUA_REMOTE: "0"
+      TESIS_SUMMARIZATION_REMOTE: "0"
+      TESIS_REDIS_URL: redis://redis:6379/0
+      TESIS_S4_WORKER_CONSUMERS: "2"
+      TESIS_WORKER_READY_FILE: /tmp/tesis_worker_s4_ready
+      TESIS_S4_HARD_SOFT_ROUTE: ${TESIS_S4_HARD_SOFT_ROUTE:-1}
+      TESIS_S4_FINAL_K_FOCUSED: ${TESIS_S4_FINAL_K_FOCUSED:-4}
+      TESIS_S4_RIVAL_FILTER: ${TESIS_S4_RIVAL_FILTER:-1}
+      TESIS_S4_PASSAGE_FOCUS: ${TESIS_S4_PASSAGE_FOCUS:-1}
+      TESIS_S4_MAX_CHARS_PRE_S5: ${TESIS_S4_MAX_CHARS_PRE_S5:-2800}
+      TESIS_S4_PASSAGE_WINDOW: ${TESIS_S4_PASSAGE_WINDOW:-900}
+      TESIS_S4_MAX_PASSAGES: ${TESIS_S4_MAX_PASSAGES:-3}
+      TESIS_S4_POLICY_VER: ${TESIS_S4_POLICY_VER:-pass-v3}
+      TESIS_S4_FAST_SOFT_ROUTE: ${TESIS_S4_FAST_SOFT_ROUTE:-1}
+      TESIS_TORCH_NUM_THREADS: "2"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      HF_HOME: /app/.hf-cache
+      SENTENCE_TRANSFORMERS_HOME: /app/.hf-cache
+      S5_ALLOW_MODEL_DOWNLOAD: "0"
+      PYTHONPATH: /app
+      PYTHONUNBUFFERED: "1"
+    cpus: "1.0"
+    cpu_shares: 256
+    mem_limit: 2g
+    mem_reservation: 1g
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,pathlib,redis; r=redis.Redis.from_url(os.environ.get('TESIS_REDIS_URL','redis://redis:6379/0')); r.ping(); assert pathlib.Path(os.environ.get('TESIS_WORKER_READY_FILE','/tmp/tesis_worker_s4_ready')).exists()",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 15
+      start_period: 240s
+
+  worker-pruning:
+    <<: *worker-common
+    container_name: tesis-worker-pruning
+    hostname: tesis-worker-pruning
+    command: ["python", "-m", "prototipo.workers.pruning_worker"]
+    environment:
+      TESIS_ADMIN_TOPOLOGY: "1"
+      TESIS_S4_REMOTE: "0"
+      TESIS_PRUNING_REMOTE: "0"
+      TESIS_LLMLINGUA_REMOTE: "0"
+      TESIS_SUMMARIZATION_REMOTE: "0"
+      TESIS_REDIS_URL: redis://redis:6379/0
+      TESIS_S5_SLOTS_PRUNING: "4"
+      TESIS_S5_SLOTS_RERANK: ${TESIS_S5_SLOTS_RERANK:-4}
+      TESIS_S5_REQUIRE_LIBRARY: ${TESIS_S5_REQUIRE_LIBRARY:-0}
+      RERANK_ALLOW_DOWNLOAD: ${RERANK_ALLOW_DOWNLOAD:-1}
+      TESIS_WORKER_READY_FILE: /tmp/tesis_worker_pruning_ready
+      TESIS_TORCH_NUM_THREADS: "2"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      HF_HOME: /app/.hf-cache
+      HUGGINGFACE_HUB_CACHE: /app/.hf-cache/hub
+      TRANSFORMERS_CACHE: /app/.hf-cache/hub
+      SENTENCE_TRANSFORMERS_HOME: /app/.hf-cache
+      S5_ALLOW_MODEL_DOWNLOAD: ${S5_ALLOW_MODEL_DOWNLOAD:-1}
+      PYTHONPATH: /app
+      PYTHONUNBUFFERED: "1"
+    cpus: "1.0"
+    cpu_shares: 512
+    mem_limit: 3g
+    mem_reservation: 2g
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,pathlib,redis; r=redis.Redis.from_url(os.environ.get('TESIS_REDIS_URL','redis://redis:6379/0')); r.ping(); assert pathlib.Path(os.environ.get('TESIS_WORKER_READY_FILE','/tmp/tesis_worker_pruning_ready')).exists()",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 15
+      start_period: 240s
+
+  worker-llmlingua:
+    <<: *worker-common
+    container_name: tesis-worker-llmlingua
+    hostname: tesis-worker-llmlingua
+    command: ["python", "-m", "prototipo.workers.llmlingua_worker"]
+    environment:
+      TESIS_ADMIN_TOPOLOGY: "1"
+      TESIS_LLMLINGUA_REMOTE: "0"
+      TESIS_SUMMARIZATION_REMOTE: "0"
+      TESIS_S4_REMOTE: "0"
+      TESIS_PRUNING_REMOTE: "0"
+      TESIS_REDIS_URL: redis://redis:6379/0
+      TESIS_LLMLINGUA2_POOL_SIZE: "6"
+      TESIS_S5_SLOTS_LLMLINGUA: "6"
+      TESIS_LLMLINGUA2_MAX_BATCH: "8"
+      TESIS_TORCH_NUM_THREADS: "2"
+      TESIS_TORCH_HEAVY_THREADS: "2"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      NUMEXPR_NUM_THREADS: "2"
+      MALLOC_ARENA_MAX: "2"
+      HF_HOME: /app/.hf-cache
+      HUGGINGFACE_HUB_CACHE: /app/.hf-cache/hub
+      TRANSFORMERS_CACHE: /app/.hf-cache/hub
+      SENTENCE_TRANSFORMERS_HOME: /app/.hf-cache
+      S5_ALLOW_MODEL_DOWNLOAD: "0"
+      PYTHONPATH: /app
+      PYTHONUNBUFFERED: "1"
+    cpus: "2.2"
+    cpu_shares: 1024
+    mem_limit: 7g
+    mem_reservation: 5g
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import redis,os; redis.Redis.from_url(os.environ.get('TESIS_REDIS_URL','redis://redis:6379/0')).ping()",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+
+  worker-summarization:
+    <<: *worker-common
+    container_name: tesis-worker-summarization
+    hostname: tesis-worker-summarization
+    command: ["python", "-m", "prototipo.workers.summarization_worker"]
+    environment:
+      TESIS_ADMIN_TOPOLOGY: "1"
+      TESIS_LLMLINGUA_REMOTE: "0"
+      TESIS_SUMMARIZATION_REMOTE: "0"
+      TESIS_S4_REMOTE: "0"
+      TESIS_PRUNING_REMOTE: "0"
+      TESIS_REDIS_URL: redis://redis:6379/0
+      # 2 consumidores × 3 hilos sobre 3.5 CPU: un job recibe el núcleo completo.
+      # 4×2 pelea CFS y no acelera el decode (es secuencial token a token).
+      TESIS_S5_SLOTS_SUMMARIZATION: ${TESIS_WORKER_SUMM_SLOTS:-2}
+      TESIS_WORKER_SUMM_SLOTS: "2"
+      TESIS_S5_REQUIRE_LIBRARY: ${TESIS_S5_REQUIRE_LIBRARY:-0}
+      SUMMARIZATION_ALLOW_DOWNLOAD: ${SUMMARIZATION_ALLOW_DOWNLOAD:-1}
+      TESIS_SUMM_NUM_BEAMS: "1"
+      TESIS_SUMM_MAX_INPUT_TOKENS: "768"
+      TESIS_SUMM_MAX_NEW_TOKENS: "128"
+      TESIS_TORCH_NUM_THREADS: "3"
+      TESIS_TORCH_HEAVY_THREADS: "3"
+      OMP_NUM_THREADS: "3"
+      MKL_NUM_THREADS: "3"
+      OPENBLAS_NUM_THREADS: "3"
+      NUMEXPR_NUM_THREADS: "3"
+      MALLOC_ARENA_MAX: "2"
+      HF_HOME: /app/.hf-cache
+      HUGGINGFACE_HUB_CACHE: /app/.hf-cache/hub
+      TRANSFORMERS_CACHE: /app/.hf-cache/hub
+      SENTENCE_TRANSFORMERS_HOME: /app/.hf-cache
+      S5_ALLOW_MODEL_DOWNLOAD: ${S5_ALLOW_MODEL_DOWNLOAD:-1}
+      PYTHONPATH: /app
+      PYTHONUNBUFFERED: "1"
+    cpus: "3.5"
+    cpu_shares: 1024
+    mem_limit: 8g
+    mem_reservation: 5g
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import redis,os; redis.Redis.from_url(os.environ.get('TESIS_REDIS_URL','redis://redis:6379/0')).ping()",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 180s

@@ -5,8 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 COMPARE_CONTEXT_HEADER = (
-    "Contexto de documentos (comprimido; puede estar incompleto o reordenado; "
-    "única fuente de hechos de trámites):\n"
+    "Contexto de documentos (comprimido; única fuente de hechos de esta respuesta):\n"
 )
 
 _PROMPT_PATH = (
@@ -41,20 +40,18 @@ REQUIRED_PROMPT_MARKERS = (
     "Historial",
     "SOLO los mensajes previos",
     "Contexto de documentos",
-    "YA COMPRIMIDOS",
     "Consulta actual",
-    "Maqueta de laboratorio",
     "NO inventes",
     "Según el historial",
-    "follow-up",
     "180 palabras",
-    "ultracorta",
-    "sede | horario | documentos | costo | canal",
-    "organismo dominante",
     "no figura",
     "Si es otro hospital",
-    "sin opciones A/B/C",
-    "filtro local",
+    "[UNK]",
+    "Telegrama",
+    "Etiquetas vacías",
+    "no armes una ficha",
     "SOLO el texto para el ciudadano",
     "sin markdown",
+    "FORMATO DE SALIDA",
+    "Análisis interno",
 )

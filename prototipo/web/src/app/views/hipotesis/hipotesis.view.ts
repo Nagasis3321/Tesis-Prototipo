@@ -4,6 +4,7 @@ import { PageFrameComponent } from "../../components/page-frame/page-frame.compo
 import { DataTableComponent } from "../../components/data-table/data-table.component";
 import { DataTableAction, DataTableColumn } from "../../components/data-table/data-table.types";
 import { TipComponent } from "../../components/tip/tip.component";
+import { AdminLabDataService } from "../../admin-lab-data.service";
 import { LabStore } from "../../lab.store";
 import { deepCamel } from "../../lab-map";
 import { methodLabel } from "../../method-label";
@@ -359,6 +360,7 @@ interface SavedFilters {
 })
 export class HipotesisViewComponent implements OnInit {
   protected readonly lab = inject(LabStore);
+  private readonly data = inject(AdminLabDataService);
   protected readonly methodLabel = methodLabel;
   protected readonly tips = TIPS;
   protected readonly chips = computed(() => this.lab.tesistaChips());
@@ -757,6 +759,11 @@ export class HipotesisViewComponent implements OnInit {
 
   ngOnInit(): void {
     this.restore();
+    this.data.enter("hipotesis");
+    const cached = this.data.research().snapshot() as DashboardPayload | null;
+    if (cached && !Object.keys(this.queryParams()).filter((k) => k !== "monthly_volume").length) {
+      this.dash.set(cached);
+    }
     this.reload();
   }
 
@@ -1468,7 +1475,11 @@ export class HipotesisViewComponent implements OnInit {
   }
 
   hardware(): string {
-    return this.dash()?.view2?.hardware || this.dash()?.hardware || "VPS Hostinger 4 vCPU / 8 GB RAM";
+    return (
+      this.dash()?.view2?.hardware ||
+      this.dash()?.hardware ||
+      "Hostinger KVM8 · modular retune (API 1.6CPU/4g · S4×2@1.0 · prune 1.3 · LL 2.0 pool4 · summ 0.5)"
+    );
   }
 
   rho(): number | null {
@@ -1574,9 +1585,10 @@ export class HipotesisViewComponent implements OnInit {
   reload(): void {
     this.loading.set(true);
     this.error.set("");
-    this.lab.researchDashboard(this.queryParams()).subscribe({
+    const params = this.queryParams();
+    this.data.research$(params).subscribe({
       next: (payload) => {
-        const dash = deepCamel(payload) as DashboardPayload;
+        const dash = payload as DashboardPayload;
         this.dash.set(dash);
         if (!this.compareQuery && dash.view4?.queries?.length) {
           this.compareQuery = dash.view4.queries[0].queryHash;

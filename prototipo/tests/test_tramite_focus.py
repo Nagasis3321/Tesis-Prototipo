@@ -13,6 +13,7 @@ from prototipo.generation.tramite_focus import (
     extractive_citizen_answer,
     focus_reduced_context,
     focus_text,
+    prepare_context_for_llm,
     required_fields,
     resolve_domain,
     select_band,
@@ -22,19 +23,19 @@ from prototipo.http.llm import build_prompt
 from prototipo.http.prompting import load_compare_template
 
 
-def test_prompt_declares_five_bands_and_field_checklist():
+def test_prompt_describes_received_context_shapes():
     text = load_compare_template()
     for marker in (
-        "ultracorta",
-        "corta",
-        "mediana",
-        "extendida",
-        "completa",
-        "sede | horario | documentos | costo | canal",
-        "organismo dominante",
-        "Si es otro hospital",
+        "Guía con viñetas",
+        "mitad de frase",
+        "Telegrama",
+        "[UNK]",
+        "Etiquetas vacías",
+        "Resumen de pocas líneas",
+        "no armes una ficha",
         "no figura",
         "180 palabras",
+        "Si es otro hospital",
     ):
         assert marker in text, marker
 
@@ -153,3 +154,76 @@ def test_followup_horario_still_uses_history_domain():
         ChatTurn(role="assistant", content="Turno y DNI anterior."),
     ]
     assert resolve_domain("¿y el horario?", history) == "dni"
+
+
+def test_focus_never_wipes_emsa_summary_without_emsa_word():
+    """Resumen sin keyword 'emsa' pero con Ayacucho/horarios no debe vaciar el contexto."""
+    summary = (
+        "Oficina Comercial Central (Yaboti) Ayacucho 2035, POSADAS. "
+        "Horario: Lunes a Viernes de 07:00 a 13:45 hs. "
+        "Teléfono comercial 0376-4427027."
+    )
+    focused = focus_text(summary, "horario oficina EMSA Posadas")
+    assert focused.strip()
+    assert "Ayacucho" in focused or "07:00" in focused or "Yaboti" in focused.lower()
+
+
+def test_prepare_keeps_raw_and_sent_when_filter_would_wipe():
+    reduced = ReducedContext(
+        kind=RepresentationKind.TEXT,
+        text=(
+            "Oficina Comercial Central. Dirección Ayacucho 2035 POSADAS. "
+            "Horario lunes a viernes 07:00 a 13:45."
+        ),
+        method_id="rerank_then_summarization",
+        tokens_in=100,
+        tokens_out=40,
+    )
+    query = UserMessage(text="horario oficina EMSA Posadas")
+    prepared = prepare_context_for_llm(
+        reduced,
+        query,
+        technique_id="rerank_then_summarization",
+    )
+    assert prepared.context_raw.strip()
+    assert prepared.context_sent.strip()
+    assert "Ayacucho" in prepared.context_sent or "07:00" in prepared.context_sent
+
+
+def test_prepare_keeps_technique_text_when_it_looks_illegible():
+    """Una sopa de LLMLingua no se reemplaza por el S4 que comparten las otras."""
+    soup = "1. 2035 3300 07 00 13 45 0376 4427027 0800 888 3672 .. . 2041 06 00 13 00"
+    reduced = ReducedContext(
+        kind=RepresentationKind.TEXT,
+        text=soup,
+        method_id="llmlingua2",
+        tokens_in=200,
+        tokens_out=50,
+    )
+    prepared = prepare_context_for_llm(
+        reduced,
+        UserMessage(text="horario oficina EMSA Posadas"),
+        technique_id="llmlingua2",
+    )
+    assert prepared.context_raw == soup
+    assert prepared.context_sent
+    assert "Ayacucho" not in prepared.context_sent
+    assert "Yaboti" not in prepared.context_sent
+    assert "tramite_focus_fallback_truncate" not in prepared.warnings
+    for token in prepared.context_sent.split():
+        assert token in soup
+
+
+def test_prepare_identity_skips_focus():
+    reduced = ReducedContext(
+        kind=RepresentationKind.TEXT,
+        text="IMUSA castraciones. Boleto estudiantil 80 pasajes.",
+        method_id="identity",
+    )
+    prepared = prepare_context_for_llm(
+        reduced,
+        UserMessage(text="¿Qué es el boleto estudiantil provincial?"),
+        technique_id="identity",
+    )
+    assert prepared.context_sent == prepared.context_raw
+    assert "IMUSA" in prepared.context_sent

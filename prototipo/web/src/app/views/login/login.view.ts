@@ -2,9 +2,9 @@ import { Component, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { Router, RouterLink } from "@angular/router";
 import { AdminAuthService } from "../../admin-auth.service";
+import { AdminLabDataService } from "../../admin-lab-data.service";
 import { BrandMarkComponent } from "../../components/brand-mark/brand-mark.component";
 import { formatApiError } from "../../error-report";
-import { LabStore } from "../../lab.store";
 
 @Component({
   selector: "app-login-view",
@@ -15,7 +15,7 @@ import { LabStore } from "../../lab.store";
 })
 export class LoginViewComponent {
   private auth = inject(AdminAuthService);
-  private lab = inject(LabStore);
+  private data = inject(AdminLabDataService);
   private router = inject(Router);
 
   username = "";
@@ -31,7 +31,7 @@ export class LoginViewComponent {
     this.error = "";
     try {
       await this.auth.login(this.username.trim(), this.password);
-      this.lab.refresh();
+      this.data.enter("panel");
       await this.router.navigate(["/administracion/panel"]);
     } catch (err) {
       this.error = formatApiError(err);

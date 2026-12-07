@@ -6,11 +6,15 @@ Overlay canónico: `docker-compose.admin.yml` con `TESIS_COMPOSE_ADMIN=1`.
 
 | Contenedor | N | CPU | RAM | Rol |
 |------------|---|-----|-----|-----|
-| api | 1 | **1.6** | **4g** | HTTP, admit, LLM, Lab; S4/S5 remotos |
-| worker-s4-a/b | 2 | **1.0** c/u | **4g** | retrieve (recortado: idle en stress) |
-| worker-pruning | 1 | **1.3** | **5g** | prune + rerank |
-| worker-llmlingua | 1 | **2.0** | **6g** | pool 4 (refuerzo wall) |
-| worker-summarization | 1 | **0.5** | **2g** | DistilBART |
+| api | 1 | **3.0** (shares 2048) | **6g** | HTTP, admit, LLM, Lab, RAGAS/persist en background; S4/S5 remotos |
+| worker-s4-a/b | 2 | **1.0** c/u (shares 256) | **2g** | retrieve (0.3 CPU-s por 4 consultas) |
+| worker-pruning | 1 | **1.0** (shares 512) | **3g** | prune + rerank |
+| worker-llmlingua | 1 | **2.2** (shares 1024) | **7g** | pool 6 |
+| worker-summarization | 1 | **3.5** (shares 1024) | **8g** | DistilBART (≈8 CPU-s por job); RAM para modelo multilingüe |
+
+Reparto 2026-12-07: la API con 1.5 CPU quedaba throttled en ~25 % de los períodos CFS (6.5 s de espera en 4 consultas) y el
+trabajo de fondo (RAGAS, persistencia) frenaba la consulta siguiente (~120 ms hasta el primer byte con consultas seguidas).
+Con 3.0 CPU el throttling bajó a ~0.5 s. Medir con `cpu.stat` (`nr_throttled`, `throttled_usec`) dentro de cada contenedor.
 
 Flags API: `TESIS_S4_REMOTE=1`, `TESIS_PRUNING_REMOTE=1`, `TESIS_LLMLINGUA_REMOTE=1`, `TESIS_SUMMARIZATION_REMOTE=1`, `TESIS_ARM_COMPUTE_CACHE=1`.
 
@@ -118,6 +122,15 @@ Tope ~90% **promedio de oleada** no aparece con compare completo: mientras se es
 | `TESIS_LAB_DEFER_COMPARE_PERSIST` | **1** (mutate fuera del wall; choice espera Future) |
 
 Probe in-container: 3 retrieves en paralelo → `max_inflight=3`, speedup ~1.3× (PASS).
+
+## Guardas de respuesta + summarization (2026-12-07)
+
+- `generation/answer_guard.py` (usado por compare sync, compare stream, chat y `iter_llm_text_chunks`):
+  - **pre-LLM**: contexto vacío / casi vacío / repetitivo / solo la pregunta → «Eso no figura en la información disponible.» **sin llamar al LLM** (`extras.answer_guard="pre_llm"`, `llm_skipped=True`, 0 tokens). No actúa en charla (la resuelve el filtro local), ni con historial que ya trae respuesta, ni con `EchoLlmClient`.
+  - **post-LLM**: respuesta ≈ pregunta (difflib ≥ 0.85) → misma frase (`extras.answer_guard="post_llm"`; conserva tokens/latencia reales gastados).
+- `_is_degenerate_summary(summary, query, origin)`: ahora detecta eco aproximado, texto en inglés, arranque con la pregunta, basura `¼½¾`, bucles y poca coincidencia con la fuente. Si falla → piso extractivo con scorer `tramite` + priorización de hechos (sigue siendo `rerank_then_summarization`).
+- DistilBART ~5 s no es cola: el decoder es secuencial (~40 ms/token × hasta 128). **Sin recortar `max_new_tokens`**: early-stop si el prefijo ya es basura (`Question:`/inglés) + worker summ con 2 slots × 3 hilos (antes 4×2 pelean CFS).
+- Modelo de summarization: se evaluó mT5-XLSum y Qwen2.5-0.5B/1.5B contra DistilBART en 8 consultas reales → **se mantiene DistilBART** (mT5 alucina; Qwen es 4–6× más lento y deja de ser compresión).
 
 ## Arranque
 

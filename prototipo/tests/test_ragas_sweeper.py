@@ -65,7 +65,7 @@ def test_sweep_once_fills_old_pending_rows(tmp_path, monkeypatch):
     assert result.get("remaining_pending") == 0
     rows = store.list_ragas(run_id=run_id)
     assert rows
-    assert all(row.get("status") == "ready" for row in rows)
+    assert all(row.get("status") in {"ready", "ready_fallback"} for row in rows)
     assert all(row.get("faithfulness") is not None for row in rows)
 
 
@@ -111,17 +111,39 @@ def test_sweep_once_scores_traces_without_ragas(tmp_path, monkeypatch):
         return state
 
     store.mutate(_seed)
+    # Sin fila lab_ragas_scores, el barrido NO inventa ContentJudge en trazas.
+    # Sembrar pending ligado al participante y sweep.
+    from prototipo.evaluation.non_human.contract import pending_ragas
+    from prototipo.evaluation.non_human.persist import build_record, new_run_id
+
+    run_id = new_run_id("SWP")
+    record = build_record(
+        run_id=run_id,
+        technique_id="identity",
+        order=0,
+        question="¿Dónde renuevo el DNI?",
+        answer="En un centro de documentación de RENAPER con turno previo.",
+        compressed_context="RENAPER emite y renueva DNI con turno.",
+        ragas=pending_ragas(reason="queued_after_compare"),
+    )
+    lab.save_ragas_scores(
+        [record],
+        participant_id="P-SWP",
+        conversation_id=1,
+        question=record["question"],
+    )
     result = sweep_once(lab=lab, batch_limit=24)
+    assert int(result.get("updated") or 0) >= 1
     traces_stats = result.get("traces") or {}
     assert traces_stats.get("traces_updated", 0) >= 1
     snap = store.snapshot()
     row = next(t for t in snap["traces"] if t.get("id") == "TR-SWP-1")
     ragas = row.get("ragas") or (row.get("metrics_json") or {}).get("ragas") or {}
-    assert ragas.get("status") == "ready"
+    assert ragas.get("status") in {"ready", "ready_fallback"}
     assert ragas.get("faithfulness") is not None
     db_rows = store.list_ragas(limit=50)
     assert db_rows
-    assert any(r.get("status") == "ready" for r in db_rows)
+    assert any(r.get("status") in {"ready", "ready_fallback"} for r in db_rows)
 
 
 def test_health_exposes_ragas_sweep():

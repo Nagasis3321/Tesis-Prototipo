@@ -15,6 +15,7 @@ Hasta ahora (S1–S4 + núcleo Identity; S5 motores offline; S6 Claude opt-in; S
 | S6 Claude | Secreto `prototipo/.env`; compare/generate usan Claude fuera de pytest | `test_secrets.py`, `test_claude_client.py` | Tests con Echo; no pegan a Anthropic |
 | Prompt compare | Plantilla ElMisio + bandas 50–180 + filtro de trámite + extractive | `test_compare_prompt.py`, `test_tramite_focus.py` | Sin Anthropic; packing + foco de chunks |
 | S7 data-gestor | PostgreSQL/SQLite tablas lab_*, auditoría, cache Redis, HTTP `/v1/lab/data` | `test_data_agent.py`, `test_lab_db.py` | Tests en SQLite; VPS en Postgres |
+| Admin vistas + Redis punteros | JSON materializado en disco; Redis solo path/sha; `/v1/lab/stats` sin bundle; `/v1/lab/admin/views` | `test_admin_views.py` | Volumen `TESIS_ADMIN_VIEWS_DIR`; lab = KVM8 |
 | S5 métricas lab | Persistencia reduce_ms/tokens/costo, endpoints `/v1/lab/metrics`, bitácora IP/actor, bloqueo IP | `test_lab_http.py`, `test_lab_db.py` | Admin 05 + participante paso 5 |
 | Análisis no humano (RAGAS) | Motor S7 + tabla `lab_ragas_scores` (DB canónica), agregados SQL, endpoints `/v1/lab/metrics/non-human`, barrido periódico de huecos | `test_non_human_ragas.py`, `test_ragas_sweeper.py` | Engine `PROTOTIPO_RAGAS_ENGINE`; JSONL solo si `PROTOTIPO_NON_HUMAN_JSONL=1`; sweeper cada 5–8 min |
 | Ensayo de campo 500×10 | 500 testers × 10 respuestas, firmas por técnica, reopen SQLite, HTTP, exclusión, IDs únicos | `test_lab_metrics_load.py` | Sin LLM; SQLite archivo |

@@ -2,19 +2,19 @@
 # Actualizar cuando cambie la fase, haya blockers o se complete un hito.
 
 schema_version: "1.2"
-actualizado: "2026-11-26"
-actualizado_por: "Limpieza repo + foco app 1.2"
+actualizado: "2026-12-05"
+actualizado_por: "FASE1 RAG preciso (soft-route duro + filtro pre-S5)"
 
 proyecto:
   titulo: "Comparación de estrategias de reducción de tokens en ChatBots basados en modelos de lenguajes extensos con RAG"
   caso: "ElMisio"
   prototipo_release: "1.2"
-  url_prod: "https://tesis.ibstudiosoluciones.cloud"
-  foco: "App de tesis (prototipo http + web + compression); campaña experimental"
+  url_prod: "https://tesis.ibstudio.tech"
+  url_portafolio: "https://ibstudio.tech"
+  foco: "Calidad C_ret S4 compartido; prep campaña (C3/C5 docs listos)"
   nota: >
-    El seguimiento C1–C13 en shared/seguimiento/ quedó histórico (ago-2026).
-    El código y el VPS ya están en corte 1.2 con lab vivo.
-    Prioridad: backend/frontend del prototipo y técnicas S5 bien aisladas.
+    Prototipo 1.2 en VPS. Soft-route duro + filtro rivales pre-S5 + intent.
+    Docs C3/C5 escritos. OE5–OE7 aún no ejecutados. Re-chunk diferido.
 
 seguimiento:
   path: shared/seguimiento/
@@ -29,6 +29,6 @@ recurso_anteproyecto:
 blockers: []
 
 proximos_pasos_sugeridos:
-  - "Protocolo de campaña con testers (N, gold, técnicas congeladas)"
-  - "Sincronizar shared/seguimiento con el corte 1.2 real"
-  - "Análisis de traces/RAGAS ya persistidos en VPS"
+  - "Smoke VPS EMSA: verificar contextos coherentes (FASE1 cierre)"
+  - "FASE2: ajustar umbrales/keywords según feedback de contextos"
+  - "Abrir OE5 campaña cuando C_ret sea estable"

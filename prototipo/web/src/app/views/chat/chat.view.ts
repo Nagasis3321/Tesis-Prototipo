@@ -188,7 +188,6 @@ export class ChatViewComponent implements OnInit {
   reviewConversationId: number | null = null;
   seedUtilidad = 0;
   seedCompletitud = 0;
-
   ngOnInit(): void {
     if (this.remember.peekPendingConsent()) {
       void this.router.navigateByUrl("/participante/ficha");
@@ -565,7 +564,9 @@ export class ChatViewComponent implements OnInit {
         question,
         techniques,
         history,
-        this.session.conversationId(),
+        // Cada compare gold necesita su propio cid: si se reusa, blind/arms/RAGAS
+        // de preguntas distintas se pisan y el resumen puede perder B/C.
+        null,
         this.lab.current()?.id ?? null,
         onEvent,
       )
@@ -584,7 +585,9 @@ export class ChatViewComponent implements OnInit {
               this.commitSimple(simpleReply);
               return;
             }
-            this.answers = this.answers.filter((item) => (item.answer || "").trim());
+            this.answers = this.normalizeAnswerSlots(
+              this.answers.filter((item) => (item.answer || "").trim()),
+            );
             if (!this.answers.length) {
               this.optionsError =
                 this.optionsError ||
@@ -627,7 +630,9 @@ export class ChatViewComponent implements OnInit {
               formatApiError(err) ||
               (err as { message?: string })?.message ||
               formatErrorForUi(clientError("CHAT_GENERATION_FAILED"));
-            this.answers = this.answers.filter((item) => (item.answer || "").trim());
+            this.answers = this.normalizeAnswerSlots(
+              this.answers.filter((item) => (item.answer || "").trim()),
+            );
           }
           this.openChoiceModal();
           this.cdr.detectChanges();
@@ -854,20 +859,28 @@ export class ChatViewComponent implements OnInit {
     reveal: Record<string, string> = {},
     arms: CompareArmStats[] = [],
   ): void {
-    const content = displayAnswer(chosen.answer);
-    const options = this.offeredOptions(this.answers, chosen.label, methodId, reveal, arms);
+    const answers = this.normalizeAnswerSlots(this.answers);
+    const picked =
+      answers.find((item) => item.label === chosen.label) ||
+      answers.find((item) => item.answer === chosen.answer) ||
+      answers[0];
+    if (!picked) {
+      return;
+    }
+    const content = displayAnswer(picked.answer);
+    const options = this.offeredOptions(answers, picked.label, methodId, reveal, arms);
     this.session.addAssistant({
       content,
       methodId: methodId ?? undefined,
       mode: "context",
-      options: this.answers.map((item) => ({ ...item, answer: displayAnswer(item.answer) })),
-      choice: chosen.label,
+      options: answers.map((item) => ({ ...item, answer: displayAnswer(item.answer) })),
+      choice: picked.label,
       optionsOpen: false,
     });
     this.session.addTurn({
       question: this.modalQuestion,
       answer: content,
-      choice: chosen.label,
+      choice: picked.label,
       methodId,
       conversationId: this.session.conversationId(),
       at: new Date().toISOString(),
@@ -935,12 +948,27 @@ export class ChatViewComponent implements OnInit {
     reveal: Record<string, string>,
     arms: CompareArmStats[],
   ): void {
-    const content = displayAnswer(chosen.answer);
+    const normalized = this.normalizeAnswerSlots(answers);
+    const picked =
+      normalized.find((item) => item.label === chosen.label) ||
+      normalized.find((item) => item.answer === chosen.answer) ||
+      normalized[0];
+    if (!picked) {
+      return;
+    }
+    const content = displayAnswer(picked.answer);
     const existing = this.session.turns()[turnIndex]?.options || [];
-    const options = this.offeredOptions(answers, chosen.label, methodId, reveal, arms, existing);
+    const options = this.offeredOptions(
+      normalized,
+      picked.label,
+      methodId,
+      reveal,
+      arms,
+      existing,
+    );
     this.session.updateTurn(turnIndex, {
       answer: content,
-      choice: chosen.label,
+      choice: picked.label,
       methodId,
       utilidad: scores.utilidad,
       completitud: scores.completitud,
@@ -951,11 +979,35 @@ export class ChatViewComponent implements OnInit {
       this.session.updateAssistantAt(assistantIndex, {
         content,
         methodId: methodId ?? undefined,
-        choice: chosen.label,
-        options: answers.map((item) => ({ ...item, answer: displayAnswer(item.answer) })),
+        choice: picked.label,
+        options: normalized.map((item) => ({ ...item, answer: displayAnswer(item.answer) })),
         optionsOpen: false,
       });
     }
+  }
+
+  /** Garantiza letras A/B/C únicas; si ya venían bien, solo ordena. */
+  private normalizeAnswerSlots(answers: CompareAnswer[]): CompareAnswer[] {
+    const labels: AnswerLabel[] = ["A", "B", "C"];
+    const slice = answers
+      .filter((item) => (item.answer || "").trim())
+      .slice(0, 3)
+      .map((item) => ({ ...item, answer: item.answer || "" }));
+    const unique = new Set(
+      slice
+        .map((item) => (item.label || "").trim().toUpperCase())
+        .filter((lab): lab is AnswerLabel => lab === "A" || lab === "B" || lab === "C"),
+    );
+    if (unique.size === slice.length) {
+      return [...slice]
+        .sort((a, b) => String(a.label).localeCompare(String(b.label)))
+        .map((item, order) => ({ ...item, label: labels[order] || item.label, order }));
+    }
+    return slice.map((item, order) => ({
+      ...item,
+      label: labels[order] || "A",
+      order,
+    }));
   }
 
   private offeredOptions(
@@ -967,9 +1019,11 @@ export class ChatViewComponent implements OnInit {
     existing: SessionOffered[] = [],
   ): SessionOffered[] {
     const byLabel = new Map(arms.map((arm) => [arm.label, arm]));
-    return answers.map((item) => {
-      const arm = byLabel.get(item.label);
-      const prior = existing.find((row) => row.label === item.label);
+    return answers.map((item, index) => {
+      const arm = byLabel.get(item.label) || arms[index];
+      const prior =
+        existing.find((row) => row.label === item.label) ||
+        existing[index];
       return {
         label: item.label,
         answer: displayAnswer(item.answer),
@@ -977,7 +1031,9 @@ export class ChatViewComponent implements OnInit {
           arm?.technique_id ||
           reveal[item.label] ||
           prior?.methodId ||
-          (item.label === chosenLabel ? methodId : null),
+          (item.label === chosenLabel ? methodId : null) ||
+          this.selected[index] ||
+          null,
         ragas: normalizeRagas(arm?.ragas ?? prior?.ragas ?? null),
         tokensIn: arm?.tokens_in ?? prior?.tokensIn ?? null,
         tokensOut: arm?.tokens_out ?? prior?.tokensOut ?? null,
@@ -995,6 +1051,13 @@ export class ChatViewComponent implements OnInit {
         compressionRatio: arm?.compression_ratio ?? prior?.compressionRatio ?? null,
         costClaudeUsd: arm?.cost_claude_usd ?? prior?.costClaudeUsd ?? null,
         costGroqUsd: arm?.cost_groq_usd ?? prior?.costGroqUsd ?? null,
+        retrievedContext:
+          arm?.retrieved_context ?? prior?.retrievedContext ?? null,
+        compressedContextRaw:
+          arm?.compressed_context_raw ?? prior?.compressedContextRaw ?? null,
+        compressedContext:
+          arm?.compressed_context ?? prior?.compressedContext ?? null,
+        focusWarnings: arm?.focus_warnings ?? prior?.focusWarnings ?? null,
       };
     });
   }
@@ -1067,11 +1130,13 @@ export class ChatViewComponent implements OnInit {
     this.reviewTurnIndex = null;
     this.reviewConversationId = trial.conversationId;
     this.modalQuestion = trial.question;
-    this.answers = trial.answers.map((item, order) => ({
-      label: item.label,
-      order: item.order ?? order,
-      answer: item.answer,
-    }));
+    this.answers = this.normalizeAnswerSlots(
+      trial.answers.map((item, order) => ({
+        label: item.label,
+        order: item.order ?? order,
+        answer: item.answer,
+      })),
+    );
     this.selected = trial.selected?.length ? [...trial.selected] : this.campaignMethods();
     this.picked = "";
     this.seedUtilidad = 0;

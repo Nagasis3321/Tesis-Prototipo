@@ -3,8 +3,10 @@
 PREFIX = "tesis"
 
 HOT_STATS = f"{PREFIX}:hot:stats"
-HOT_BUNDLE = f"{PREFIX}:hot:bundle"
-HOT_SESSION = f"{PREFIX}:hot:session"
+# v2: payload HTTP sin pending_blind/answers ni compressed_context masivo.
+HOT_BUNDLE = f"{PREFIX}:hot:bundle_v2"
+# v3: sesión participante sin data_ledger/traces/stats globales (identify/login/registro).
+HOT_SESSION = f"{PREFIX}:hot:session_v3"
 COMPARE_BLIND = f"{PREFIX}:compare:blind"
 COMPARE_META = f"{PREFIX}:compare:meta"
 COMPARE_RUN = f"{PREFIX}:compare:run"
@@ -22,6 +24,9 @@ INSIGHTS = f"{PREFIX}:hot:insights"
 RATING = f"{PREFIX}:rating"
 AUTH_REFRESH = f"{PREFIX}:auth:refresh"
 FREQ_TOP = f"{PREFIX}:freq:top"
+# Punteros Redis → archivos materializados de vistas admin (payload en disco).
+ADMIN_VIEW = f"{PREFIX}:admin:view"
+ADMIN_INDEX = f"{PREFIX}:admin:index"
 
 
 def hot_bundle(revision: int) -> str:
@@ -30,6 +35,15 @@ def hot_bundle(revision: int) -> str:
 
 def hot_stats(revision: int) -> str:
     return f"{HOT_STATS}:{revision}"
+
+
+def admin_view(view_id: str, revision: int) -> str:
+    safe = "".join(ch for ch in str(view_id) if ch.isalnum() or ch in {"_", "-"}) or "view"
+    return f"{ADMIN_VIEW}:{safe}:{int(revision)}"
+
+
+def admin_index(revision: int) -> str:
+    return f"{ADMIN_INDEX}:{int(revision)}"
 
 
 def hot_session(participant_id: str, revision: int) -> str:
@@ -76,6 +90,13 @@ def s5_reduced(digest: str) -> str:
     return f"{S5}:{digest}"
 
 
+ARM = f"{PREFIX}:arm:v1"
+
+
+def arm_compute(arm_key: str) -> str:
+    return f"{ARM}:{arm_key}"
+
+
 def insights(revision: int) -> str:
     return f"{INSIGHTS}:{revision}"
 
@@ -94,4 +115,6 @@ HOT_REVISION_PREFIXES = (
     f"{HOT_STATS}:",
     f"{HOT_SESSION}:",
     f"{INSIGHTS}:",
+    f"{ADMIN_VIEW}:",
+    f"{ADMIN_INDEX}:",
 )

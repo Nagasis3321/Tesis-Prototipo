@@ -1,9 +1,28 @@
+import os
 import re
 import unicodedata
 from collections import defaultdict, Counter
+from concurrent.futures import ThreadPoolExecutor
 
 from App.services.alias import get_category_aliases, get_global_categories
 from App.utils.faiss_utils import *
+
+
+def _env_flag(name: str, default: bool = True) -> bool:
+    raw = (os.environ.get(name) or "").strip().lower()
+    if not raw:
+        return default
+    return raw not in {"0", "false", "no", "off"}
+
+
+def _env_int(name: str, default: int, *, lo: int = 1, hi: int = 200) -> int:
+    raw = (os.environ.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        return max(lo, min(hi, int(raw)))
+    except ValueError:
+        return default
 
 ##------------------------------------------------------------------------------------
 # Utilidades
@@ -42,6 +61,22 @@ def expand_query(query: str):
                 expansions.append(category)
                 expansions.extend([a for a in aliases if norm(a) != norm(alias)])
                 break
+
+    # Boost léxico por intent (mejora recall BM25 hacia pasajes útiles).
+    if any(
+        k in norm_query
+        for k in ("arancel", "costo", "precio", "cuanto", "tarifa", "gratis", "abonar")
+    ):
+        expansions.extend(["arancel", "costo", "precio", "gratis"])
+    if any(
+        k in norm_query
+        for k in ("horario", "atiende", "abre", "cierra", "lunes", "viernes")
+    ):
+        expansions.extend(["horario", "lunes a viernes", "atencion"])
+    if any(k in norm_query for k in ("telefono", "contacto", "whatsapp", "email", "llamar")):
+        expansions.extend(["telefono", "contacto", "0800"])
+    if any(k in norm_query for k in ("pago", "boleta", "pagar", "transferencia")):
+        expansions.extend(["pago", "boleta", "debito"])
     
     # Deduplicar expansiones
     seen = set()
@@ -142,74 +177,90 @@ def hybrid_retrieve(
     boost_factor: float = 1.5,
     return_debug = False,
 ):
-    # Expande la query con aliases y categorias que aparecen en la pregunta
+    # Expande la query; tope de expansiones para no multiplicar BM25.
     queries = expand_query(query)
+    max_exp = _env_int("TESIS_S4_MAX_QUERY_EXPANSIONS", 2, lo=1, hi=8)
+    if len(queries) > max_exp:
+        # Conserva la original + primeras expansiones de alias.
+        queries = [queries[0]] + [q for q in queries[1:] if q != queries[0]][: max_exp - 1]
 
-    #-------------------------------------------------------------------------------
-    # ANALISIS LEXICO
-    #-------------------------------------------------------------------------------
-    
-    lex_candidates = []
+    # Semántica: por defecto solo la query original (expansiones son léxicas).
+    vec_all = _env_flag("TESIS_S4_VEC_ALL_QUERIES", default=False)
+    vec_queries = queries if vec_all else queries[:1]
 
-    # Junta todos los documentos candidatos tomando las expansiones del query
-    for query in queries:
-        q_tokens = tokenize(query)
-        lex_scores = bm25.get_scores(q_tokens)
-        top_lex_index = lex_scores.argsort()[::-1][:topk_lex].tolist()
-        lex_candidates.extend([(index, float(lex_scores[index]), idx2doc[index]) for index in top_lex_index])
-
-    # Dedupe por chunk_id, guardando el mejor score
-    lex_dedup = {}
-
-    for index, score, doc in lex_candidates:
-        cid = doc.metadata.get("chunk_id", f"bm25_{index}")
-
-        if cid not in lex_dedup or score > lex_dedup[cid][0]:
-            lex_dedup[cid] = (score, doc)
-
-    # Armado de lista final de resultados lexicos
-    lex_final = [(cid, score, doc) for cid, (score, doc) in lex_dedup.items()]
-    lex_final.sort(key=lambda t: t[1], reverse=True)
-    lex_final = lex_final[:topk_lex]
-
-    #-------------------------------------------------------------------------------
-    # ANALISIS SEMANTICO
-    #-------------------------------------------------------------------------------
-
-    vec_candidates = []
-
-    # Junta todos los documentos candidatos tomando las expansiones del query
-    if global_faiss is not None:
-        per_q = max(5, topk_vec // max(1, len(queries)))
+    def _run_lex() -> list:
+        lex_candidates = []
         for q in queries:
-            pairs = global_faiss.similarity_search_with_score(q, k=per_q)
-            for doc, dist in pairs:
-                sim = 1.0 / (1.0 + float(dist))
-                vec_candidates.append((doc.metadata.get("chunk_id", id(doc)), sim, doc))
+            q_tokens = tokenize(q)
+            lex_scores = bm25.get_scores(q_tokens)
+            top_lex_index = lex_scores.argsort()[::-1][:topk_lex].tolist()
+            lex_candidates.extend(
+                [
+                    (index, float(lex_scores[index]), idx2doc[index])
+                    for index in top_lex_index
+                ]
+            )
+        lex_dedup = {}
+        for index, score, doc in lex_candidates:
+            cid = doc.metadata.get("chunk_id", f"bm25_{index}")
+            if cid not in lex_dedup or score > lex_dedup[cid][0]:
+                lex_dedup[cid] = (score, doc)
+        lex_final = [(cid, score, doc) for cid, (score, doc) in lex_dedup.items()]
+        lex_final.sort(key=lambda t: t[1], reverse=True)
+        return lex_final[:topk_lex]
 
-    elif indices_por_categoria:
-        per_index = max(3, topk_vec // max(1, len(indices_por_categoria)))
-        for q in queries:
-            for _, vstore in indices_por_categoria.items():
-                try:
-                    pairs = vstore.similarity_search_with_score(q, k=per_index)
-                    for doc, dist in pairs:
-                        sim = 1.0 / (1.0 + float(dist))
-                        vec_candidates.append((doc.metadata.get("chunk_id", id(doc)), sim, doc))
-                except Exception:
-                    pass
+    def _run_vec() -> list:
+        vec_candidates = []
+        if global_faiss is not None:
+            per_q = max(5, topk_vec // max(1, len(vec_queries)))
+            for q in vec_queries:
+                pairs = global_faiss.similarity_search_with_score(q, k=per_q)
+                for doc, dist in pairs:
+                    sim = 1.0 / (1.0 + float(dist))
+                    vec_candidates.append(
+                        (doc.metadata.get("chunk_id", id(doc)), sim, doc)
+                    )
+        elif indices_por_categoria:
+            per_index = max(3, topk_vec // max(1, len(indices_por_categoria)))
+            for q in vec_queries:
+                for _, vstore in indices_por_categoria.items():
+                    try:
+                        pairs = vstore.similarity_search_with_score(q, k=per_index)
+                        for doc, dist in pairs:
+                            sim = 1.0 / (1.0 + float(dist))
+                            vec_candidates.append(
+                                (doc.metadata.get("chunk_id", id(doc)), sim, doc)
+                            )
+                    except Exception:
+                        pass
+        vec_dedup = {}
+        for cid, score, doc in vec_candidates:
+            if cid not in vec_dedup or score > vec_dedup[cid][0]:
+                vec_dedup[cid] = (score, doc)
+        vec_final = [(cid, score, doc) for cid, (score, doc) in vec_dedup.items()]
+        vec_final.sort(key=lambda t: t[1], reverse=True)
+        return vec_final[:topk_vec]
 
-    # Dedupe por chunk_id, guardando el mejor score
-    vec_dedup = {}
-    for cid, score, doc in vec_candidates:
+    # BM25 ∥ FAISS: aprovecha holgura de CPU (numpy/torch liberan GIL).
+    parallel = _env_flag("TESIS_S4_PARALLEL_LEX_VEC", default=True)
+    if parallel:
+        try:
+            from prototipo.runtime_parallel import s4_executor
 
-        if cid not in vec_dedup or score > vec_dedup[cid][0]:
-            vec_dedup[cid] = (score, doc)
-
-    # Armado de lista final de resultados semanticos
-    vec_final = [(cid, score, doc) for cid, (score, doc) in vec_dedup.items()]
-    vec_final.sort(key=lambda t: t[1], reverse=True)
-    vec_final = vec_final[:topk_vec]
+            pool = s4_executor()
+            fut_lex = pool.submit(_run_lex)
+            fut_vec = pool.submit(_run_vec)
+            lex_final = fut_lex.result()
+            vec_final = fut_vec.result()
+        except Exception:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                fut_lex = pool.submit(_run_lex)
+                fut_vec = pool.submit(_run_vec)
+                lex_final = fut_lex.result()
+                vec_final = fut_vec.result()
+    else:
+        lex_final = _run_lex()
+        vec_final = _run_vec()
 
     #-------------------------------------------------------------------------------
     # RESTRICCIONES/BOOSTS POR CATEGORÍA
@@ -317,6 +368,105 @@ def compute_rrf_details(lex_sorted, vec_sorted, C=60.0):
 # RETRIEVAL CON SOFT ROUTING POR CATEGORÍA
 # --------------------------------------------------------------------------------------
 
+def _trim_debug_to_docs(dbg_post: dict, docs: list) -> dict:
+    """Recorta details RRF al mismo top-k de documentos finales."""
+    if not isinstance(dbg_post, dict) or not dbg_post.get("details"):
+        return dbg_post
+    keep_ids = set()
+    for d in docs:
+        meta = getattr(d, "metadata", None) or {}
+        cid = meta.get("chunk_id") or meta.get("id")
+        if cid is not None:
+            keep_ids.add(cid)
+    if not keep_ids:
+        return dbg_post
+    out = dict(dbg_post)
+    out["details"] = [
+        row for row in dbg_post["details"] if row.get("chunk_id") in keep_ids
+    ]
+    return out
+
+
+def _docs_from_details(details: list, *, final_k: int) -> list:
+    docs = []
+    seen = set()
+    for row in details:
+        doc = row.get("doc")
+        if doc is None:
+            continue
+        cid = row.get("chunk_id") or id(doc)
+        if cid in seen:
+            continue
+        seen.add(cid)
+        docs.append(doc)
+        if len(docs) >= final_k:
+            break
+    return docs
+
+
+def _fast_restrict_from_pre(pre, dbg_post, *, catn: str, final_k: int, hard: bool = False):
+    """Filtra la pasada PRE por categoría (evita 2º hybrid_retrieve).
+
+    hard=True: nunca rellena con docs de otras categorías (soft-route duro).
+    """
+    details = list((dbg_post or {}).get("details") or [])
+    focused_details = [
+        row for row in details if (row.get("catn") or "") == catn
+    ]
+    # Fallback: metadata del doc si catn del detail no matchea.
+    if len(focused_details) < max(2, final_k // 2):
+        focused_details = [
+            row
+            for row in details
+            if get_category_from_doc(row.get("doc")) == catn
+        ]
+    min_keep = 1 if hard else max(2, final_k // 2)
+    if len(focused_details) < min_keep:
+        # Muy pocos hits en el pre → segunda pasada real / boost.
+        return None, None
+    docs = _docs_from_details(focused_details, final_k=final_k)
+    if not hard and len(docs) < max(2, final_k // 2):
+        # Soft legacy: completar con pre mixto para no devolver contexto vacío.
+        for doc in pre:
+            if doc in docs:
+                continue
+            docs.append(doc)
+            if len(docs) >= final_k:
+                break
+    if hard and not docs:
+        return None, None
+    dbg = dict(dbg_post or {})
+    dbg["details"] = focused_details[: max(final_k * 2, len(focused_details))]
+    dbg["fast_soft_route"] = "hard" if hard else "restrict"
+    dbg["soft_route_mode"] = "hard" if hard else "restrict"
+    dbg["fast_soft_category"] = catn
+    return docs[:final_k], _trim_debug_to_docs(dbg, docs[:final_k])
+
+
+def _fast_boost_from_pre(pre, dbg_post, *, catn: str, final_k: int, boost_factor: float = 1.35):
+    """Reordena PRE con boost de categoría (evita 2º hybrid_retrieve)."""
+    details = list((dbg_post or {}).get("details") or [])
+    if not details:
+        return (pre[:final_k], dbg_post)
+    boosted = []
+    for row in details:
+        row2 = dict(row)
+        cat = row2.get("catn") or get_category_from_doc(row2.get("doc"))
+        score = float(row2.get("rrf_score") or 0.0)
+        if cat == catn:
+            score *= float(boost_factor)
+        row2["rrf_score"] = score
+        row2["catn"] = cat
+        boosted.append(row2)
+    boosted.sort(key=lambda r: float(r.get("rrf_score") or 0.0), reverse=True)
+    docs = _docs_from_details(boosted, final_k=final_k)
+    dbg = dict(dbg_post or {})
+    dbg["details"] = boosted
+    dbg["fast_soft_route"] = "boost"
+    dbg["fast_soft_category"] = catn
+    return docs, _trim_debug_to_docs(dbg, docs)
+
+
 # Retorna los documentos del contexto en base a la pregunta
 def get_context_docs_with_soft_routing(
     question,
@@ -331,6 +481,8 @@ def get_context_docs_with_soft_routing(
     print_debug=False,
     return_debug=False,
 ):
+    hard = _env_flag("TESIS_S4_HARD_SOFT_ROUTE", default=True)
+    focused_k = _env_int("TESIS_S4_FINAL_K_FOCUSED", 4, lo=1, hi=12)
     # Pasada ancha (más docs) para estimar distribución de categorías
     pre, dbg_post = hybrid_retrieve(
         question,
@@ -354,25 +506,58 @@ def get_context_docs_with_soft_routing(
     catn, p = get_top_category_norm(pre)
 
     SOFT_ROUTE_THRESHOLD = 0.55
+    fast = _env_flag("TESIS_S4_FAST_SOFT_ROUTE", default=True)
+    alias_catn = category_from_query(question)
+    # Soft-route duro: categoría dominante o alias claro → tope focalizado.
+    route_cat = catn if (catn and p >= SOFT_ROUTE_THRESHOLD) else None
+    if hard and alias_catn and (route_cat is None or route_cat == alias_catn):
+        route_cat = alias_catn
+    effective_k = focused_k if (hard and route_cat) else final_k
 
     def _maybe_debug(docs, dbg):
         if return_debug:
             return docs, dbg
         return docs
 
-    if catn and p >= SOFT_ROUTE_THRESHOLD:
-        print(f"→ Soft routing activado: {catn} con {p:.2%}")
+    if route_cat and (p >= SOFT_ROUTE_THRESHOLD or (hard and alias_catn == route_cat)):
+        print(
+            f"→ Soft routing {'duro' if hard else 'activado'}: {route_cat} "
+            f"p={p:.2%} k={effective_k}"
+        )
+        if fast:
+            focused, dbg_fast = _fast_restrict_from_pre(
+                pre,
+                dbg_post,
+                catn=route_cat,
+                final_k=effective_k,
+                hard=hard,
+            )
+            if focused is not None:
+                if print_debug:
+                    print_cat_weights(
+                        (dbg_fast or {}).get("cat_weights") or {},
+                        title="PESOS POST (restrict-fast)",
+                    )
+                    print_rrf_top(
+                        (dbg_fast or {}).get("details") or [],
+                        title="TOP POST (restrict-fast)",
+                    )
+                return _maybe_debug(focused, dbg_fast)
         focused, dbg_post = hybrid_retrieve(
             question,
             bm25=bm25, idx2doc=idx2doc,
             global_faiss=global_faiss,
             indices_por_categoria=indices_por_categoria,
             topk_lex=topk_lex, topk_vec=topk_vec,
-            final_k=final_k,
-            restrict_category_norm=catn,
+            final_k=effective_k,
+            restrict_category_norm=route_cat,
             return_debug=True,
         )
-        
+        if isinstance(dbg_post, dict):
+            dbg_post = dict(dbg_post)
+            dbg_post["soft_route_mode"] = "hard" if hard else "restrict"
+            dbg_post["fast_soft_category"] = route_cat
+
         if print_debug:
             print_cat_weights(dbg_post["cat_weights"], title="PESOS POST (restrict)")
             print_rrf_top(dbg_post["details"], title="TOP POST (restrict)")
@@ -382,17 +567,40 @@ def get_context_docs_with_soft_routing(
     ##------------------------------------------------------------------------------------
 
     # Le da prioridad a los documentos de una categoria si esta es mencionada en la pregunta
-    alias_catn = category_from_query(question)
-
     if alias_catn:
         print(f"→ Boost por alias en query: {alias_catn}")
+        boost_k = focused_k if hard else final_k
+        if hard and fast:
+            # Alias claro en modo duro: intentar restrict puro antes del boost mixto.
+            focused, dbg_hard = _fast_restrict_from_pre(
+                pre, dbg_post, catn=alias_catn, final_k=boost_k, hard=True
+            )
+            if focused is not None:
+                return _maybe_debug(focused, dbg_hard)
+        if fast:
+            boosted, dbg_boost = _fast_boost_from_pre(
+                pre, dbg_post, catn=alias_catn, final_k=boost_k, boost_factor=1.35
+            )
+            if isinstance(dbg_boost, dict):
+                dbg_boost = dict(dbg_boost)
+                dbg_boost["soft_route_mode"] = "boost"
+            if print_debug:
+                print_cat_weights(
+                    (dbg_boost or {}).get("cat_weights") or {},
+                    title="PESOS POST (boost-fast)",
+                )
+                print_rrf_top(
+                    (dbg_boost or {}).get("details") or [],
+                    title="TOP POST (boost-fast)",
+                )
+            return _maybe_debug(boosted, dbg_boost)
         boosted, dbg_boost = hybrid_retrieve(
             question,
             bm25=bm25, idx2doc=idx2doc,
             global_faiss=global_faiss,
             indices_por_categoria=indices_por_categoria,
             topk_lex=topk_lex, topk_vec=topk_vec,
-            final_k=final_k,
+            final_k=boost_k,
             boost_category_norm=alias_catn,
             boost_factor=1.35,
             return_debug=True,         
@@ -411,25 +619,10 @@ def get_context_docs_with_soft_routing(
         print("→ Soft routing NO activado; ninguna categoría domina.")
 
     trimmed = pre[:final_k]
-    # Recortar details al mismo top-k final.
-    if return_debug and isinstance(dbg_post, dict) and dbg_post.get("details"):
-        keep = {getattr(d, "metadata", {}).get("chunk_id") for d in trimmed}
-        keep |= {
-            (getattr(d, "metadata", {}) or {}).get("id")
-            for d in trimmed
-        }
-        # Preferir ids reales de Document.metadata.chunk_id
-        keep_ids = set()
-        for d in trimmed:
-            meta = getattr(d, "metadata", None) or {}
-            cid = meta.get("chunk_id") or meta.get("id")
-            if cid is not None:
-                keep_ids.add(cid)
-        if keep_ids:
-            dbg_post = dict(dbg_post)
-            dbg_post["details"] = [
-                row for row in dbg_post["details"] if row.get("chunk_id") in keep_ids
-            ]
+    dbg_post = _trim_debug_to_docs(dbg_post, trimmed)
+    if isinstance(dbg_post, dict):
+        dbg_post = dict(dbg_post)
+        dbg_post["soft_route_mode"] = "none"
     return _maybe_debug(trimmed, dbg_post)
 
 #--------------------------------------------------------------------------------------

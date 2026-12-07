@@ -20,6 +20,7 @@ se cae a offline sin descargar nada (salvo `S5_ALLOW_MODEL_DOWNLOAD=1`).
 from __future__ import annotations
 
 import os
+import re
 from functools import lru_cache
 from typing import Optional
 
@@ -58,7 +59,39 @@ class SummarizationEngine:
         if backend == BACKEND_LIBRARY:
             library_out = self._try_library(inp, max_tokens=max_tokens, model_name=model_name)
             if library_out is not None:
+                summary_text = (library_out.chunks[0].text if library_out.chunks else "") or ""
+                if _is_degenerate_summary(
+                    summary_text, inp.query_text, inp.origin_text
+                ):
+                    # Misma técnica C-RS: piso extractivo (scorer trámite + hechos)
+                    # para no mandar "Question:" al LLM. No cambia max_tokens.
+                    offline = self._offline(
+                        inp,
+                        max_tokens=max_tokens,
+                        scorer_override="tramite",
+                        prefer_facts=True,
+                    )
+                    offline.warnings.insert(
+                        0,
+                        (
+                            f"{inp.method_id}: abstractivo degenerado "
+                            "(eco de pregunta / vacío); piso extractivo "
+                            "para calidad — sigue siendo summarization"
+                        ),
+                    )
+                    offline.extras["library_fallback"] = True
+                    offline.extras["abstractive_degenerate"] = True
+                    offline.extras["requested_backend"] = BACKEND_LIBRARY
+                    offline.extras["model_name"] = model_name
+                    offline.extras["degenerate_preview"] = summary_text[:160]
+                    return offline
                 return library_out
+            from prototipo.compression.require_library import raise_if_library_required
+
+            raise_if_library_required(
+                inp.method_id,
+                f"modelo={model_name} sin caché local o sin transformers",
+            )
             # Fallback documentado: sin pesos / sin transformers → proxy offline.
             offline = self._offline(inp, max_tokens=max_tokens)
             offline.warnings.insert(
@@ -139,9 +172,16 @@ class SummarizationEngine:
             backend=BACKEND_LIBRARY,
         )
 
-    def _offline(self, inp: TechniqueInput, *, max_tokens: int) -> TechniqueOutput:
-        """Proxy CI: extractivo determinista. Claramente NO abstractivo."""
-        scorer_param = inp.param_str("scorer", "overlap")
+    def _offline(
+        self,
+        inp: TechniqueInput,
+        *,
+        max_tokens: int,
+        scorer_override: str | None = None,
+        prefer_facts: bool = False,
+    ) -> TechniqueOutput:
+        """Proxy CI / piso post-degenerado: extractivo determinista. NO abstractivo."""
+        scorer_param = scorer_override or inp.param_str("scorer", "overlap")
         score_fn = resolve_scorer(scorer_param)
         # 1. Oraciones del top-k + score query-aware (mismo criterio léxico que RECOMP).
         items = sentences_from_chunks(inp.chunks, inp.query_text, score_fn)
@@ -151,6 +191,7 @@ class SummarizationEngine:
             "mode": "offline_proxy_not_abstractive",
             "abstractive": False,
             "scorer": resolved_scorer_name(scorer_param),
+            "prefer_facts": bool(prefer_facts),
             "sentences_in": len(items),
             "hallucination_risk": False,
             "library_fallback": False,
@@ -175,7 +216,12 @@ class SummarizationEngine:
             )
 
         # 2. Empaquetar oraciones útiles hasta el presupuesto (copia literal).
-        kept = _pack_useful(items, max_tokens)
+        kept = _pack_useful(
+            items,
+            max_tokens,
+            query=inp.query_text,
+            prefer_facts=prefer_facts,
+        )
         text = " ".join(item.text.strip() for item in kept if item.text.strip())
         used = count_tokens(text)
         # 3. Un solo chunk condensado (forma de “resumen”), no rebuild multi-chunk como RECOMP.
@@ -208,11 +254,150 @@ class SummarizationEngine:
         )
 
 
-def _pack_useful(items: list[SentenceUnit], max_tokens: int) -> list[SentenceUnit]:
-    """Copia oraciones con score>0 hasta el tope; si todas son 0, toma las top por orden."""
+def _env_int(name: str, default: int, *, lo: int = 1, hi: int = 2048) -> int:
+    raw = (os.environ.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        return max(lo, min(hi, int(raw)))
+    except ValueError:
+        return default
+
+
+_EN_STOP = frozenset(
+    "the and is are was were of to in for that this with not what you will "
+    "from has have had but can does did which their there been would about "
+    "sure doing answer question".split()
+)
+_ES_STOP = frozenset(
+    "el la los las de del que en y a un una por para con se su sus es al lo "
+    "como mas pero esta este esto son ser fue sin sobre entre desde hasta".split()
+)
+
+
+def _fold(text: str) -> str:
+    """Minúsculas, sin acentos ni puntuación; miles `7,500`/`7.500` → `7500`."""
+    import re
+    import unicodedata
+
+    s = unicodedata.normalize("NFKD", (text or "").lower())
+    s = "".join(ch for ch in s if not unicodedata.combining(ch))
+    s = re.sub(r"(?<=\d)[.,](?=\d{3}\b)", "", s)
+    s = re.sub(r"[^a-z0-9\s]", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _is_degenerate_summary(summary: str, query: str, origin: str = "") -> bool:
+    """True si el abstractivo no aporta contexto usable.
+
+    Casos: vacío, eco de la pregunta (exacto o aproximado), texto en inglés,
+    bucles repetitivos y —si se pasa `origin`— texto que casi no comparte
+    palabras con las fuentes (alucinación / modelo fuera de idioma).
+    """
+    from difflib import SequenceMatcher
+
+    text = (summary or "").strip()
+    if not text:
+        return True
+    q = (query or "").strip()
+    low = text.lower()
+    # DistilBART-EN a menudo devuelve solo "Question: …" sin hechos del PDF.
+    if low.startswith("question:") and len(text) < max(48, int(0.6 * max(len(q), 1)) + 24):
+        return True
+    body = text
+    for prefix in ("question:", "pregunta:", "context:", "contexto:"):
+        if body.lower().startswith(prefix):
+            body = body.split(":", 1)[-1].strip()
+    if not body or len(body) < 24:
+        return True
+    if q and body.lower().rstrip(".?¿!") == q.lower().rstrip(".?¿!"):
+        return True
+    # Casi solo la pregunta repetida.
+    if q and q.lower() in body.lower() and len(body) <= len(q) + 16:
+        return True
+
+    fb = _fold(body)
+    words = fb.split()
+    if any(ch in body for ch in "¼½¾"):
+        return True  # basura típica de DistilBART-EN sobre texto en español
+    if q:
+        fq = _fold(q)
+        # Arranca repitiendo la pregunta y sigue con relleno ("… The question is: …").
+        if len(fq) >= 12 and fb.startswith(fq):
+            return True
+        # Eco aproximado (reformulación mínima de la pregunta, sin hechos nuevos).
+        if fq and len(fb) <= int(len(fq) * 1.5) + 16:
+            if SequenceMatcher(None, fb, fq).ratio() >= 0.82:
+                return True
+    if len(words) >= 5:
+        en = sum(1 for w in words if w in _EN_STOP) / len(words)
+        es = sum(1 for w in words if w in _ES_STOP) / len(words)
+        if en >= 0.12 and en > es:
+            return True
+    if len(words) >= 12 and len(set(words)) / len(words) < 0.4:
+        return True
+    if origin and len(words) >= 6:
+        src = set(_fold(origin).split())
+        content = [w for w in words if len(w) >= 4 or w.isdigit()]
+        if len(content) >= 4:
+            hit = sum(1 for w in content if w in src)
+            if hit / len(content) < 0.45:
+                return True
+    return False
+
+
+_COST_Q = ("cuanto", "cuesta", "costo", "precio", "vale", "tarifa", "abonar", "pagar")
+_WHERE_Q = ("donde", "ubicacion", "direccion", "sede", "local", "oficina")
+_WHEN_Q = ("horario", "cuando", "dias", "hora", "atencion")
+_MONEY_RE = re.compile(r"\$\s*\d|\d{1,3}([.,]\d{3})+|\d{4,}")
+
+
+def _fact_pack_boost(text: str, query: str, *, prefer_facts: bool) -> float:
+    """Empuja oraciones con hechos literales cuando la pregunta los pide."""
+    if not prefer_facts:
+        return 0.0
+    from prototipo.compression.offline.text import fold, has_literal_fact
+
+    q = fold(query)
+    t = text or ""
+    boost = 0.0
+    if has_literal_fact(t):
+        boost += 0.45
+    if any(k in q for k in _COST_Q) and _MONEY_RE.search(t):
+        boost += 1.25
+    if any(k in q for k in _WHERE_Q) and (
+        "http" in t.lower() or "@" in t or any(ch.isdigit() for ch in t)
+    ):
+        boost += 0.9
+    if any(k in q for k in _WHEN_Q) and (
+        ":" in t or any(w in fold(t) for w in ("lunes", "viernes", "hs", "horas"))
+    ):
+        boost += 0.9
+    return boost
+
+
+def _pack_useful(
+    items: list[SentenceUnit],
+    max_tokens: int,
+    *,
+    query: str = "",
+    prefer_facts: bool = False,
+) -> list[SentenceUnit]:
+    """Copia oraciones con score>0 hasta el tope; si todas son 0, toma las top por orden.
+
+    Con `prefer_facts` (piso post-degenerado) prioriza montos/horarios/sedes
+    cuando la pregunta los pide, sin cambiar el presupuesto `max_tokens`.
+    """
     useful = [item for item in items if item.score > 0.0]
     pool = useful if useful else list(items)
-    ranked = sorted(pool, key=lambda s: (-s.score, s.order))
+
+    def rank_key(s: SentenceUnit) -> tuple[float, int]:
+        return (
+            -(s.score + _fact_pack_boost(s.text, query, prefer_facts=prefer_facts)),
+            s.order,
+        )
+
+    ranked = sorted(pool, key=rank_key)
     kept: list[SentenceUnit] = []
     used = 0
     for item in ranked:
@@ -259,9 +444,8 @@ def _local_snapshot_path(model_name: str) -> str | None:
     return None
 
 
-@lru_cache(maxsize=2)
-def _load_seq2seq(model_name: str, local_files_only: bool):
-    """Carga perezosa tokenizer+modelo. Cache en proceso; no toca Docker."""
+def _load_seq2seq_pair(model_name: str, local_files_only: bool):
+    """Carga tokenizer+modelo (una réplica)."""
     from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
     try:
@@ -281,8 +465,21 @@ def _load_seq2seq(model_name: str, local_files_only: bool):
         return tokenizer, model
 
 
+@lru_cache(maxsize=2)
+def _load_seq2seq(model_name: str, local_files_only: bool):
+    """Compat: réplica 0 del pool (warmup/tests)."""
+    from prototipo.runtime_infer_slots import get_or_create_pool
+
+    pool = get_or_create_pool(
+        "summarization",
+        f"{model_name}|{int(local_files_only)}",
+        lambda _i: _load_seq2seq_pair(model_name, local_files_only),
+    )
+    return pool.ensure_one()
+
+
 def warm_seq2seq(model_name: str = _DEFAULT_MODEL) -> str:
-    """Precarga tokenizer+modelo en el lru_cache del proceso. No resume."""
+    """Precarga N réplicas DistilBART (TESIS_S5_SLOTS_SUMMARIZATION)."""
     allow_download = os.environ.get("S5_ALLOW_MODEL_DOWNLOAD", "").strip().lower() in {
         "1",
         "true",
@@ -290,7 +487,15 @@ def warm_seq2seq(model_name: str = _DEFAULT_MODEL) -> str:
         "si",
         "sí",
     }
-    _load_seq2seq(model_name, local_files_only=not allow_download)
+    from prototipo.runtime_infer_slots import get_or_create_pool
+
+    local_only = not allow_download
+    pool = get_or_create_pool(
+        "summarization",
+        f"{model_name}|{int(local_only)}",
+        lambda _i: _load_seq2seq_pair(model_name, local_only),
+    )
+    pool.warm_all()
     return model_name
 
 
@@ -310,28 +515,114 @@ def _abstractive_summarize(
     except ImportError:
         return None
 
-    try:
-        tokenizer, model = _load_seq2seq(model_name, local_files_only)
-    except Exception:  # noqa: BLE001
-        return None
+    from prototipo.workers.summarization_queue import (
+        remote_summarization_enabled,
+        summarize_via_queue,
+    )
+
+    if remote_summarization_enabled():
+        # Propagar cola llena / timeout (COMPARE_BUSY aguas arriba); no soft-fail silencioso.
+        return summarize_via_queue(
+            origin=origin,
+            query=query,
+            max_tokens=max_tokens,
+            model_name=model_name,
+            local_files_only=local_files_only,
+        )
 
     # Query-aware: la pregunta condiciona el encoder (no es resumen genérico del PDF).
     prompt = f"question: {query.strip()}\ncontext: {origin.strip()}" if query.strip() else origin
-    # DistilBART tolera ~1024; recortar entrada evita OOM en prototipo.
-    inputs = tokenizer(
-        prompt,
-        return_tensors="pt",
-        truncation=True,
-        max_length=1024,
-    )
-    # max_new_tokens acota la condensación abstractiva al presupuesto S5.
-    generated = model.generate(
-        **inputs,
-        max_new_tokens=max_tokens,
-        min_length=min(8, max_tokens),
-        num_beams=2,
-        early_stopping=True,
-        no_repeat_ngram_size=3,
-    )
-    text = tokenizer.decode(generated[0], skip_special_tokens=True).strip()
+    from prototipo.runtime_infer_slots import acquire_infer_worker
+
+    max_input = _env_int("TESIS_SUMM_MAX_INPUT_TOKENS", 768, lo=256, hi=1024)
+    beams = _env_int("TESIS_SUMM_NUM_BEAMS", 1, lo=1, hi=4)
+    # Tope de generación: params de secuencia, pero no más de lo necesario en lab.
+    gen_tokens = max(16, min(int(max_tokens), _env_int("TESIS_SUMM_MAX_NEW_TOKENS", 128, lo=32, hi=256)))
+
+    try:
+        with acquire_infer_worker(
+            "summarization",
+            f"{model_name}|{int(local_files_only)}",
+            lambda _i: _load_seq2seq_pair(model_name, local_files_only),
+        ) as pair:
+            tokenizer, model = pair
+            inputs = tokenizer(
+                prompt,
+                return_tensors="pt",
+                truncation=True,
+                max_length=max_input,
+            )
+            # min_length bajo: el stop degenerado puede cortar antes de 8 tokens.
+            generate_kwargs = {
+                "max_new_tokens": gen_tokens,
+                "min_length": 1,
+                "num_beams": beams,
+                "no_repeat_ngram_size": 3,
+                "stopping_criteria": _degenerate_stopping_criteria(tokenizer, query),
+            }
+            if beams > 1:
+                generate_kwargs["early_stopping"] = True
+            generated = model.generate(**inputs, **generate_kwargs)
+            text = tokenizer.decode(generated[0], skip_special_tokens=True).strip()
+    except Exception:  # noqa: BLE001
+        return None
     return text
+
+
+def _is_early_garbage_prefix(partial: str, query: str) -> bool:
+    """Basura ya evidente a mitad de generación (no usa la regla 'muy corto')."""
+    text = (partial or "").strip()
+    if len(text) < 18:
+        return False
+    if any(ch in text for ch in "¼½¾"):
+        return True
+    low = text.lower()
+    if low.startswith("question:"):
+        body = text.split(":", 1)[-1].strip()
+        fq = _fold(query)
+        fb = _fold(body)
+        if fq and (fb == fq or fb.startswith(fq)):
+            # "Question: <pregunta>" sola, o seguida de relleno en inglés.
+            # Prefijo "Question: " ≈ 10 chars: con eso ya alcanza para cortar el eco.
+            if len(fb) <= len(fq) + 12 and len(text) >= len(query) + 10:
+                return True
+            rest = body
+            if len(body) >= max(8, int(len(query) * 0.7)):
+                rest = body[min(len(body), len(query)) :].lstrip(" .?¿!:")
+            rest_l = rest.lower().strip()
+            if rest_l.startswith(("the ", "this ", "that ", "a ", "an ", "i ")):
+                return True
+            if "the question" in rest_l or "the answer" in rest_l:
+                return True
+    words = _fold(text).split()
+    if len(words) >= 10:
+        en = sum(1 for w in words if w in _EN_STOP) / len(words)
+        es = sum(1 for w in words if w in _ES_STOP) / len(words)
+        if en >= 0.18 and en > es:
+            return True
+    return False
+
+
+def _degenerate_stopping_criteria(tokenizer, query: str):
+    """Corta DistilBART apenas el prefijo ya es basura (Question:/eco/inglés).
+
+    No recorta `max_new_tokens`: si el resumen es bueno, llega hasta el tope.
+    Si es basura, evita gastar 2–5 s generando el resto antes del piso extractivo.
+    """
+    from transformers import StoppingCriteria, StoppingCriteriaList
+
+    class _StopDegenerate(StoppingCriteria):
+        def __init__(self) -> None:
+            self._check_after = 12
+
+        def __call__(self, input_ids, scores, **kwargs):  # noqa: ANN001
+            # encoder-decoder: input_ids = tokens del decoder generados hasta ahora
+            if input_ids is None or input_ids.shape[-1] < self._check_after:
+                return False
+            try:
+                partial = tokenizer.decode(input_ids[0], skip_special_tokens=True)
+            except Exception:  # noqa: BLE001
+                return False
+            return _is_early_garbage_prefix(partial, query)
+
+    return StoppingCriteriaList([_StopDegenerate()])

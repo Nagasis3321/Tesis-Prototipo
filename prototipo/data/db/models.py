@@ -396,12 +396,31 @@ class LabBlockedIp(Base):
     last_hit_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class LabArmCompute(Base):
+    """Snapshot durable de cómputo de servidor S4/S5 (sin Likert/rating)."""
+
+    __tablename__ = "lab_arm_compute"
+    __table_args__ = (
+        Index("ix_arm_compute_technique", "technique_id"),
+        Index("ix_arm_compute_kb", "kb_fingerprint"),
+        Index("ix_arm_compute_question", "question_norm"),
+    )
+
+    arm_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    technique_id: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    kb_fingerprint: Mapped[str] = mapped_column(String(128), nullable=False, default="-")
+    question_norm: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    computed_at: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    record_json: Mapped[dict] = mapped_column(JsonType, nullable=False, default=dict)
+
+
 class LabRagasScore(Base):
     """Análisis no humano (RAGAS): una fila = técnica × pregunta × corrida.
 
     Tabla canónica para miles de preguntas; no vive en el dict de estado del lab
     para no inflar cada mutate. Consultas/agregados van por SQL.
     """
+
 
     __tablename__ = "lab_ragas_scores"
     __table_args__ = (

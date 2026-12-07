@@ -295,9 +295,9 @@ def resolve_engine(name: Optional[str] = None) -> RagasEngine:
     """Elige el motor de puntuación.
 
     `PROTOTIPO_RAGAS_ENGINE`:
-      - auto (default): library ragas → juez Claude → juez de contenido
+      - auto (default): library ragas → juez Gemini → juez de contenido
       - library / ragas: paquete ragas
-      - llm: juez Claude (Anthropic)
+      - llm: juez Gemini
       - content: overlap léxico real sobre la tripleta
       - stub: solo tests (notas fijas; NO usar en demo/lab)
       - skip: no puntúa
@@ -337,7 +337,7 @@ def _auto_engine() -> RagasEngine:
             return LibraryRagasEngine(
                 judge_model=os.environ.get("PROTOTIPO_RAGAS_JUDGE")
                 or os.environ.get("RAGAS_JUDGE_MODEL")
-                or "ragas+anthropic"
+                or "ragas+gemini"
             )
     except ImportError:
         pass

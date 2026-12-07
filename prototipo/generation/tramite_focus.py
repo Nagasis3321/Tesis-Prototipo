@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Iterable, Optional
 
 from prototipo.core.chitchat import normalize_talk
@@ -186,7 +186,15 @@ def _has_hints(text: str, hints: tuple[str, ...]) -> bool:
     return any(normalize_talk(h) in compact for h in hints if h)
 
 
-def _unit_keep(text: str, domain: Optional[str]) -> bool:
+def _question_overlap(text: str, question: str) -> bool:
+    q_tokens = [tok for tok in normalize_talk(question or "").split() if len(tok) > 3]
+    if not q_tokens:
+        return False
+    compact = normalize_talk(text)
+    return any(tok in compact for tok in q_tokens)
+
+
+def _unit_keep(text: str, domain: Optional[str], question: str = "") -> bool:
     if not (text or "").strip():
         return False
     if not domain:
@@ -199,6 +207,8 @@ def _unit_keep(text: str, domain: Optional[str]) -> bool:
         return True
     if rival:
         return False
+    if _question_overlap(text, question):
+        return True
     return False
 
 
@@ -211,24 +221,38 @@ def _split_units(text: str) -> list[str]:
 
 
 def focus_text(text: str, question: str, history: Optional[Iterable] = None) -> str:
+    """Filtra unidades rivales. Nunca deja vacío si el original tenía texto."""
+    original = (text or "").strip()
     domain = resolve_domain(question, history)
-    units = _split_units(text)
+    units = _split_units(original)
     if not units:
         return ""
-    kept = [u for u in units if _unit_keep(u, domain)]
+    kept = [u for u in units if _unit_keep(u, domain, question)]
     if kept:
         return "\n\n".join(kept)
-    if domain:
-        return ""
-    return text.strip()
+    # Regla dura: no wipe total → conservar original (el caller marca warning).
+    return original
 
 
 def focus_reduced_context(reduced: ReducedContext, query: UserMessage) -> ReducedContext:
     history = list(query.history or [])
+    question = query.text or ""
     if reduced.kind == RepresentationKind.CHUNKS and reduced.chunks:
-        domain = resolve_domain(query.text, history)
-        kept = [chunk for chunk in reduced.chunks if _unit_keep(chunk.text, domain)]
-        if kept == list(reduced.chunks):
+        domain = resolve_domain(question, history)
+        original_chunks = list(reduced.chunks)
+        kept = [
+            chunk
+            for chunk in original_chunks
+            if _unit_keep(chunk.text, domain, question)
+        ]
+        if not kept and original_chunks:
+            warnings = list(reduced.warnings)
+            if "tramite_focus_kept_original" not in warnings:
+                warnings.append("tramite_focus_kept_original")
+            if "tramite_focus" not in warnings:
+                warnings.append("tramite_focus")
+            return replace(reduced, chunks=original_chunks, warnings=warnings)
+        if kept == original_chunks:
             return reduced
         warnings = list(reduced.warnings)
         if "tramite_focus" not in warnings:
@@ -238,15 +262,89 @@ def focus_reduced_context(reduced: ReducedContext, query: UserMessage) -> Reduce
         original = reduced.as_text("tramite_focus")
     except Exception:
         original = reduced.text or ""
-    focused = focus_text(original, query.text, history)
+    domain = resolve_domain(question, history)
+    units = _split_units(original)
+    any_kept = any(_unit_keep(u, domain, question) for u in units) if units else False
+    focused = focus_text(original, question, history)
     if focused.strip() == (original or "").strip():
+        if (original or "").strip() and not any_kept:
+            warnings = list(reduced.warnings)
+            if "tramite_focus_kept_original" not in warnings:
+                warnings.append("tramite_focus_kept_original")
+            if "tramite_focus" not in warnings:
+                warnings.append("tramite_focus")
+            return replace(reduced, warnings=warnings)
         return reduced
     warnings = list(reduced.warnings)
     if "tramite_focus" not in warnings:
         warnings.append("tramite_focus")
-    if reduced.kind == RepresentationKind.TEXT:
-        return replace(reduced, text=focused, warnings=warnings)
     return replace(reduced, text=focused, warnings=warnings)
+
+
+def _as_text_safe(reduced: ReducedContext) -> str:
+    try:
+        return reduced.as_text("prepare_context_for_llm") or ""
+    except Exception:
+        return reduced.text or ""
+
+
+@dataclass(frozen=True)
+class PreparedContext:
+    """Texto de una sola técnica hacia su PackedPrompt. No mezcla el S4 de las otras."""
+
+    reduced: ReducedContext
+    context_raw: str
+    context_sent: str
+    warnings: list[str]
+
+
+def prepare_context_for_llm(
+    reduced: ReducedContext,
+    query: UserMessage,
+    *,
+    technique_id: str = "",
+    skip_focus: bool | None = None,
+) -> PreparedContext:
+    """Prepara el texto de documentos de esta técnica para su PackedPrompt.
+
+    - `context_raw`: salida S5 de esta técnica, antes del foco.
+    - `context_sent`: ese mismo texto (con foco de rivales). Nunca el S4 de las otras.
+    """
+    warnings: list[str] = list(reduced.warnings or [])
+    context_raw = _as_text_safe(reduced)
+    control = (technique_id or "").strip().lower() == "identity"
+    do_skip = control if skip_focus is None else bool(skip_focus)
+
+    if do_skip:
+        return PreparedContext(
+            reduced=reduced,
+            context_raw=context_raw,
+            context_sent=context_raw,
+            warnings=warnings,
+        )
+
+    focused = focus_reduced_context(reduced, query)
+    for w in focused.warnings or []:
+        if w not in warnings:
+            warnings.append(w)
+    sent = _as_text_safe(focused)
+    out_reduced = focused
+
+    if context_raw.strip() and not sent.strip():
+        sent = context_raw
+        out_reduced = reduced
+        if "tramite_focus_kept_original" not in warnings:
+            warnings.append("tramite_focus_kept_original")
+
+    if list(out_reduced.warnings or []) != warnings:
+        out_reduced = replace(out_reduced, warnings=list(warnings))
+
+    return PreparedContext(
+        reduced=out_reduced,
+        context_raw=context_raw,
+        context_sent=sent,
+        warnings=warnings,
+    )
 
 
 def default_organism_line(question: str, context: str, history: Optional[Iterable] = None) -> Optional[str]:

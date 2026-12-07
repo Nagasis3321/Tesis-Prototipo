@@ -49,6 +49,19 @@ def warmup_enabled() -> bool:
     return raw not in {"0", "false", "no", "off"}
 
 
+def _env_on(name: str) -> bool:
+    raw = (os.environ.get(name) or "").strip().lower()
+    return raw in {"1", "true", "yes", "si", "sí", "on"}
+
+
+def orchestrator_only() -> bool:
+    """API fino: S4/pruning/LL/summ van a workers (no FAISS/torch local)."""
+    if _env_on("TESIS_ORCHESTRATOR_ONLY"):
+        return True
+    # Admin modular: si los remotos pesados están ON, no calentar stack local.
+    return _env_on("TESIS_S4_REMOTE") and _env_on("TESIS_PRUNING_REMOTE")
+
+
 def warmup_status() -> dict[str, Any]:
     return dict(_STATUS)
 
@@ -57,14 +70,21 @@ def models_ready() -> bool:
     """True si S5 ya calentó (o warmup deshabilitado / skipped)."""
     if not warmup_enabled():
         return True
-    return _STATUS.get("models") in {"ready", "skipped"}
+    state = _STATUS.get("models")
+    if state in {"ready", "skipped"}:
+        return True
+    # Si el warmup nunca arrancó, no bloquear compare/stream hasta 180s.
+    if state == "idle" and not _STARTED:
+        return True
+    return False
 
 
 def wait_models_ready(timeout_s: float = 180.0) -> bool:
     """Bloquea hasta models=ready. Usado por compare antes del primer S5."""
     if models_ready():
         return True
-    deadline = time.perf_counter() + max(1.0, timeout_s)
+    # Cap corto: el SSE debe emitir algo pronto; el warmup sigue en background.
+    deadline = time.perf_counter() + max(1.0, min(float(timeout_s), 15.0))
     while time.perf_counter() < deadline:
         if models_ready():
             return True
@@ -162,6 +182,13 @@ def _run_warmup() -> None:
     warm_retrieval_stack_now()
     warm_models_now()
 
+    # API orquestador: no precalentar gold en el proceso HTTP (evita saturar cupos).
+    if orchestrator_only() or _env_on("TESIS_S4_REMOTE"):
+        _STATUS["questions"] = "skipped"
+        _STATUS["questions_ms"] = 0
+        _LOG.info("warmup: preguntas gold skipped (orchestrator / S4 remote)")
+        return
+
     t1 = time.perf_counter()
     try:
         _STATUS["questions"] = "running"
@@ -221,28 +248,42 @@ def _warm_models() -> tuple[list[str], list[str]]:
         skip.append(f"rerank:{type(exc).__name__}")
 
     try:
-        from prototipo.compression.modules.summarization.engine import warm_seq2seq
+        from prototipo.workers.summarization_queue import remote_summarization_enabled
 
-        warm_seq2seq()
-        ok.append("summarization")
+        if remote_summarization_enabled():
+            ok.append("summarization:remote")
+        else:
+            from prototipo.compression.modules.summarization.engine import warm_seq2seq
+
+            warm_seq2seq()
+            ok.append("summarization")
     except Exception as exc:
         _LOG.warning("warmup summarization: %s", exc)
         skip.append(f"summarization:{type(exc).__name__}")
 
     try:
-        from prototipo.adapters.llmlingua.reducer import get_prompt_compressor
+        from prototipo.workers.llmlingua_queue import remote_llmlingua_enabled
 
-        compressor = get_prompt_compressor()
-        # target_token cercano al default tesis (400) y ~7 chunks.
-        compressor.compress_prompt(
-            context=list(_DUMMY_CONTEXT),
-            instruction="",
-            question="",
-            target_token=400,
-            use_token_level_filter=True,
-            use_context_level_filter=False,
-        )
-        ok.append("llmlingua2")
+        if remote_llmlingua_enabled():
+            # API flaco: pesos viven en worker-llmlingua.
+            ok.append("llmlingua2:remote")
+        else:
+            from prototipo.adapters.llmlingua.reducer import (
+                borrow_prompt_compressor,
+                warm_prompt_compressor_pool,
+            )
+
+            n = warm_prompt_compressor_pool()
+            with borrow_prompt_compressor() as compressor:
+                compressor.compress_prompt(
+                    context=list(_DUMMY_CONTEXT),
+                    instruction="",
+                    question="",
+                    target_token=400,
+                    use_token_level_filter=True,
+                    use_context_level_filter=False,
+                )
+            ok.append(f"llmlingua2:pool={n}")
     except Exception as exc:
         _LOG.warning("warmup llmlingua2: %s", exc)
         skip.append(f"llmlingua2:{type(exc).__name__}")

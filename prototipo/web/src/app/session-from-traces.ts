@@ -32,13 +32,9 @@ export function turnsFromTraces(
       group.find((row) => row.compareChoice) ||
       group.find((row) => row.likert) ||
       group[group.length - 1];
-    const options = group.slice(0, 3).map((row, i) => offeredFromTrace(row, labelOf(row, i)));
-    if (chosen?.compareChoice && options.length) {
-      const hit = options.find((opt) => opt.methodId === chosen.methodId);
-      if (hit) {
-        hit.label = chosen.compareChoice;
-      }
-    }
+    const options = canonicalizeOptionLabels(
+      group.slice(0, 3).map((row, i) => offeredFromTrace(row, labelOf(row, i))),
+    );
     return {
       question: chosen?.query || key,
       answer: displayAnswer(chosen?.answer || "—"),
@@ -137,9 +133,14 @@ export function shouldRebuildMessages(
   return userMessageCount(messages) < turns.length;
 }
 
+/**
+ * `compare_choice` es la letra elegida por el usuario (brazo ganador).
+ * La letra del brazo ofrecido es `compare_label` (o el fallback A/B/C por índice).
+ */
 function offeredFromTrace(row: TraceRow, label: string): SessionOffered {
+  const slot = (label || "").trim().toUpperCase();
   return {
-    label: row.compareChoice || label,
+    label: slot === "A" || slot === "B" || slot === "C" ? slot : "A",
     answer: displayAnswer(row.answer || "—"),
     methodId: row.methodId,
     ragas: normalizeRagas(row.ragas),
@@ -182,11 +183,28 @@ function sortArms(group: TraceRow[]): TraceRow[] {
 }
 
 function labelRank(row: TraceRow): number {
-  const label = (row.compareLabel || row.compareChoice || "").trim().toUpperCase();
+  // Solo compare_label identifica el brazo; compare_choice es la elección del usuario.
+  const label = (row.compareLabel || "").trim().toUpperCase();
   if (label === "A") return 0;
   if (label === "B") return 1;
   if (label === "C") return 2;
   return 9;
+}
+
+/** Si llegaron labels duplicados (p. ej. A,A,A), reasigna A/B/C por orden estable. */
+export function canonicalizeOptionLabels<T extends { label: string }>(options: T[]): T[] {
+  if (!options.length) {
+    return options;
+  }
+  const labels = options.map((opt) => (opt.label || "").trim().toUpperCase());
+  const unique = new Set(labels.filter((lab) => lab === "A" || lab === "B" || lab === "C"));
+  if (options.length <= 3 && unique.size === options.length) {
+    return options;
+  }
+  return options.slice(0, 3).map((opt, index) => ({
+    ...opt,
+    label: LABELS[index] || "A",
+  }));
 }
 
 function normalizeQuestion(question: string): string {
@@ -226,25 +244,38 @@ function richerOptions(
   const b = secondary?.length ? secondary : undefined;
   if (!a) return b;
   if (!b) return a;
-  const byLabel = new Map<string, SessionOffered>();
+  const byKey = new Map<string, SessionOffered>();
   const order: string[] = [];
-  const ingest = (opt: SessionOffered, preferIncoming: boolean) => {
-    const key = (opt.label || "").trim() || `anon-${order.length}`;
-    const prev = byLabel.get(key);
+  const optionKey = (opt: SessionOffered, fallbackIndex: number): string => {
+    const method = (opt.methodId || "").trim();
+    if (method) {
+      return `m:${method}`;
+    }
+    const label = (opt.label || "").trim().toUpperCase();
+    if (label === "A" || label === "B" || label === "C") {
+      // Evitar colapsar tres brazos distintos que llegaron todos como "A".
+      const collision = [...byKey.values()].some(
+        (prev) => (prev.label || "").trim().toUpperCase() === label && prev !== opt,
+      );
+      if (!collision) {
+        return `l:${label}`;
+      }
+    }
+    return `i:${fallbackIndex}`;
+  };
+  const ingest = (opt: SessionOffered, preferIncoming: boolean, index: number) => {
+    const key = optionKey(opt, index);
+    const prev = byKey.get(key);
     if (!prev) {
       order.push(key);
-      byLabel.set(key, opt);
+      byKey.set(key, opt);
       return;
     }
-    byLabel.set(key, preferIncoming ? mergeOffered(opt, prev) : mergeOffered(prev, opt));
+    byKey.set(key, preferIncoming ? mergeOffered(opt, prev) : mergeOffered(prev, opt));
   };
-  for (const opt of b) {
-    ingest(opt, false);
-  }
-  for (const opt of a) {
-    ingest(opt, true);
-  }
-  return order.map((key) => byLabel.get(key)!);
+  b.forEach((opt, index) => ingest(opt, false, index));
+  a.forEach((opt, index) => ingest(opt, true, index));
+  return canonicalizeOptionLabels(order.map((key) => byKey.get(key)!));
 }
 
 function mergeOffered(preferred: SessionOffered, other: SessionOffered): SessionOffered {

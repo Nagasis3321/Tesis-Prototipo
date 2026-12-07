@@ -256,6 +256,85 @@ export class LabStore {
     this.apply(bundle);
   }
 
+  /**
+   * Aplica un slice materializado `/admin/views/{id}` sin bajar el bundle completo.
+   * Parchea solo las piezas que esa vista necesita en el signal local.
+   */
+  applyAdminView(viewId: string, payload: unknown): void {
+    const raw = deepCamel(payload) as Record<string, unknown>;
+    if (raw["totals"] && typeof raw["totals"] === "object") {
+      this.setRemoteTotals(raw["totals"] as LabTotals);
+    }
+    const methods = raw["methods"] ?? raw["techniques"];
+    if (Array.isArray(methods)) {
+      this.setRemoteMethods(methods as MethodStat[]);
+    }
+    this.state.update((prev) => {
+      let next = prev;
+      if (viewId === "usuarios" || viewId === "panel") {
+        const people = raw["participants"];
+        const stats = raw["userStats"] ?? raw["users"];
+        if (Array.isArray(people) && people.length) {
+          next = {
+            ...next,
+            participants: people as Participant[],
+          };
+        } else if (Array.isArray(stats) && stats.length) {
+          // Stats sin ficha completa: proyectar participantes mínimos.
+          const projected = (stats as UserStat[]).map((u) => {
+            const existing = prev.participants.find((p) => p.id === u.id);
+            if (existing) {
+              return existing;
+            }
+            const stub: Participant = {
+              id: u.id,
+              code: u.code,
+              status: u.status,
+              excludeReason: null,
+              consentAt: u.lastAt ?? null,
+              protocolVersion: null,
+              firstName: u.firstName ?? "",
+              lastName: u.lastName ?? "",
+              email: u.email ?? "",
+              dni: u.dni ?? "",
+              profile: {
+                ageRange: "",
+                role: u.role || "—",
+                scope: "",
+                studyLink: "",
+                tramiteExperience: "",
+                chatbotExperience: "",
+                device: "",
+              },
+              assigned: null,
+              createdAt: u.lastAt ?? "",
+            };
+            return stub;
+          });
+          next = { ...next, participants: projected };
+        }
+      }
+      if (viewId === "banco" && Array.isArray(raw["gold"])) {
+        next = { ...next, gold: raw["gold"] as GoldQuery[] };
+        const protocol = raw["protocol"];
+        if (protocol && typeof protocol === "object") {
+          next = {
+            ...next,
+            protocol: { ...next.protocol, ...(protocol as Partial<ProtocolConfig>) },
+          };
+        }
+      }
+      if (viewId === "trazas" && Array.isArray(raw["traces"])) {
+        next = { ...next, traces: raw["traces"] as TraceRow[] };
+      }
+      if (viewId === "exportacion" && Array.isArray(raw["snapshots"])) {
+        next = { ...next, snapshots: raw["snapshots"] as LabState["snapshots"] };
+      }
+      return next;
+    });
+    this.markOnline();
+  }
+
   refreshMetrics(): void {
     if (!this.auth.hasAccess() && !this.auth.hasRefresh()) {
       return;
@@ -621,6 +700,16 @@ export class LabStore {
       params["techniques"] = techniques;
     }
     return this.http.get<unknown>(`${this.base}/research/dashboard/side-by-side`, { params });
+  }
+
+  researchConsultations(params?: Record<string, string | number | boolean>) {
+    return this.http.get<unknown>(`${this.base}/research/dashboard/consultations`, { params });
+  }
+
+  researchConsultation(consultationId: string) {
+    return this.http.get<unknown>(
+      `${this.base}/research/dashboard/consultations/${encodeURIComponent(consultationId)}`,
+    );
   }
 
   researchInspect(scoreId: string) {

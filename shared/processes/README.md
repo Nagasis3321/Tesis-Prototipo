@@ -4,6 +4,7 @@ Procesos compartidos entre agentes del proyecto de tesis.
 
 | Proceso | Path | Estado |
 |---------|------|--------|
+| **Lab KVM8 exclusivo** | `lab-kvm8-obligatorio.md` | **OBLIGATORIO para agentes** (salvo IP/host explícito) |
 | Actualización del Anteproyecto | Ver `../AGENTS.md` § Protocolo de actualización | activo |
 | Seguimiento pendiente ↔ realizado | `seguimiento-pendiente-realizado.md` | **activo / obligatorio al completar hito** |
 | Final README + Cambios | `final-readme-cambios.md` | **activo / obligatorio al cerrar** |

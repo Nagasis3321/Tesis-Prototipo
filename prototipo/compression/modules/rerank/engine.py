@@ -94,6 +94,75 @@ class RerankEngine:
         requested_backend = inp.param_str("backend", BACKEND_OFFLINE).strip().lower()
         model_name = inp.param_str("model", "") or inp.param_str("model_name", "")
         q = inp.query_text
+
+        from prototipo.compression.s5_share import (
+            get_or_compute_shared,
+            rerank_cache_key,
+            share_id_from_query,
+        )
+
+        share_id = share_id_from_query(inp.query)
+        cache_key = rerank_cache_key(
+            query_text=q,
+            chunk_ids=[c.id for c in inp.chunks],
+            chunk_texts=[c.text for c in inp.chunks],
+            top_n=top_n,
+            backend=requested_backend,
+            model=model_name or "",
+            scorer=scorer_key,
+        )
+
+        def _compute() -> TechniqueOutput:
+            return self._apply_uncached(
+                inp,
+                top_n=top_n,
+                scorer_key=scorer_key,
+                score_fn=score_fn,
+                scorer_warning=scorer_warning,
+                requested_backend=requested_backend,
+                model_name=model_name,
+                q=q,
+            )
+
+        out, from_share = get_or_compute_shared(share_id, f"rerank:{cache_key}", _compute)
+        if from_share:
+            # Copia superficial: mismos chunks, marca métrica de share.
+            extras = dict(out.extras or {})
+            extras["rerank_shared"] = True
+            warnings = list(out.warnings or [])
+            warnings.append("rerank: resultado reutilizado vía s5_share (terna BIBD)")
+            shared = TechniqueOutput(
+                chunks=list(out.chunks),
+                warnings=warnings,
+                extras=extras,
+            )
+            return shared.stamped(
+                family=self.family,
+                unit=self.unit,
+                extractive=True,
+                method_id=inp.method_id,
+                backend=str(extras.get("backend") or requested_backend),
+            )
+        extras = dict(out.extras or {})
+        extras["rerank_shared"] = False
+        out.extras = extras
+        return out
+
+    def _apply_uncached(
+        self,
+        inp: TechniqueInput,
+        *,
+        top_n: int,
+        scorer_key: str,
+        score_fn,
+        scorer_warning: str | None,
+        requested_backend: str,
+        model_name: str,
+        q: str,
+    ) -> TechniqueOutput:
+        import time
+
+        t0 = time.perf_counter()
         warnings: list[str] = []
         if scorer_warning:
             warnings.append(scorer_warning)
@@ -127,6 +196,12 @@ class RerankEngine:
                     "(nogueira2019passage; texto de chunks intacto)"
                 )
             else:
+                from prototipo.compression.require_library import raise_if_library_required
+
+                raise_if_library_required(
+                    inp.method_id,
+                    ce_warning or "CrossEncoder no disponible",
+                )
                 # Fallback offline determinista — no rompe CI.
                 if ce_warning:
                     warnings.append(ce_warning)
@@ -158,6 +233,7 @@ class RerankEngine:
             "scorer": scorer_label,
             "backend": used_backend,
             "requested_backend": requested_backend,
+            "rerank_ms": max(0, int((time.perf_counter() - t0) * 1000)),
         }
         if model_used:
             extras["model"] = model_used

@@ -16,6 +16,11 @@
     @if (error()) {
       <p class="err">{{ error() }}</p>
     }
+    @if (loading() && !dash()) {
+      <p class="loading-note" role="status">
+        Cargando cálculos del tablero (RAGAS + telemetría). Puede tardar unos segundos con miles de instancias…
+      </p>
+    }
 
     <section class="block control" [class.collapsed]="!filtersOpen()" aria-label="Filtros globales">
       <header class="block-head">

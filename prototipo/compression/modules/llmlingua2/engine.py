@@ -212,11 +212,16 @@ class LLMLingua2Engine:
         model_name = inp.param_str("model_name", "") or None
         backend = resolve_backend(requested, model_name=model_name)
         if backend == BACKEND_LIBRARY:
-            from prototipo.adapters.llmlingua.reducer import _COMPRESSORS
+            from prototipo.adapters.llmlingua.reducer import get_prompt_compressor
 
-            # Caliente: inferir en este hilo (paquete B). El pool solo cubre
-            # la primera carga HF, que puede colgarse sin timeout.
-            if _COMPRESSORS:
+            # Caliente si ya hay réplica 0 en el pool; si no, timeout en pool de 1.
+            warm = False
+            try:
+                get_prompt_compressor()
+                warm = True
+            except Exception:
+                warm = False
+            if warm:
                 try:
                     return self._library(inp, requested_backend=requested)
                 except Exception as exc:  # noqa: BLE001

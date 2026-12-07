@@ -1,0 +1,20 @@
+# Nginx Proxy Manager — panel web para rutas/SSL.
+# Admin UI: http://<IP>:81  (default: admin@example.com / changeme)
+services:
+  nginx-proxy-manager:
+    image: jc21/nginx-proxy-manager:2.12.6
+    container_name: nginx-proxy-manager
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "81:81"
+    volumes:
+      - ./data:/data
+      - ./letsencrypt:/etc/letsencrypt
+    networks:
+      - publica
+
+networks:
+  publica:
+    name: infraestructura_red-publica

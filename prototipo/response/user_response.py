@@ -62,6 +62,10 @@ def _trial_from_result(result: LabeledApiResult) -> UserFacingTrial:
         "reduce_ms_orig": int(
             getattr(result, "reduce_ms_orig", 0) or result.reduce_ms or 0
         ),
+        "s5_family": str(getattr(result, "s5_family", "") or ""),
+        "torch_threads_effective": int(
+            getattr(result, "torch_threads_effective", 0) or 0
+        ),
         "llm_fallback": str(getattr(result.llm, "provider", "") or "") == "extractive"
         or "fallback" in str(getattr(result.llm, "provider", "") or "").lower(),
     }

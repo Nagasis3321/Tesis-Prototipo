@@ -1,0 +1,25 @@
+# KVM8 + Nginx en el host (sin NPM / sin red publica).
+# web→127.0.0.1:8080  api→127.0.0.1:8000  (Nginx host hace :80/:443)
+#
+# No bind-montar .hf-cache vacío/parcial: tapa los pesos baked de la imagen.
+# Cuando la migrate HF esté completa, agregar:
+#   api.volumes: ["../../.hf-cache:/app/.hf-cache"]
+services:
+  api:
+    container_name: tesis-api
+    ports: !override
+      - "127.0.0.1:8000:8000"
+
+  postgres:
+    container_name: tesis-postgres
+    ports: !override
+      - "127.0.0.1:5433:5432"
+
+  redis:
+    container_name: tesis-redis
+    ports: !reset []
+
+  web:
+    container_name: tesis-web
+    ports: !override
+      - "127.0.0.1:8080:80"

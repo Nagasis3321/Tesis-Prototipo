@@ -66,7 +66,11 @@ def row_from_record(record: dict[str, Any], **meta: Any) -> dict[str, Any]:
             ragas.get("context_precision", record.get("context_precision"))
         ),
         "reason": ragas.get("reason") or record.get("reason"),
-        "extras": dict(ragas.get("extras") or record.get("extras") or {}) or None,
+        "extras": {
+            **dict(record.get("extras") or {}),
+            **dict(ragas.get("extras") or {}),
+        }
+        or None,
         "participant_id": meta.get("participant_id") or record.get("participant_id"),
         "conversation_id": (
             str(meta["conversation_id"])
@@ -340,7 +344,7 @@ def apply_ragas_update(session: Session, score_id: str, ragas: dict[str, Any]) -
     row.context_precision = _opt_float(ragas.get("context_precision"))
     row.reason = ragas.get("reason")
     if isinstance(ragas.get("extras"), dict):
-        row.extras = dict(ragas["extras"])
+        row.extras = {**dict(row.extras or {}), **dict(ragas["extras"])}
     row.at = now_iso()
     session.flush()
     return score_out(row)

@@ -3,7 +3,7 @@
 # No reescribir entradas viejas; solo agregar.
 
 schema_version: "1.0"
-actualizado: "2026-08-12"
+actualizado: "2026-12-05"
 
 items:
   - id: SETUP-1
@@ -56,3 +56,17 @@ items:
     evidencia:
       - shared/seguimiento/
       - shared/processes/seguimiento-pendiente-realizado.md
+
+  - id: PROTO-1.2-S4-HARD
+    origen: implementacion_elmisio
+    titulo: Soft-route duro + filtro rivales pre-S5 + C3/C5 docs
+    completado: "2026-12-05"
+    autor: agente
+    resumen: >
+      C_ret S4 compartido con hard soft-route, filtro de rivales e intent;
+      env en workers S4; REQUIRE_LIBRARY opcional; docs C3/C5 y sync seguimiento.
+    evidencia:
+      - ChatBot_ElMisio-GitLab/backend/App/services/retrieval.py
+      - prototipo/generation/s4_context_filter.py
+      - Bibliografia/EjecucionTesis/C3-inclusion-descarte.md
+      - Bibliografia/EjecucionTesis/C5-protocolo-experimental.md

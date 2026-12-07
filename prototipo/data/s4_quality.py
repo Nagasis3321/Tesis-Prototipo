@@ -14,6 +14,10 @@ def summarize_s4_quality(
     route: Optional[str] = None,
     from_cache: bool = False,
     fallback: bool = False,
+    soft_route_mode: Optional[str] = None,
+    s4_intent: Optional[str] = None,
+    s4_domain: Optional[str] = None,
+    extra: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Resumen persistible de calidad S4 a partir de chunks con metadata."""
     chunks = _chunks_of(candidates)
@@ -26,7 +30,11 @@ def summarize_s4_quality(
     second = scores_f[1] if len(scores_f) > 1 else None
     gap = round(top - second, 6) if top is not None and second is not None else None
     mean = round(sum(scores_f) / len(scores_f), 6) if scores_f else None
-    return {
+    mode = soft_route_mode
+    if not mode and chunks:
+        meta0 = getattr(chunks[0], "metadata", None) or {}
+        mode = meta0.get("soft_route_mode")
+    out: dict[str, Any] = {
         "n": len(chunks),
         "route": route or _route_of(candidates),
         "from_cache": bool(from_cache),
@@ -42,7 +50,13 @@ def summarize_s4_quality(
         "has_lex": any(d.get("lex_rank") is not None for d in details),
         "has_vec": any(d.get("vec_rank") is not None for d in details),
         "chunks": details,
+        "soft_route_mode": mode,
+        "s4_intent": s4_intent,
+        "s4_domain": s4_domain,
     }
+    if extra:
+        out.update(extra)
+    return out
 
 
 def attach_rrf_to_chunks(
@@ -163,6 +177,16 @@ def _chunk_detail(chunk: Chunk, index: int) -> dict[str, Any]:
         "vec_score": _opt_float(meta.get("vec_score")),
         "category": _category(chunk),
         "origin": meta.get("origin"),
+        "source": meta.get("s4_source") or meta.get("category"),
+        "source_chunk_id": meta.get("s4_source_chunk_id"),
+        "section_title": meta.get("s4_section_title"),
+        "section_score": _opt_float(meta.get("s4_section_score")),
+        "matched_terms": list(meta.get("s4_matched_terms") or []),
+        "doc_rank": _opt_int(meta.get("s4_doc_rank")),
+        "truncated": bool(
+            meta.get("s4_section_truncated") or meta.get("s4_budget_truncated")
+        ),
+        "text": chunk.text or "",
     }
 
 

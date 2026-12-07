@@ -135,6 +135,14 @@ def _apply_one(
 ) -> LabeledContext:
     t0 = time.perf_counter()
     own_candidates = _copy_candidates(cands)
+    arm_hit = _recall_arm_compute(req, msg, own_candidates)
+    if arm_hit is not None:
+        return LabeledContext(
+            technique_id=req.technique_id,
+            order=req.order,
+            reduced=arm_hit,
+            user_message=msg,
+        )
     cached = _recall_reduced(req, msg, own_candidates)
     if cached is not None:
         return LabeledContext(
@@ -155,6 +163,7 @@ def _apply_one(
             )
     reduced.latency_ms = max(int(reduced.latency_ms or 0), max(0, int((time.perf_counter() - t0) * 1000)))
     _remember_reduced(req, msg, own_candidates, reduced)
+    _remember_arm_compute(req, msg, own_candidates, reduced)
     return LabeledContext(
         technique_id=req.technique_id,
         order=req.order,
@@ -178,9 +187,12 @@ def _inference_mode():
 def _s5_digest(req: TechniqueRequest, msg: UserMessage, candidates: CandidateSet) -> str:
     from prototipo.data.ledger import query_hash
 
+    # Prefijo de métricas: invalida caches S5 con tokens_in por palabras (bug poda remota).
     params = json.dumps(req.params or {}, sort_keys=True, default=str)
     blob = "\n".join(f"{chunk.id}\t{chunk.text}" for chunk in candidates.chunks)
-    return query_hash(f"{msg.text}\n{req.technique_id}\n{params}\n{blob}")
+    return query_hash(
+        f"tok:approx_v1\n{msg.text}\n{req.technique_id}\n{params}\n{blob}"
+    )
 
 
 def _reduced_to_payload(reduced: ReducedContext) -> dict:
@@ -283,6 +295,9 @@ def _run_catalog_method(
     candidates: CandidateSet,
     catalog: MethodCatalog,
 ) -> ReducedContext:
+    remote = _try_remote_pruning(req, msg, candidates)
+    if remote is not None:
+        return remote
     technique = catalog.build(req.technique_id)
     chain = TechniqueDecorator(identity_chain, technique, req.params)
     state = CompressionState(
@@ -292,3 +307,196 @@ def _run_catalog_method(
     )
     state = chain(state)
     return state.to_reduced_context()
+
+
+def _try_remote_pruning(
+    req: TechniqueRequest,
+    msg: UserMessage,
+    candidates: CandidateSet,
+) -> ReducedContext | None:
+    import os
+
+    want = (os.environ.get("TESIS_PRUNING_REMOTE") or "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "si",
+        "sí",
+        "on",
+    }
+    try:
+        from prototipo.orchestration.gateway import technique_family
+        from prototipo.workers.pruning_queue import compress_via_queue, remote_pruning_enabled
+    except Exception as exc:
+        if want:
+            raise RuntimeError(
+                f"TESIS_PRUNING_REMOTE=1 pero falta prototipo.workers.pruning_queue: {exc}"
+            ) from exc
+        return None
+    if technique_family(req.technique_id) != "pruning":
+        return None
+    if not remote_pruning_enabled():
+        return None
+    payload = {
+        "technique_id": req.technique_id,
+        "params": dict(req.params or {}),
+        "query": msg.text,
+        "chunks": [
+            {
+                "id": c.id,
+                "text": c.text,
+                "score": c.score,
+                "metadata": dict(c.metadata or {}),
+            }
+            for c in candidates.chunks
+        ],
+    }
+    out = compress_via_queue(payload)
+    if not out.get("ok", True) and out.get("error"):
+        raise RuntimeError(str(out.get("error") or "pruning_worker_error"))
+    raw_chunks = out.get("chunks") or []
+    chunks = [
+        Chunk(
+            id=str(row.get("id") or ""),
+            text=str(row.get("text") or ""),
+            score=float(row.get("score") or 0.0),
+            metadata=dict(row.get("metadata") or {}),
+        )
+        for row in raw_chunks
+        if isinstance(row, dict)
+    ]
+    # Misma unidad que identity / catálogo local: approx_tokens (chars//4) sobre
+    # el concatenado con "\n\n". No usar .split() (palabras): rompe el "antes"
+    # compartido entre brazos del mismo compare.
+    from prototipo.compression.offline.text import count_tokens, joined_text
+
+    origin = joined_text(list(candidates.chunks))
+    text = joined_text(chunks) if chunks else str(out.get("text") or "")
+    if not text:
+        text = str(out.get("text") or "")
+    tokens_in = count_tokens(origin)
+    tokens_out = count_tokens(text) if text else 0
+    params = dict(req.params or {})
+    if out.get("remote_wait_ms") is not None:
+        params["remote_wait_ms"] = out.get("remote_wait_ms")
+    return ReducedContext(
+        kind=RepresentationKind.CHUNKS if chunks else RepresentationKind.TEXT,
+        text=text,
+        chunks=chunks or None,
+        method_id=req.technique_id,
+        params=params,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        ratio=round(tokens_out / tokens_in, 6) if tokens_in else 1.0,
+        latency_ms=int(out.get("latency_ms") or 0),
+        warnings=list(out.get("warnings") or []),
+    )
+
+
+def _kb_fp_from_candidates(candidates: CandidateSet) -> str | None:
+    for chunk in candidates.chunks:
+        meta = chunk.metadata or {}
+        fp = meta.get("kb_fingerprint")
+        if fp:
+            return str(fp)
+    return None
+
+
+def _recall_arm_compute(
+    req: TechniqueRequest,
+    msg: UserMessage,
+    candidates: CandidateSet,
+) -> ReducedContext | None:
+    try:
+        from prototipo.orchestration.gateway import recall_arm_server
+    except Exception:
+        return None
+    hit = recall_arm_server(
+        question=msg.text,
+        technique_id=req.technique_id,
+        kb_fingerprint=_kb_fp_from_candidates(candidates),
+        s5_params=dict(req.params or {}),
+    )
+    if not hit:
+        return None
+    raw_chunks = hit.get("compressed_chunks") or []
+    chunks = [
+        Chunk(
+            id=str(row.get("id") or ""),
+            text=str(row.get("text") or ""),
+            score=float(row.get("score") or 0.0),
+            metadata=dict(row.get("metadata") or {}),
+        )
+        for row in raw_chunks
+        if isinstance(row, dict)
+    ]
+    params = dict(req.params or {})
+    params["s5_from_cache"] = True
+    params["s5_reduce_ms_orig"] = int(hit.get("reduce_ms_orig") or hit.get("reduce_ms") or 0)
+    params["from_arm_compute"] = True
+    # Likert nunca se hidrata desde ArmCompute.
+    text = hit.get("compressed_context")
+    return ReducedContext(
+        kind=RepresentationKind.CHUNKS if chunks else RepresentationKind.TEXT,
+        text=str(text) if text is not None else None,
+        chunks=chunks or None,
+        method_id=req.technique_id,
+        params=params,
+        tokens_in=int(hit.get("tokens_in") or 0),
+        tokens_out=int(hit.get("tokens_out") or 0),
+        ratio=float(hit.get("compression_ratio") or 1.0),
+        latency_ms=0,
+        warnings=[],
+    )
+
+
+def _remember_arm_compute(
+    req: TechniqueRequest,
+    msg: UserMessage,
+    candidates: CandidateSet,
+    reduced: ReducedContext,
+) -> None:
+    try:
+        from prototipo.orchestration.gateway import persist_arm_server
+    except Exception:
+        return
+    chunks = None
+    if reduced.chunks:
+        chunks = [
+            {
+                "id": c.id,
+                "text": c.text,
+                "score": c.score,
+                "metadata": dict(c.metadata or {}),
+            }
+            for c in reduced.chunks
+        ]
+    retrieved = [
+        {
+            "id": c.id,
+            "text": c.text,
+            "score": c.score,
+            "metadata": dict(c.metadata or {}),
+        }
+        for c in candidates.chunks
+    ]
+    params = dict(reduced.params or {})
+    persist_arm_server(
+        question=msg.text,
+        technique_id=req.technique_id,
+        kb_fingerprint=_kb_fp_from_candidates(candidates),
+        s5_params=dict(req.params or {}),
+        retrieve_ms=int(params.get("retrieve_ms") or 0),
+        reduce_ms=int(reduced.latency_ms or 0),
+        reduce_ms_orig=int(params.get("s5_reduce_ms_orig") or reduced.latency_ms or 0),
+        heavy_wait_ms=int(params.get("remote_wait_ms") or params.get("heavy_wait_ms") or 0),
+        retrieved_context=retrieved,
+        compressed_context=reduced.text,
+        compressed_chunks=chunks,
+        tokens_in=int(reduced.tokens_in or 0),
+        tokens_out=int(reduced.tokens_out or 0),
+        compression_ratio=float(reduced.ratio or 1.0),
+        warnings=list(reduced.warnings or []),
+        s4_from_cache=bool(params.get("s4_from_cache")),
+        s5_from_cache=bool(params.get("s5_from_cache")),
+    )
