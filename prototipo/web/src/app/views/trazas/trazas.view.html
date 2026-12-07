@@ -110,11 +110,11 @@
 
         @if (opsError()) {
           <p class="note note-warn">{{ opsError() }}</p>
-        } @else if (opsSummary(); as sum) {
+        } @else if (opsSummary()) {
           <div class="ops-summary" aria-label="Resumen de la ventana">
-            <span class="lvl-chip lvl-total">{{ sum.total }} líneas</span>
-            <span class="lvl-chip lvl-error">{{ sum.error_count }} ERROR</span>
-            <span class="lvl-chip lvl-warn">{{ sum.warn_count }} WARN</span>
+            <span class="lvl-chip lvl-total">{{ opsSummary()!.total }} líneas</span>
+            <span class="lvl-chip lvl-error">{{ opsSummary()!.error_count }} ERROR</span>
+            <span class="lvl-chip lvl-warn">{{ opsSummary()!.warn_count }} WARN</span>
             @for (svc of topServices(); track svc.name) {
               <button
                 type="button"
