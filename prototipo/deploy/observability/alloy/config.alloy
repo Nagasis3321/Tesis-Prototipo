@@ -106,6 +106,12 @@ loki.process "app" {
 		drop_counter_reason = "empty_line"
 	}
 
+	// Evita 400 de Loki al re-leer historial Docker más viejo que la retención.
+	stage.drop {
+		older_than          = "168h"
+		drop_counter_reason = "older_than_retention"
+	}
+
 	// Extraer campos del JSON de la app (corr_id/logger NO van a labels).
 	stage.json {
 		expressions = {
