@@ -11,3 +11,6 @@ steps:
   - method: summarization
     params:
       max_tokens: 256
+      backend: offline
+      scorer: tramite
+      prefer_facts: true

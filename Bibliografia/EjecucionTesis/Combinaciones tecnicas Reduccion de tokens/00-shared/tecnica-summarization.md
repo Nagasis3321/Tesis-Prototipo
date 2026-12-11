@@ -41,7 +41,9 @@ Truncate **después** de un resumen de 256 tok (C-ST, C-RST) casi nunca recorta:
 
 ## En el prototipo
 
-Id: `summarization`. Default `max_tokens=256`, `backend=library` (DistilBART
-abstractivo si hay pesos en caché; si no, fallback offline extractivo marcado
-como NO abstractivo). Id hermano `recomp` = solo extractivo Xu. Ancla teórica:
-RECOMP extractivo + BART abstractivo como dos motores distintos.
+Id: `summarization`. Default C3: `max_tokens=256`, `backend=offline`
+(extractivo query-aware, scorer trámite + hechos). Cumple el veredicto
+«preferir extractivo en trámites». `backend=library` (DistilBART-EN) queda
+como experimento opcional; en español suele degenerar y cae al extractivo.
+Id hermano `recomp` = extractivo Xu con rebuild multi-chunk. Ancla teórica:
+RECOMP extractivo (camino oficial) + BART abstractivo (lateral).

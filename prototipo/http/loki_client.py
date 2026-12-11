@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -110,6 +111,25 @@ def build_logql(
     return " ".join(parts)
 
 
+_LEVEL_TOKEN = r"(?P<level>CRITICAL|ERROR|WARNING|WARN|INFO|DEBUG|TRACE)"
+_RE_UVICORN = re.compile(rf"^{_LEVEL_TOKEN}:\s*(?P<msg>.+)$", re.IGNORECASE | re.DOTALL)
+_RE_PY_LOG = re.compile(
+    rf"^\d{{4}}-\d{{2}}-\d{{2}}[ T]\d{{2}}:\d{{2}}:\d{{2}}(?:[.,]\d+)?\s+"
+    rf"{_LEVEL_TOKEN}\s+(?:\[(?P<logger>[^\]]+)\]\s+)?(?P<msg>.+)$",
+    re.IGNORECASE | re.DOTALL,
+)
+_RE_BRACKET_LEVEL = re.compile(rf"\[{_LEVEL_TOKEN}\]", re.IGNORECASE)
+_RE_ACCESS = re.compile(
+    r'(?P<msg>(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+\S+\s+HTTP/\d(?:\.\d)?["\']?\s+\d{3})',
+    re.IGNORECASE,
+)
+_RE_DURATION = re.compile(
+    r"\b(?:duration_ms|took_ms|elapsed_ms|latency_ms)=(?P<ms>\d+(?:\.\d+)?)\b",
+    re.IGNORECASE,
+)
+_RE_CORR = re.compile(r"\bcorr_id[=: ]+(?P<cid>[A-Za-z0-9_-]{8,64})\b")
+
+
 def _coerce_fields(data: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {
         "level": str(data.get("level") or "")[:16],
@@ -139,8 +159,76 @@ def _coerce_fields(data: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _infer_plain_fields(line: str) -> dict[str, Any]:
+    """Extrae level/msg/duration/corr_id de logs no-JSON (uvicorn, nginx, python)."""
+    text = (line or "").strip()
+    out = _coerce_fields({})
+    if not text:
+        out["line"] = ""
+        out["msg"] = ""
+        return out
+
+    m = _RE_UVICORN.match(text)
+    if m:
+        out["level"] = _normalize_level(m.group("level"))
+        out["msg"] = (m.group("msg") or "").strip()[:MSG_MAX]
+    else:
+        m = _RE_PY_LOG.match(text)
+        if m:
+            out["level"] = _normalize_level(m.group("level"))
+            out["msg"] = (m.group("msg") or "").strip()[:MSG_MAX]
+            if m.group("logger"):
+                out["logger"] = str(m.group("logger"))[:120]
+        else:
+            bm = _RE_BRACKET_LEVEL.search(text)
+            if bm:
+                out["level"] = _normalize_level(bm.group("level"))
+            am = _RE_ACCESS.search(text)
+            if am:
+                out["msg"] = am.group("msg")[:MSG_MAX]
+                if not out["level"]:
+                    # Access log estándar → INFO (salvo status 5xx/4xx fuertes).
+                    status_m = re.search(r"\s(\d{3})\s*(?:$|\D)", am.group("msg"))
+                    if status_m:
+                        code = int(status_m.group(1))
+                        if code >= 500:
+                            out["level"] = "ERROR"
+                        elif code >= 400:
+                            out["level"] = "WARNING"
+                        else:
+                            out["level"] = "INFO"
+                    else:
+                        out["level"] = "INFO"
+            if not out["msg"]:
+                out["msg"] = text[:MSG_MAX]
+            if not out["level"]:
+                low = text.lower()
+                if " critical" in f" {low}" or low.startswith("critical"):
+                    out["level"] = "CRITICAL"
+                elif " error" in f" {low}" or "traceback" in low or low.startswith("error"):
+                    out["level"] = "ERROR"
+                elif " warn" in f" {low}" or low.startswith("warn"):
+                    out["level"] = "WARNING"
+                else:
+                    out["level"] = "INFO"
+
+    dm = _RE_DURATION.search(text)
+    if dm and not out["duration_ms"]:
+        try:
+            out["duration_ms"] = str(int(float(dm.group("ms"))))
+        except (TypeError, ValueError):
+            pass
+    cm = _RE_CORR.search(text)
+    if cm and not out["corr_id"]:
+        out["corr_id"] = cm.group("cid")[:64]
+
+    out["line"] = text
+    if not out["msg"]:
+        out["msg"] = text[:MSG_MAX]
+    return out
+
+
 def _parse_line(raw: str) -> dict[str, Any]:
-    empty = _coerce_fields({})
     line = raw or ""
     try:
         data = json.loads(line)
@@ -154,21 +242,40 @@ def _parse_line(raw: str) -> dict[str, Any]:
                         fields = _coerce_fields(nested)
                         line = inner
                     else:
-                        fields["msg"] = inner[:MSG_MAX]
+                        inferred = _infer_plain_fields(inner)
+                        for key, val in inferred.items():
+                            if key == "line":
+                                continue
+                            if not fields.get(key) and val:
+                                fields[key] = val
                         line = inner
                 except Exception:
-                    fields["msg"] = inner[:MSG_MAX]
+                    inferred = _infer_plain_fields(inner)
+                    for key, val in inferred.items():
+                        if key == "line":
+                            continue
+                        if not fields.get(key) and val:
+                            fields[key] = val
                     line = inner
+            # Si el JSON no trae level/msg útiles, completar desde el texto crudo.
+            if not fields.get("level") or not fields.get("msg"):
+                inferred = _infer_plain_fields(line if isinstance(line, str) else str(line))
+                if not fields.get("level") and inferred.get("level"):
+                    fields["level"] = inferred["level"]
+                if not fields.get("msg") and inferred.get("msg"):
+                    fields["msg"] = inferred["msg"]
+                if not fields.get("duration_ms") and inferred.get("duration_ms"):
+                    fields["duration_ms"] = inferred["duration_ms"]
+                if not fields.get("corr_id") and inferred.get("corr_id"):
+                    fields["corr_id"] = inferred["corr_id"]
             fields["level"] = _normalize_level(fields["level"]) if fields["level"] else ""
-            fields["line"] = line
+            fields["line"] = line if isinstance(line, str) else str(line)
             if not fields["msg"]:
-                fields["msg"] = line[:MSG_MAX]
+                fields["msg"] = str(fields["line"])[:MSG_MAX]
             return fields
     except Exception:
         pass
-    empty["msg"] = line[:MSG_MAX]
-    empty["line"] = line
-    return empty
+    return _infer_plain_fields(line)
 
 
 def _labels_from_stream(stream: dict[str, Any]) -> dict[str, str]:

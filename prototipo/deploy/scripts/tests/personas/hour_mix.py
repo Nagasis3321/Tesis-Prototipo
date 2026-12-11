@@ -9,9 +9,10 @@ Agenda (minutos desde t0) — 9 usuarios:
  38'   abandono#2                              ← solo
  45'   partes#2                                ← solo (cierra la hora)
 
-Durante la corrida muestrea CPU/RAM del VPS (SSH). Al final escribe JSON+MD.
+Durante la corrida muestrea CPU/RAM (docker stats local o SSH; TESIS_HOST_SAMPLE_MODE).
 
 Uso:
+  $env:TESIS_HOST_SAMPLE_MODE='auto'
   $env:TESIS_VPS_SSH='isaac@189.24.33.28'
   $env:TESIS_VPS_SSH_KEY="$env:USERPROFILE\\.ssh\\id_ed25519_kvm8"
   py -3 prototipo/deploy/scripts/tests/personas/hour_mix.py `

@@ -1,7 +1,7 @@
 <app-page-frame
   kicker="Admin · Salud"
   title="Salud del lab"
-  lead="CPU/RAM del host KVM8 en vivo, cupos compare, colas Redis, errores Loki y corr_id fallidos."
+  lead="Panel estilo VPS: CPU/RAM/disco del host, consumo por contenedor vs presupuesto compose, colas y errores."
   [chips]="chips()"
   [wide]="true"
 >
@@ -17,30 +17,58 @@
       <p class="note note-warn">{{ error() }}</p>
     }
 
-    <section class="kpis" aria-label="Host en vivo">
-      <div class="kpi">
-        <span>Load 1 / 5 / 15</span>
-        <b>{{ host()["loadavg"] || "—" }}</b>
-      </div>
-      <div class="kpi">
-        <span>RAM host</span>
-        <b>{{ host()["mem_pct"] ?? "—" }}%</b>
-        <small>{{ host()["mem_used_mb"] }}/{{ host()["mem_total_mb"] }} MiB</small>
-      </div>
-      <div class="kpi">
-        <span>Disco</span>
-        <b>{{ host()["disk_pct"] ?? "—" }}%</b>
-        <small>{{ host()["disk_used_gb"] }}/{{ host()["disk_total_gb"] }} GiB</small>
-      </div>
-      <div class="kpi" [class.hot]="nearCeiling().length">
-        <span>Near ceiling</span>
-        <b>{{ nearCeiling().length ? nearCeiling().join(", ") : "ok" }}</b>
-      </div>
+    <section class="gauges" aria-label="Host en vivo">
+      <article class="gauge" [attr.data-tone]="tone(cpuPct())">
+        <div class="gauge-ring" [style.--p]="cpuPct()">
+          <div class="gauge-core">
+            <b>{{ cpuPct() | number: "1.0-0" }}%</b>
+            <span>CPU</span>
+          </div>
+        </div>
+        <div class="gauge-meta">
+          <strong>Load {{ host()["loadavg"] || "—" }}</strong>
+          <small>{{ ncpu() }} vCPU · load≈CPU host</small>
+        </div>
+      </article>
+
+      <article class="gauge" [attr.data-tone]="tone(num(host()['mem_pct']))">
+        <div class="gauge-ring" [style.--p]="num(host()['mem_pct'])">
+          <div class="gauge-core">
+            <b>{{ num(host()["mem_pct"]) | number: "1.0-1" }}%</b>
+            <span>RAM</span>
+          </div>
+        </div>
+        <div class="gauge-meta">
+          <strong>{{ host()["mem_used_mb"] ?? "—" }} / {{ host()["mem_total_mb"] ?? "—" }} MiB</strong>
+          <small>disponible {{ host()["mem_avail_mb"] ?? "—" }} MiB</small>
+        </div>
+      </article>
+
+      <article class="gauge" [attr.data-tone]="tone(num(host()['disk_pct']))">
+        <div class="gauge-ring" [style.--p]="num(host()['disk_pct'])">
+          <div class="gauge-core">
+            <b>{{ num(host()["disk_pct"]) | number: "1.0-1" }}%</b>
+            <span>Disco</span>
+          </div>
+        </div>
+        <div class="gauge-meta">
+          <strong>{{ host()["disk_used_gb"] ?? "—" }} / {{ host()["disk_total_gb"] ?? "—" }} GiB</strong>
+          <small>filesystem /</small>
+        </div>
+      </article>
+
+      <article class="gauge status" [attr.data-tone]="nearCeiling().length ? 'warn' : 'ok'">
+        <div class="status-pill">{{ nearCeiling().length ? "TECHO" : "OK" }}</div>
+        <div class="gauge-meta">
+          <strong>Near ceiling</strong>
+          <small>{{ nearCeiling().length ? nearCeiling().join(", ") : "Ningún servicio cerca del presupuesto" }}</small>
+        </div>
+      </article>
     </section>
 
     <section class="block charts">
       <div>
-        <h2>Load (60 min)</h2>
+        <h2>Load 1 (60 min)</h2>
         <svg viewBox="0 0 220 48" class="spark" aria-hidden="true">
           <path [attr.d]="sparkPath('load')" fill="none" stroke="currentColor" stroke-width="1.5" />
         </svg>
@@ -55,9 +83,52 @@
 
     <section class="block">
       <header class="block-head">
-        <h2>Contenedores vs presupuesto</h2>
-        <p>CPU% Docker (100% = 1 core) y memoria vs límites compose Admin/KVM8.</p>
+        <h2>Consumo por contenedor</h2>
+        <p>
+          Barras vs presupuesto compose (Admin/KVM8). CPU Docker: 100% = 1 core. Memoria vs
+          <code>mem_limit</code> / budget GiB.
+        </p>
       </header>
+
+      <div class="containers">
+        @for (c of containers(); track c["container"]) {
+          <article class="ctr" [class.hot]="c['near_ceiling']">
+            <header>
+              <strong>{{ c["compose_service"] }}</strong>
+              <span class="ctr-state" [attr.data-tone]="c['near_ceiling'] ? 'warn' : 'ok'">
+                {{ c["near_ceiling"] ? "techo" : "ok" }}
+              </span>
+            </header>
+            <div class="meter">
+              <div class="meter-label">
+                <span>CPU</span>
+                <span>{{ c["cpu_pct"] ?? "—" }}% · budget {{ c["budget_cpus"] ?? "—" }} cores</span>
+              </div>
+              <div class="meter-track" [attr.data-tone]="barTone(cpuBudgetPct(c))">
+                <i [style.width.%]="cpuBudgetPct(c)"></i>
+              </div>
+            </div>
+            <div class="meter">
+              <div class="meter-label">
+                <span>RAM</span>
+                <span>
+                  {{ c["mem_used_mb"] ?? "—" }} MiB
+                  @if (c["budget_mem_gb"] != null) {
+                    / {{ c["budget_mem_gb"] }} GiB
+                  }
+                  · {{ memBudgetPct(c) | number: "1.0-0" }}%
+                </span>
+              </div>
+              <div class="meter-track" [attr.data-tone]="barTone(memBudgetPct(c))">
+                <i [style.width.%]="memBudgetPct(c)"></i>
+              </div>
+            </div>
+          </article>
+        } @empty {
+          <p class="note">Sin docker.sock / métricas aún (¿TESIS_HOST_METRICS=1?).</p>
+        }
+      </div>
+
       <div class="table-wrap">
         <table>
           <thead>
@@ -67,6 +138,7 @@
               <th>Budget CPU</th>
               <th>Mem MiB</th>
               <th>Budget GiB</th>
+              <th>Mem %</th>
               <th>Estado</th>
             </tr>
           </thead>
@@ -78,11 +150,8 @@
                 <td>{{ c["budget_cpus"] ?? "—" }}</td>
                 <td>{{ c["mem_used_mb"] ?? "—" }}</td>
                 <td>{{ c["budget_mem_gb"] ?? "—" }}</td>
+                <td>{{ c["mem_pct"] ?? "—" }}</td>
                 <td>{{ c["near_ceiling"] ? "techo" : "ok" }}</td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="6">Sin docker.sock / métricas aún (¿TESIS_HOST_METRICS=1?).</td>
               </tr>
             }
           </tbody>
@@ -94,8 +163,14 @@
       <article class="block">
         <h2>Compare inflight</h2>
         <ul class="plain">
-          <li>S4 {{ inflight()["compare_s4_inflight"] }}/{{ inflight()["compare_s4_inflight_max"] }} (wait {{ inflight()["compare_s4_waiting"] }})</li>
-          <li>CPU/S5 {{ inflight()["compare_cpu_inflight"] }}/{{ inflight()["compare_cpu_inflight_max"] }} (wait {{ inflight()["compare_cpu_waiting"] }})</li>
+          <li>
+            S4 {{ inflight()["compare_s4_inflight"] }}/{{ inflight()["compare_s4_inflight_max"] }} (wait
+            {{ inflight()["compare_s4_waiting"] }})
+          </li>
+          <li>
+            CPU/S5 {{ inflight()["compare_cpu_inflight"] }}/{{ inflight()["compare_cpu_inflight_max"] }} (wait
+            {{ inflight()["compare_cpu_waiting"] }})
+          </li>
           <li>LLM {{ inflight()["compare_llm_inflight"] }}/{{ inflight()["compare_llm_inflight_max"] }}</li>
         </ul>
         <h3>Colas Redis</h3>

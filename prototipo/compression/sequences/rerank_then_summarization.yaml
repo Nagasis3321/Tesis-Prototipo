@@ -1,11 +1,12 @@
-# C-RS — Rerank then Summarization (abstractivo).
-# Flujo: top_n=5 → condensado ≤256 tokens → S6.
-# Si no hay pesos DistilBART en caché, summarization cae a offline (NO abstractivo).
+# C-RS — Rerank then Summarization (extractivo oficial C3).
+# Flujo: top_n=5 → condensado extractivo ≤256 tokens → S6.
+# Veredicto tesis: candidata solo con resumen extractivo.
+# DistilBART abstractivo queda opcional (backend=library), no campaña.
 
 name: rerank_then_summarization
 description: >
-  Re-ranking (top_n=5) y summarization abstractiva query-aware a 256 tokens
-  (backend=library; fallback offline documentado si no hay modelo).
+  Re-ranking (top_n=5) y summarization extractiva query-aware a 256 tokens
+  (backend=offline; scorer trámite + hechos). Cumple C-RS / C3.
 
 steps:
   - method: rerank
@@ -14,4 +15,6 @@ steps:
   - method: summarization
     params:
       max_tokens: 256
-      backend: library
+      backend: offline
+      scorer: tramite
+      prefer_facts: true

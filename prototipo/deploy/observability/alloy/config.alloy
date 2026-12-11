@@ -173,9 +173,14 @@ loki.process "app" {
 		}
 	}
 
+	// Fallback para uvicorn / logs texto: "INFO: …", "ERROR: …".
+	stage.regex {
+		expression = "(?i)^\\s*(?P<level_plain>CRITICAL|ERROR|WARNING|WARN|INFO|DEBUG)\\s*:"
+	}
+
 	stage.template {
 		source   = "level_norm"
-		template = `{{ if .level }}{{ ToUpper .level }}{{ else }}{{ end }}`
+		template = `{{ if .level }}{{ ToUpper .level }}{{ else if .level_plain }}{{ ToUpper .level_plain }}{{ else }}INFO{{ end }}`
 	}
 
 	stage.replace {

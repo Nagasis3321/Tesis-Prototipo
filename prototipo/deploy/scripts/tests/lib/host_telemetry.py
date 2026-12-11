@@ -1,13 +1,20 @@
-"""Muestreo de CPU/RAM del VPS vía SSH (docker stats + load) durante oleadas.
+"""Muestreo de CPU/RAM del lab (docker stats + load) durante oleadas.
 
-Si no hay clave SSH o falla la conexión, el sampler queda en modo skipped
-y no bloquea el kit (las métricas HTTP siguen siendo válidas).
+Modos (`TESIS_HOST_SAMPLE_MODE`):
+  - `auto` (default): si hay `docker` usable en esta máquina → local;
+    si no, SSH a KVM8 con la clave.
+  - `local`: solo `docker stats` / `/proc` en el host donde corre el script
+    (ideal cuando el estrés ya corre dentro del VPS).
+  - `ssh`: solo muestreo remoto (requiere clave).
+
+Si no hay modo usable, el sampler queda skipped y no bloquea el kit.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -23,6 +30,7 @@ DEFAULT_KEY = Path(
 )
 # Nombre real en Hostinger/NPM (compose project "tesis"); override con TESIS_API_CONTAINER.
 DEFAULT_API_CONTAINER = os.environ.get("TESIS_API_CONTAINER", "tesis-api")
+DEFAULT_MODE = (os.environ.get("TESIS_HOST_SAMPLE_MODE") or "auto").strip().lower()
 
 # Remoto en Python (evita quoting frágil de bash/printf y CRLF de Windows).
 _REMOTE_SAMPLE = r"""
@@ -81,7 +89,137 @@ def _parse_mem_usage(raw: str | None) -> dict[str, Any]:
     return out
 
 
-def sample_once(
+def _sh_local(cmd: str) -> str:
+    try:
+        return subprocess.check_output(
+            cmd,
+            shell=True,
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=20,
+        ).strip()
+    except Exception:
+        return ""
+
+
+def docker_cli_available() -> bool:
+    return shutil.which("docker") is not None
+
+
+def _resolve_api_container(preferred: str) -> str:
+    """Elige un contenedor API visible: preferred → tesis-api → ELMISIO-TESIS-API → *api*."""
+    candidates = [
+        preferred,
+        "tesis-api",
+        "ELMISIO-TESIS-API",
+    ]
+    seen: set[str] = set()
+    for name in candidates:
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        status = _sh_local(f"docker inspect -f '{{{{.State.Status}}}}' {name}")
+        if status:
+            return name
+    # Último recurso: primer contenedor cuyo nombre contenga 'api' y esté up.
+    listing = _sh_local("docker ps --format '{{.Names}}'")
+    for line in listing.splitlines():
+        name = line.strip()
+        if name and "api" in name.lower() and "adminer" not in name.lower():
+            return name
+    return preferred
+
+
+def collect_payload_local(*, api_container: str = DEFAULT_API_CONTAINER) -> dict[str, Any]:
+    """Misma carga útil que el sampler SSH, pero en el host local."""
+    if not docker_cli_available():
+        raise RuntimeError("docker no está en PATH")
+    resolved = _resolve_api_container(api_container)
+    stats_raw = _sh_local(
+        f"docker stats --no-stream --format '{{{{json .}}}}' {resolved}"
+    )
+    try:
+        stats = json.loads(stats_raw) if stats_raw else {}
+    except json.JSONDecodeError:
+        stats = {}
+    if not stats:
+        raise RuntimeError(
+            f"docker stats vacío para contenedor={resolved!r} "
+            f"(pedido={api_container!r}; revisá TESIS_API_CONTAINER)"
+        )
+    load = _sh_local("cut -d' ' -f1-3 /proc/loadavg")
+    mem = _sh_local("free -m | awk '/Mem:/{print $2\",\"$3\",\"$7}'")
+    restarts = _sh_local(f"docker inspect -f '{{{{.RestartCount}}}}' {resolved}")
+    status = _sh_local(f"docker inspect -f '{{{{.State.Status}}}}' {resolved}")
+    ncpu_raw = _sh_local("nproc") or _sh_local("grep -c ^processor /proc/cpuinfo") or "1"
+    try:
+        ncpu = max(1, int(ncpu_raw.strip().split()[0]))
+    except Exception:
+        ncpu = 1
+    return {
+        "docker_stats": stats,
+        "loadavg": load,
+        "mem_mb": mem,
+        "restart_count": restarts,
+        "status": status,
+        "ncpu": ncpu,
+        "sample_via": "local",
+        "api_container_resolved": resolved,
+    }
+
+
+def _normalize_sample(
+    payload: dict[str, Any],
+    *,
+    api_container: str,
+) -> dict[str, Any]:
+    stats = payload.get("docker_stats") or {}
+    if isinstance(stats, str):
+        try:
+            stats = json.loads(stats)
+        except json.JSONDecodeError:
+            stats = {}
+    cpu = _parse_cpu_pct(stats.get("CPUPerc") or stats.get("CPU %"))
+    mem = _parse_mem_usage(stats.get("MemUsage") or stats.get("MEM USAGE"))
+    mem_pct = _parse_cpu_pct(stats.get("MemPerc") or stats.get("MEM %"))
+    try:
+        restart_count = int(str(payload.get("restart_count") or "").strip() or "0")
+    except ValueError:
+        restart_count = None
+    try:
+        ncpu = max(1, int(payload.get("ncpu") or 1))
+    except (TypeError, ValueError):
+        ncpu = 1
+    # docker stats CPUPerc es suma por núcleo (200% ≈ 2 cores al 100%).
+    cpu_norm = (float(cpu) / ncpu) if cpu is not None else None
+    return {
+        "ts": time.time(),
+        "cpu_pct": cpu,
+        "cpu_norm_pct": cpu_norm,
+        "ncpu": ncpu,
+        "mem_pct": mem_pct,
+        "mem": mem,
+        "loadavg": payload.get("loadavg"),
+        "mem_mb_host": payload.get("mem_mb"),
+        "restart_count": restart_count,
+        "status": payload.get("status"),
+        "container": api_container,
+        "sample_via": payload.get("sample_via") or "ssh",
+    }
+
+
+def sample_local(
+    *,
+    api_container: str = DEFAULT_API_CONTAINER,
+) -> dict[str, Any]:
+    payload = collect_payload_local(api_container=api_container)
+    resolved = str(payload.get("api_container_resolved") or api_container)
+    out = _normalize_sample(payload, api_container=resolved)
+    out["api_container_requested"] = api_container
+    return out
+
+
+def sample_ssh(
     *,
     host: str = DEFAULT_HOST,
     identity: Path | str = DEFAULT_KEY,
@@ -122,39 +260,45 @@ def sample_once(
         payload = json.loads(line)
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"sample JSON inválido: {line[:200]}") from exc
+    payload["sample_via"] = "ssh"
+    return _normalize_sample(payload, api_container=api_container)
 
-    stats = payload.get("docker_stats") or {}
-    if isinstance(stats, str):
+
+def sample_once(
+    *,
+    host: str = DEFAULT_HOST,
+    identity: Path | str = DEFAULT_KEY,
+    api_container: str = DEFAULT_API_CONTAINER,
+    timeout_s: float = 25.0,
+    mode: str | None = None,
+) -> dict[str, Any]:
+    """Una muestra según modo auto|local|ssh."""
+    chosen = (mode or DEFAULT_MODE or "auto").strip().lower()
+    errors: list[str] = []
+    if chosen in {"auto", "local"}:
         try:
-            stats = json.loads(stats)
-        except json.JSONDecodeError:
-            stats = {}
-    cpu = _parse_cpu_pct(stats.get("CPUPerc") or stats.get("CPU %"))
-    mem = _parse_mem_usage(stats.get("MemUsage") or stats.get("MEM USAGE"))
-    mem_pct = _parse_cpu_pct(stats.get("MemPerc") or stats.get("MEM %"))
-    try:
-        restart_count = int(str(payload.get("restart_count") or "").strip() or "0")
-    except ValueError:
-        restart_count = None
-    try:
-        ncpu = max(1, int(payload.get("ncpu") or 1))
-    except (TypeError, ValueError):
-        ncpu = 1
-    # docker stats CPUPerc es suma por núcleo (200% ≈ 2 cores al 100%).
-    cpu_norm = (float(cpu) / ncpu) if cpu is not None else None
-    return {
-        "ts": time.time(),
-        "cpu_pct": cpu,
-        "cpu_norm_pct": cpu_norm,
-        "ncpu": ncpu,
-        "mem_pct": mem_pct,
-        "mem": mem,
-        "loadavg": payload.get("loadavg"),
-        "mem_mb_host": payload.get("mem_mb"),
-        "restart_count": restart_count,
-        "status": payload.get("status"),
-        "container": api_container,
-    }
+            return sample_local(api_container=api_container)
+        except Exception as exc:
+            errors.append(f"local: {exc}")
+            if chosen == "local":
+                raise RuntimeError("; ".join(errors)) from exc
+    if chosen in {"auto", "ssh"}:
+        try:
+            return sample_ssh(
+                host=host,
+                identity=identity,
+                api_container=api_container,
+                timeout_s=timeout_s,
+            )
+        except Exception as exc:
+            errors.append(f"ssh: {exc}")
+            if chosen == "ssh":
+                raise RuntimeError("; ".join(errors)) from exc
+    raise RuntimeError(
+        "sin telemetría host ("
+        + ("; ".join(errors) or f"modo={chosen!r} desconocido")
+        + ")"
+    )
 
 
 def summarize_samples(
@@ -193,6 +337,10 @@ def summarize_samples(
         if s.get("restart_count") is not None
     ]
     ncpu_seen = next((int(s["ncpu"]) for s in samples if s.get("ncpu")), 1)
+    via = next(
+        (str(s.get("sample_via")) for s in samples if s.get("sample_via")),
+        None,
+    )
 
     sustained = False
     if cpus_norm and len(samples) >= 2:
@@ -238,6 +386,7 @@ def summarize_samples(
         "enabled": True,
         "n_samples": len(samples),
         "ncpu": ncpu_seen,
+        "sample_via": via,
         "cpu_pct_p50": _pct(cpus, 50),
         "cpu_pct_p95": _pct(cpus, 95),
         "cpu_pct_max_seen": max(cpus) if cpus else None,
@@ -268,6 +417,7 @@ class HostSampler:
         interval_s: float = 8.0,
         cpu_pct_max: float = 90.0,
         cpu_sustain_s: float = 60.0,
+        mode: str | None = None,
     ) -> None:
         self.host = host
         self.identity = Path(identity)
@@ -275,6 +425,7 @@ class HostSampler:
         self.interval_s = max(3.0, float(interval_s))
         self.cpu_pct_max = cpu_pct_max
         self.cpu_sustain_s = cpu_sustain_s
+        self.mode = (mode or DEFAULT_MODE or "auto").strip().lower()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._samples: list[dict[str, Any]] = []
@@ -283,17 +434,26 @@ class HostSampler:
         self.baseline_restart: int | None = None
 
     def available(self) -> bool:
-        return self.identity.is_file()
+        if self.mode == "local":
+            return docker_cli_available()
+        if self.mode == "ssh":
+            return self.identity.is_file()
+        # auto
+        return docker_cli_available() or self.identity.is_file()
 
     def start(self) -> dict[str, Any]:
         if not self.available():
-            self.skipped_reason = f"sin clave SSH {self.identity}"
+            self.skipped_reason = (
+                f"sin docker local ni clave SSH {self.identity} "
+                f"(mode={self.mode})"
+            )
             return {"enabled": False, "skipped": self.skipped_reason}
         try:
             first = sample_once(
                 host=self.host,
                 identity=self.identity,
                 api_container=self.api_container,
+                mode=self.mode,
             )
         except Exception as exc:
             self.skipped_reason = str(exc)[:240]
@@ -306,7 +466,12 @@ class HostSampler:
             target=self._loop, name="prepublic-host-sampler", daemon=True
         )
         self._thread.start()
-        return {"enabled": True, "baseline": first}
+        return {
+            "enabled": True,
+            "baseline": first,
+            "mode": self.mode,
+            "sample_via": first.get("sample_via"),
+        }
 
     def _loop(self) -> None:
         while not self._stop.wait(self.interval_s):
@@ -315,6 +480,7 @@ class HostSampler:
                     host=self.host,
                     identity=self.identity,
                     api_container=self.api_container,
+                    mode=self.mode,
                 )
                 with self._lock:
                     self._samples.append(sample)
@@ -350,4 +516,5 @@ class HostSampler:
         )
         if self.skipped_reason:
             summary["skipped"] = self.skipped_reason
+        summary["mode"] = self.mode
         return summary

@@ -1,11 +1,11 @@
-# Summarization — condensación abstractiva query-aware (familia summarize)
+# Summarization — condensación query-aware (familia summarize)
 
 Motor: `engine.py`. Fachada: `techniques/summarization.py` (`method_id=summarization`).
 **No** es alias de `recomp`. RECOMP extractivo vive en `modules/recomp/` y
 conserva su id intacto.
 
-Anclas: `lewis2020bart` (ACL 2020, abstractivo encoder–decoder) y contraste
-con `xu2024recomp` (ICLR 2024, rama extractiva). Docs de diseño:
+Anclas: `xu2024recomp` (extractivo, camino C3) y contraste con `lewis2020bart`
+(abstractivo DistilBART, experimento opcional). Docs de diseño:
 `tecnica-summarization.md`, combinación C-RS (`04-C-RS_rerank-summarization`).
 
 ---
@@ -17,14 +17,11 @@ en C-RS). Familia `summarize`.
 
 | Backend | Qué hace | `s5_extractive` | Uso |
 |---------|----------|-----------------|-----|
-| **`library`** (default tesis) | Seq2seq (DistilBART / BART / mT5) **genera** un párrafo nuevo ≤ `max_tokens` | `false` | Experimento abstractivo |
-| **`offline`** | Proxy **extractivo** determinista (copia oraciones útiles) | `true` | CI / sin pesos |
+| **`offline`** (**default C3**) | Copia oraciones útiles (scorer trámite + hechos) ≤ `max_tokens` | `true` | Campaña / compare / C-RS |
+| **`library`** (opcional) | Seq2seq DistilBART **genera** párrafo nuevo | `false` | Experimento abstractivo (ES: suele degenerar → piso extractivo) |
 
-Modelo default: `sshleifer/distilbart-cnn-12-6` (liviano, familia BART).
-Override: `params.model_name` (p. ej. `google/mt5-small` para español).
-No se descarga en CI: `local_files_only=True` salvo `S5_ALLOW_MODEL_DOWNLOAD=1`.
-Si no hay transformers o el modelo no está en caché → fallback offline con
-warning `library_fallback=true`.
+Modelo library: `sshleifer/distilbart-cnn-12-6`. Override: `params.model_name`.
+No se descarga en CI salvo `S5_ALLOW_MODEL_DOWNLOAD=1`.
 
 ---
 
@@ -41,34 +38,26 @@ warning `library_fallback=true`.
 
 ## 3. Extractivo vs abstractivo (teoría ↔ código)
 
-| | Extractivo (`recomp` / offline proxy) | Abstractivo (`backend=library`) |
-|--|----------------------------------------|----------------------------------|
-| Operación | Copia oraciones literales | Genera tokens nuevos (BART/mT5) |
-| Faithfulness trámites | Alta | Baja — puede fundir “turno web” + “presencial” |
+| | Extractivo (`backend=offline`, C3) | Abstractivo (`backend=library`) |
+|--|-------------------------------------|----------------------------------|
+| Operación | Copia oraciones literales | Genera tokens nuevos (DistilBART) |
+| Faithfulness trámites | Alta | Baja — puede fundir trámites / degenerar en ES |
 | `s5_extractive` | `true` | `false` |
-| `extras.mode` | `extractive` / `offline_proxy_not_abstractive` | `abstractive` |
+| `extras.mode` | `extractive_query_aware` | `abstractive` |
 | `extras.hallucination_risk` | `false` | `true` |
 
-**Riesgo de alucinación (fiel a la teoría):** el abstractivo puede inventar
-un requisito o mezclar plazos entre PDFs. En ElMisio/trámites el extractivo
-es más seguro; el id `summarization` existe para medir ese trade-off en C-RS,
-C-ST, C-RST. El proxy offline **no** cuenta como abstractivo: el warning lo
-dice en cada `apply`.
+**Decisión C3:** en ElMisio el id `summarization` de campaña es extractivo.
+El abstractivo se midió, degeneró en español y no es el brazo declarado.
 
 ---
 
 ## 4. Flujo C-RS (rerank → summarization)
 
-1. Rerank deja `top_n=5` chunks (texto intacto). *Ownership del CrossEncoder:
-   otro agente; aquí solo se consume el id `rerank`.*
-2. Summarizer abstractivo (o fallback offline) condensa ≤ `max_tokens=256`.
-3. Salida hacia S6 (prompt + LLM).
+1. Rerank deja `top_n=5` chunks.
+2. Summarizer **extractivo** condensa ≤ `max_tokens=256`.
+3. Salida hacia S6.
 
 YAML: `sequences/rerank_then_summarization.yaml`.
-
-```text
-run_compression_sequence("rerank_then_summarization", user_message=..., candidates=...)
-```
 
 ---
 
@@ -78,14 +67,4 @@ run_compression_sequence("rerank_then_summarization", user_message=..., candidat
 |-------|--------|
 | Puerto | `SummarizationEngine.apply(TechniqueInput) → TechniqueOutput` |
 | `requires_query` | `true` |
-| Defaults | `{max_tokens: 256, backend: library}` |
-| `s5_family` | `summarize` |
-| `s5_unit` | `token` (library) / `sentence` (offline) |
-| `s5_extractive` | `false` (library) / `true` (offline) |
-| `s5_backend` | `library` \| `offline` |
-| `s5_method` | `summarization` |
-
-**Salida.** Un chunk `id=summary` con el condensado. No muta chunks de entrada.
-
-**Extras clave:** `mode`, `max_tokens`, `model_name` (library),
-`hallucination_risk`, `library_fallback`, `abstractive` (solo offline=false).
+| Params default | `max_tokens=256`, `backend=offline`, `scorer=tramite`, `prefer_facts=true` |

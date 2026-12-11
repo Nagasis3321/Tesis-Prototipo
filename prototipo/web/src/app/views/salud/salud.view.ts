@@ -1,3 +1,4 @@
+import { DecimalPipe } from "@angular/common";
 import { Component, OnDestroy, OnInit, computed, inject, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
@@ -6,7 +7,7 @@ import { LabStore } from "../../lab.store";
 @Component({
   selector: "app-salud-view",
   standalone: true,
-  imports: [PageFrameComponent, RouterLink],
+  imports: [PageFrameComponent, RouterLink, DecimalPipe],
   templateUrl: "./salud.view.html",
   styleUrl: "./salud.view.css",
 })
@@ -54,22 +55,77 @@ export class SaludViewComponent implements OnInit, OnDestroy {
     });
   }
 
-  host(): Record<string, unknown> {
+  hostWrap(): Record<string, unknown> {
     const p = this.payload();
-    const hostWrap = (p?.["host"] || {}) as Record<string, unknown>;
-    return (hostWrap["host"] || {}) as Record<string, unknown>;
+    return (p?.["host"] || {}) as Record<string, unknown>;
+  }
+
+  host(): Record<string, unknown> {
+    return (this.hostWrap()["host"] || {}) as Record<string, unknown>;
+  }
+
+  ncpu(): number {
+    return Math.max(1, Number(this.hostWrap()["ncpu"] || 1));
+  }
+
+  cpuPct(): number {
+    const h = this.host();
+    const approx = Number(h["cpu_approx_pct"]);
+    if (!Number.isNaN(approx) && approx > 0) {
+      return Math.min(100, approx);
+    }
+    const load1 = Number(h["load1"] || 0);
+    return Math.min(100, (load1 / this.ncpu()) * 100);
+  }
+
+  num(value: unknown): number {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  tone(pct: number): "ok" | "warn" | "crit" {
+    if (pct >= 90) {
+      return "crit";
+    }
+    if (pct >= 75) {
+      return "warn";
+    }
+    return "ok";
+  }
+
+  barTone(pct: number): "ok" | "warn" | "crit" {
+    return this.tone(pct);
+  }
+
+  cpuBudgetPct(c: Record<string, unknown>): number {
+    const cpu = Number(c["cpu_pct"] || 0);
+    const budget = Number(c["budget_cpus"] || 0);
+    if (!budget || budget <= 0) {
+      return Math.min(100, cpu);
+    }
+    // Docker cpu_pct: 100 = 1 core → % del presupuesto en cores.
+    return Math.min(100, (cpu / (budget * 100)) * 100);
+  }
+
+  memBudgetPct(c: Record<string, unknown>): number {
+    const memPct = Number(c["mem_pct"]);
+    if (Number.isFinite(memPct) && memPct > 0) {
+      return Math.min(100, memPct);
+    }
+    const usedMb = Number(c["mem_used_mb"] || 0);
+    const budgetGb = Number(c["budget_mem_gb"] || 0);
+    if (budgetGb > 0) {
+      return Math.min(100, (usedMb / (budgetGb * 1024)) * 100);
+    }
+    return 0;
   }
 
   containers(): Array<Record<string, unknown>> {
-    const p = this.payload();
-    const hostWrap = (p?.["host"] || {}) as Record<string, unknown>;
-    return (hostWrap["containers"] || []) as Array<Record<string, unknown>>;
+    return (this.hostWrap()["containers"] || []) as Array<Record<string, unknown>>;
   }
 
   nearCeiling(): string[] {
-    const p = this.payload();
-    const hostWrap = (p?.["host"] || {}) as Record<string, unknown>;
-    return (hostWrap["near_ceiling"] || []) as string[];
+    return (this.hostWrap()["near_ceiling"] || []) as string[];
   }
 
   opsSummary(): Record<string, unknown> | null {

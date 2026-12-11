@@ -17,6 +17,7 @@ from prototipo.core.json_logging import JsonCorrFormatter
 from prototipo.http.app import app
 from prototipo.http.loki_client import (
     LokiUnavailable,
+    _parse_line,
     build_logql,
     query_range,
     rows_to_csv,
@@ -118,6 +119,26 @@ def test_build_logql_filters():
     assert "worker-s4-.*" in s4
     warn = build_logql(service="all", level="WARN")
     assert 'level="WARNING"' in warn
+
+
+def test_parse_line_uvicorn_and_access():
+    uv = _parse_line('INFO:     172.30.0.8:44766 - "GET /v1/lab/ops-logs HTTP/1.1" 200 OK')
+    assert uv["level"] == "INFO"
+    assert "GET /v1/lab/ops-logs" in uv["msg"]
+    assert uv["msg"]
+
+    err = _parse_line("ERROR: something broke corr_id=abcdef12 duration_ms=42")
+    assert err["level"] == "ERROR"
+    assert err["corr_id"] == "abcdef12"
+    assert err["duration_ms"] == "42"
+
+    access = _parse_line('172.30.0.8 - - [07/Dec/2026] "GET /health HTTP/1.1" 503 12')
+    assert access["level"] == "ERROR"
+    assert "GET /health" in access["msg"]
+
+    plain = _parse_line("worker started listening")
+    assert plain["level"] == "INFO"
+    assert plain["msg"] == "worker started listening"
 
 
 def test_summarize_rows():

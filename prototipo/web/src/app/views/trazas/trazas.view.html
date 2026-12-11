@@ -1,7 +1,7 @@
 <app-page-frame
   kicker="Admin · 04"
   title="Trazas y logs"
-  lead="Logs runtime (Loki) con tiempos, bitácora de laboratorio y bloqueo de IPs. Deep-link: ?corr_id=&service=&hours=."
+  lead="Logs runtime (Loki) con tiempos, conjunción por corr_id y detalle de campos guardados. Deep-link: ?corr_id=&service=&hours=."
   [chips]="chips()"
   [wide]="true"
 >
@@ -26,7 +26,8 @@
           <div>
             <h2>Logs runtime (contenedores)</h2>
             <p>
-              Alloy→Loki con <code>duration_ms</code>, fases S4/S5 y <code>corr_id</code>. Live tail por polling 3s.
+              Alloy→Loki. Cada fila guarda: timestamp, servicio, nivel, msg, corr_id, duration_ms, phase, family.
+              <strong>Ver conjunción</strong> filtra hops del mismo corr_id; <strong>Detalle</strong> abre el payload.
             </p>
           </div>
         </header>
@@ -118,17 +119,33 @@
         @if (timeline(); as tl) {
           <div class="timeline" aria-label="Timeline corr_id">
             <header>
-              <h3>Conjunción · wall {{ tl.wall_ms ?? "—" }} ms · {{ tl.count }} hops</h3>
+              <h3>
+                Conjunción · {{ opsCorrId.trim() || "corr_id" }} · wall {{ tl.wall_ms ?? "—" }} ms ·
+                {{ tl.count }} hops
+              </h3>
+              <p>Cadena temporal de mensajes que comparten el mismo corr_id (api ↔ workers).</p>
             </header>
             <ol>
               @for (hop of tl.hops; track $index) {
                 <li>
-                  <code>{{ hop.timestamp }}</code>
-                  <strong>{{ hop.compose_service }}</strong>
-                  <span>{{ hop.phase || "—" }}</span>
-                  <span>dur {{ hop.duration_ms ?? "—" }} ms</span>
-                  <span>gap {{ hop.gap_ms ?? "—" }} ms</span>
-                  <em>{{ hop.msg }}</em>
+                  <div class="hop-rail" aria-hidden="true"></div>
+                  <div class="hop-body">
+                    <div class="hop-top">
+                      <code>{{ formatTs(hop.timestamp || "") }}</code>
+                      <span [class]="levelClass(hop.level || '')">{{ levelLabel(hop.level || "") }}</span>
+                      <strong>{{ hop.compose_service || "—" }}</strong>
+                      @if (hop.phase) {
+                        <span class="pill">{{ hop.phase }}</span>
+                      }
+                      @if (hop.duration_ms) {
+                        <span class="pill">{{ hop.duration_ms }} ms</span>
+                      }
+                      @if (hop.gap_ms != null) {
+                        <span class="pill faint">+{{ hop.gap_ms }} ms</span>
+                      }
+                    </div>
+                    <p class="hop-msg" [title]="hop.msg || ''">{{ hop.msg || "(sin mensaje)" }}</p>
+                  </div>
                 </li>
               }
             </ol>
@@ -137,11 +154,12 @@
 
         <app-data-table
           title="Runtime"
-          description="Clic en Detalle para JSON. Ver conjunción filtra por corr_id."
+          description="Nivel y msg se completan desde JSON o texto (uvicorn/nginx). Conjunción requiere corr_id. Usá (+) o Detalle."
           exportName="ops-runtime"
           [columns]="opsColumns"
           [rows]="opsRows()"
           [actions]="opsActions"
+          [detail]="opsDetail"
           [trackBy]="trackOps"
           emptyNote="No hay líneas en Loki para estos filtros."
         />
@@ -205,20 +223,38 @@
     <div class="drawer-backdrop" (click)="closeDrawer()"></div>
     <aside class="drawer" role="dialog" aria-label="Detalle de log">
       <header>
-        <h3>Detalle</h3>
+        <h3>Detalle del mensaje</h3>
         <button type="button" class="btn" (click)="closeDrawer()">Cerrar</button>
       </header>
-      <p>
+
+      <p class="drawer-lead">
         <span [class]="levelClass(row.level)">{{ levelLabel(row.level) }}</span>
-        · {{ row.compose_service }} · {{ row.corr_id || "sin corr_id" }}
+        <strong>{{ row.compose_service || "—" }}</strong>
+        <code>{{ formatTs(row.timestamp) }}</code>
       </p>
-      <p class="meta">
-        duration_ms={{ row.duration_ms || "—" }} · queue_wait_ms={{ row.queue_wait_ms || "—" }} ·
-        ttft_ms={{ row.ttft_ms || "—" }} · phase={{ row.phase || "—" }} · job={{ row.job_id || "—" }}
-      </p>
+
+      <p class="msg-box">{{ displayMsg(row) }}</p>
+
+      <dl class="kv">
+        @for (field of detailFields(row); track field.key) {
+          <div>
+            <dt>{{ field.key }}</dt>
+            <dd [title]="field.value">{{ field.value }}</dd>
+          </div>
+        }
+      </dl>
+
+      <div class="drawer-actions">
+        @if (row.corr_id) {
+          <button type="button" class="btn btn-accent" (click)="filterCorrId(row.corr_id); closeDrawer()">
+            Ver conjunción
+          </button>
+        }
+        <a class="btn" [href]="grafanaExploreUrl(row)" target="_blank" rel="noopener">Grafana Explore</a>
+      </div>
+
+      <h4>Payload crudo</h4>
       <pre>{{ prettyLine(row) }}</pre>
-      <p class="meta">Labels: role={{ row.role || "—" }} family={{ row.family || "—" }} container={{ row.container }}</p>
-      <a class="btn" [href]="grafanaExploreUrl(row)" target="_blank" rel="noopener">Abrir en Grafana Explore</a>
     </aside>
   }
 </app-page-frame>

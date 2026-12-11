@@ -16,7 +16,12 @@ prototipo/deploy/scripts/tests/
 
 ## Sustained (comparar con corridas previas)
 
+Telemetría host: `TESIS_HOST_SAMPLE_MODE=auto|local|ssh`.
+En el VPS (recomendado): `export TESIS_HOST_SAMPLE_MODE=local` y
+`TESIS_API_CONTAINER=<nombre>` → usa `docker stats` sin SSH.
+
 ```powershell
+$env:TESIS_HOST_SAMPLE_MODE='ssh'   # desde Windows
 $env:TESIS_VPS_SSH='isaac@189.24.33.28'
 $env:TESIS_VPS_SSH_KEY="$env:USERPROFILE\.ssh\id_ed25519_kvm8"
 py -3 prototipo/deploy/scripts/tests/lib/sync_admin_from_vps.py

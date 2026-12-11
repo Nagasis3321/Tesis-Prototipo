@@ -129,8 +129,9 @@ export class TrazasViewComponent implements OnInit, OnDestroy {
       })
       .subscribe({
         next: (body) => {
-          this.opsRows.set(body.rows || []);
-          this.opsCount.set(body.count ?? (body.rows || []).length);
+          const rows = (body.rows || []).map((r) => this.enrichRow(r));
+          this.opsRows.set(rows);
+          this.opsCount.set(body.count ?? rows.length);
           this.opsSummary.set(body.summary || null);
           this.sparkline.set(body.sparkline || null);
           this.timeline.set(body.timeline || null);
@@ -190,8 +191,9 @@ export class TrazasViewComponent implements OnInit, OnDestroy {
         })
         .subscribe({
           next: (body) => {
-            this.opsRows.set(body.rows || []);
-            this.opsCount.set(body.count ?? (body.rows || []).length);
+            const rows = (body.rows || []).map((r) => this.enrichRow(r));
+            this.opsRows.set(rows);
+            this.opsCount.set(body.count ?? rows.length);
             this.opsSummary.set(body.summary || null);
             this.sparkline.set(body.sparkline || null);
           },
@@ -249,6 +251,118 @@ export class TrazasViewComponent implements OnInit, OnDestroy {
     } catch {
       return raw;
     }
+  }
+
+  displayMsg(row: OpsLogRow | null): string {
+    if (!row) {
+      return "";
+    }
+    return (row.msg || row.line || "(sin mensaje)").trim();
+  }
+
+  detailFields(row: OpsLogRow): Array<{ key: string; value: string }> {
+    const pairs: Array<[string, unknown]> = [
+      ["timestamp", row.timestamp],
+      ["compose_service", row.compose_service],
+      ["container", row.container],
+      ["role", row.role],
+      ["family", row.family],
+      ["level", this.levelLabel(row.level || "")],
+      ["corr_id", row.corr_id],
+      ["job_id", row.job_id],
+      ["phase", row.phase],
+      ["method", row.method],
+      ["duration_ms", row.duration_ms],
+      ["queue_wait_ms", row.queue_wait_ms],
+      ["ttft_ms", row.ttft_ms],
+      ["technique", row.technique],
+      ["logger", row.logger],
+      ["participant_id", row.participant_id],
+      ["compare_id", row.compare_id],
+    ];
+    return pairs
+      .filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== "")
+      .map(([key, v]) => ({ key, value: String(v) }));
+  }
+
+  opsDetail = (row: OpsLogRow): string => {
+    const fields = this.detailFields(row)
+      .map((f) => `${f.key}: ${f.value}`)
+      .join("\n");
+    return `${fields}\n\nmsg: ${this.displayMsg(row)}\n\n--- raw ---\n${this.prettyLine(row)}`;
+  };
+
+  /** Completa level/msg en cliente si Loki/API devolvieron vacío (uvicorn, access, etc.). */
+  private enrichRow(row: OpsLogRow): OpsLogRow {
+    const line = (row.line || row.msg || "").trim();
+    let level = (row.level || "").trim();
+    let msg = (row.msg || "").trim();
+    let duration = row.duration_ms;
+    let corr = (row.corr_id || "").trim();
+
+    if ((!level || !msg) && line) {
+      const uv = line.match(/^(CRITICAL|ERROR|WARNING|WARN|INFO|DEBUG):\s*(.+)$/i);
+      if (uv) {
+        level = level || uv[1].toUpperCase();
+        msg = msg || uv[2].trim();
+      } else {
+        const py = line.match(
+          /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?\s+(CRITICAL|ERROR|WARNING|WARN|INFO|DEBUG)\s+(?:\[([^\]]+)\]\s+)?(.+)$/i,
+        );
+        if (py) {
+          level = level || py[1].toUpperCase();
+          msg = msg || py[3].trim();
+        } else {
+          const access = line.match(/((?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+\S+\s+HTTP\/\d(?:\.\d)?["']?\s+\d{3})/i);
+          if (access) {
+            msg = msg || access[1];
+            const status = access[1].match(/(\d{3})\s*$/);
+            if (!level && status) {
+              const code = Number(status[1]);
+              level = code >= 500 ? "ERROR" : code >= 400 ? "WARNING" : "INFO";
+            }
+          }
+        }
+      }
+      if (!level) {
+        const low = line.toLowerCase();
+        if (low.includes("traceback") || /\berror\b/.test(low)) {
+          level = "ERROR";
+        } else if (/\bwarn/.test(low)) {
+          level = "WARNING";
+        } else {
+          level = "INFO";
+        }
+      }
+      if (!msg) {
+        msg = line.slice(0, 500);
+      }
+    }
+
+    if ((duration === undefined || duration === null || duration === "") && line) {
+      const dm = line.match(/\b(?:duration_ms|took_ms|elapsed_ms|latency_ms)=(\d+(?:\.\d+)?)\b/i);
+      if (dm) {
+        duration = String(Math.round(Number(dm[1])));
+      }
+    }
+    if (!corr && line) {
+      const cm = line.match(/\bcorr_id[=: ]+([A-Za-z0-9_-]{8,64})\b/);
+      if (cm) {
+        corr = cm[1];
+      }
+    }
+
+    if (level.toUpperCase() === "WARN") {
+      level = "WARNING";
+    }
+
+    return {
+      ...row,
+      level: level || row.level || "",
+      msg: msg || row.msg || "",
+      duration_ms: duration ?? row.duration_ms,
+      corr_id: corr || row.corr_id || "",
+    };
   }
 
   grafanaExploreUrl(row: OpsLogRow | null): string {
@@ -361,7 +475,7 @@ export class TrazasViewComponent implements OnInit, OnDestroy {
     {
       id: "level",
       label: "Nivel",
-      hint: "Nivel parseado del JSON / label Loki.",
+      hint: "Nivel JSON, label Loki o inferido del texto (uvicorn/nginx).",
       get: (r) => this.levelLabel(r.level || ""),
     },
     {
@@ -384,6 +498,13 @@ export class TrazasViewComponent implements OnInit, OnDestroy {
       defaultVisible: false,
     },
     {
+      id: "family",
+      label: "Family",
+      hint: "Familia del worker (s4/pruning/…).",
+      get: (r) => r.family || "—",
+      defaultVisible: false,
+    },
+    {
       id: "logger",
       label: "Logger",
       hint: "Logger Python de origen.",
@@ -393,13 +514,25 @@ export class TrazasViewComponent implements OnInit, OnDestroy {
     {
       id: "msg",
       label: "Mensaje",
-      hint: "Mensaje corto del log.",
-      get: (r) => r.msg || r.line || "—",
+      hint: "Mensaje corto; expandí (+) o Detalle para el payload completo.",
+      get: (r) => {
+        const text = (r.msg || r.line || "—").trim();
+        return text.length > 140 ? `${text.slice(0, 140)}…` : text;
+      },
     },
   ];
 
   protected readonly opsActions: DataTableAction<OpsLogRow>[] = [
-    { label: "Ver conjunción", run: (row) => this.filterCorrId(row.corr_id) },
+    {
+      label: "Ver conjunción",
+      run: (row) => {
+        if (!row.corr_id?.trim()) {
+          this.openDrawer(row);
+          return;
+        }
+        this.filterCorrId(row.corr_id);
+      },
+    },
     { label: "Detalle", run: (row) => this.openDrawer(row) },
   ];
 

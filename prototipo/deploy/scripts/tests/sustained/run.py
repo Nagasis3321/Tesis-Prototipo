@@ -3,11 +3,19 @@
 - Preguntas repetidas (mismo texto, usuarios distintos) → S5 cache
 - Preguntas distintas → miss
 - Captura t_comp (reduce_ms), retrieve/llm/answer_from_t0 por técnica
-- Telemetría host (CPU/RAM) vía SSH KVM8
+- Telemetría host (CPU/RAM): `docker stats` local si el script corre en el VPS;
+  si no, SSH a KVM8 (`TESIS_HOST_SAMPLE_MODE=auto|local|ssh`)
 - Informe JSON + Markdown (ignora SLO p95; reporta tiempos finales)
 - Archiva en results/ (retención 5) + actualiza COMPARE.md / index.json
 
-Uso:
+Uso (desde el VPS, telemetría local sin SSH):
+  export TESIS_HOST_SAMPLE_MODE=local
+  export TESIS_API_CONTAINER=tesis-api   # o el nombre real del contenedor
+  python3 prototipo/deploy/scripts/tests/sustained/run.py \
+    --base http://127.0.0.1:8000 --duration-min 15 --rate-min 3 --rate-max 8 -y
+
+Uso (desde Windows vía API pública + SSH sampler):
+  $env:TESIS_HOST_SAMPLE_MODE='ssh'
   $env:TESIS_VPS_SSH='isaac@189.24.33.28'
   $env:TESIS_VPS_SSH_KEY="$env:USERPROFILE\\.ssh\\id_ed25519_kvm8"
   py -3 prototipo/deploy/scripts/tests/sustained/run.py `
