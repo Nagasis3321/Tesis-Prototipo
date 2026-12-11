@@ -82,12 +82,12 @@ def test_sequence_compresses_long_candidates(name):
 
 
 def test_crl_yaml_step_order_and_params():
-    """Checklist teórico: rerank top_n=4 library → llmlingua2 target=400."""
+    """Checklist teórico: rerank top_n=4 library → llmlingua2 target=550."""
     spec = load_sequence("rerank_then_llmlingua2")
     assert [s.method for s in spec.steps] == ["rerank", "llmlingua2"]
     assert spec.steps[0].params.get("top_n") == 4
     assert spec.steps[0].params.get("backend") == "library"
-    assert spec.steps[1].params.get("target_tokens") == 400
+    assert spec.steps[1].params.get("target_tokens") == 550
     # auto = library si llmlingua instalado; offline en CI (paper-faithful condicional).
     assert spec.steps[1].params.get("backend") == "auto"
 
@@ -107,7 +107,7 @@ def test_crl_sequence_runs_offline_end_to_end():
     step0 = reduced.params["steps"][0]["rerank"]
     assert step0["top_n"] == 4
     assert step0["backend"] == "library"
-    assert reduced.params["steps"][1]["llmlingua2"]["target_tokens"] == 400
+    assert reduced.params["steps"][1]["llmlingua2"]["target_tokens"] == 550
     assert reduced.params["steps"][1]["llmlingua2"]["backend"] == "auto"
     # Salida extractiva: no inventa sede que no estaba en candidatos.
     assert "Sarmiento" in out or "RENAPER" in out or "DNI" in out

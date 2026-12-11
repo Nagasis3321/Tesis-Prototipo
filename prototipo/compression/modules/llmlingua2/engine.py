@@ -3,7 +3,7 @@
 Proceso teórico del paper (Findings ACL 2024) — compresión dura extractiva:
   1. Entrada: texto de chunks (+ query opcional; el paper es task-agnostic).
   2. Un encoder chico (BERT / XLM-R destilado) decide keep/drop por token.
-  3. Se concatenan los tokens conservados hasta `target_tokens` (default 400).
+  3. Se concatenan los tokens conservados hasta `target_tokens` (default 550).
   4. Salida: texto extractivo (palabras del original) → chunk `compressed`.
 
 Backends:
@@ -264,7 +264,7 @@ class LLMLingua2Engine:
         return self._offline(inp, requested_backend=requested)
 
     def _offline(self, inp: TechniqueInput, *, requested_backend: str) -> TechniqueOutput:
-        target = max(1, inp.param_int("target_tokens", 400))
+        target = max(1, inp.param_int("target_tokens", 550))
         origin = inp.origin_text
         # Offline proxy: por defecto sigue siendo query-aware (CI estable).
         # task_agnostic=true acerca el proxy al paper (sin boost de query).
@@ -322,7 +322,7 @@ class LLMLingua2Engine:
             LLMLingua2Reducer,
         )
 
-        target = max(1, int(inp.params.get("target_tokens") or 400))
+        target = max(1, int(inp.params.get("target_tokens") or 550))
         force_context_ids = _as_int_list(inp.params.get("force_context_ids"))
         use_context_level = _as_bool(
             inp.params.get("use_context_level_filter"), default=False

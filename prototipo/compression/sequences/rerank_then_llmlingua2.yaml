@@ -1,5 +1,5 @@
 # C-RL — hipótesis fuerte: filtrar PDFs y comprimir tokens query-aware.
-# Flujo teórico: CrossEncoder top_n → concatenar → LLMLingua-2 a 400 tok.
+# Flujo teórico: CrossEncoder top_n → concatenar → LLMLingua-2 a 550 tok.
 #
 # Camino paper-faithful:
 # - rerank backend=library → CrossEncoder (cae a offline si no hay deps/pesos).
@@ -9,7 +9,7 @@
 name: rerank_then_llmlingua2
 description: >
   C-RL: Re-ranking CrossEncoder (top_n=4, backend=library con fallback offline)
-  y después LLMLingua-2 a 400 tokens (backend=auto → library si hay paquete).
+  y después LLMLingua-2 a 550 tokens (backend=auto → library si hay paquete).
   Texto post-rerank intacto; compresión dura extractiva en el segundo paso.
 
 steps:
@@ -19,5 +19,5 @@ steps:
       backend: library
   - method: llmlingua2
     params:
-      target_tokens: 400
+      target_tokens: 550
       backend: auto

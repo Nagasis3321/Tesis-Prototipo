@@ -176,7 +176,7 @@ def test_default_backend_is_auto():
     technique = catalog.build("llmlingua2")
     assert technique.requires_query is True
     assert technique.default_params["backend"] == BACKEND_AUTO
-    assert technique.default_params["target_tokens"] == 400
+    assert technique.default_params["target_tokens"] == 550
     assert technique.default_params.get("task_agnostic") is True
 
 
@@ -339,3 +339,34 @@ def test_library_timeout_default_is_at_least_90s(monkeypatch):
     assert _library_timeout_s() == 12.0
     monkeypatch.setenv("TESIS_LLMLINGUA2_LIBRARY_TIMEOUT_S", "5")
     assert _library_timeout_s() == 12.0
+
+
+def test_reducer_no_expansion_guard_skips_prompt_compressor():
+    from prototipo.adapters.llmlingua.reducer import (
+        LLMLingua2Reducer,
+        reset_prompt_compressor_cache,
+    )
+    from prototipo.core.context import CandidateSet
+    from prototipo.core.identity import ApproxTokenCounter
+
+    reset_prompt_compressor_cache()
+    fake_compressor = MagicMock()
+    fake_mod = MagicMock()
+    fake_mod.PromptCompressor = MagicMock(return_value=fake_compressor)
+    text = "Costo del DNI: $7.500. Horario de atención: lunes a viernes de 8 a 14."
+    candidates = CandidateSet(chunks=[Chunk(id="c1", text=text)])
+    counter = ApproxTokenCounter()
+    expected_tokens = counter.count(text)
+
+    with patch.dict("sys.modules", {"llmlingua": fake_mod}):
+        reducer = LLMLingua2Reducer(target_tokens=550)
+        res = reducer.reduce(candidates, None, 550, counter)
+
+    assert res.text == text
+    assert res.tokens_in == expected_tokens
+    assert res.tokens_out == expected_tokens
+    assert res.ratio == 1.0
+    assert res.latency_ms == 0
+    assert any("no_compression_needed" in w for w in res.warnings)
+    assert fake_mod.PromptCompressor.call_count == 0
+    assert fake_compressor.compress_prompt.call_count == 0

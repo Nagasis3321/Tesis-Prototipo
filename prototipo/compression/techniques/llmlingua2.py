@@ -10,7 +10,7 @@ class LLMLingua2Technique(EngineTechnique):
     method_id = "llmlingua2"
     requires_query = True
     default_params = {
-        "target_tokens": 400,
+        "target_tokens": 550,
         "backend": "auto",
         "task_agnostic": True,
     }

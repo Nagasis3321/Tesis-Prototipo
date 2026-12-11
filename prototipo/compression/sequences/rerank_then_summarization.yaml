@@ -1,11 +1,11 @@
 # C-RS — Rerank then Summarization (extractivo oficial C3).
-# Flujo: top_n=5 → condensado extractivo ≤256 tokens → S6.
+# Flujo: top_n=5 → condensado extractivo ≤350 tokens → S6.
 # Veredicto tesis: candidata solo con resumen extractivo.
 # DistilBART abstractivo queda opcional (backend=library), no campaña.
 
 name: rerank_then_summarization
 description: >
-  Re-ranking (top_n=5) y summarization extractiva query-aware a 256 tokens
+  Re-ranking (top_n=5) y summarization extractiva query-aware a 350 tokens
   (backend=offline; scorer trámite + hechos). Cumple C-RS / C3.
 
 steps:
@@ -14,7 +14,7 @@ steps:
       top_n: 5
   - method: summarization
     params:
-      max_tokens: 256
+      max_tokens: 350
       backend: offline
       scorer: tramite
       prefer_facts: true

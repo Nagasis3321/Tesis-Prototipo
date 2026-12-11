@@ -229,7 +229,7 @@ class LLMLingua2Reducer:
 
     def __init__(
         self,
-        target_tokens: int = 400,
+        target_tokens: int = 550,
         rate: Optional[float] = None,
         model_name: str = DEFAULT_LLMLINGUA2_MODEL,
         force_context_ids: Optional[Sequence[int]] = None,
@@ -274,6 +274,31 @@ class LLMLingua2Reducer:
         origin = "\n\n".join(context)
         tokens_in = token_counter.count(origin)
         target = budget if budget is not None else self.target_tokens
+
+        if self.rate is None and tokens_in <= target:
+            return ReducedContext(
+                kind=RepresentationKind.TEXT,
+                text=origin,
+                method_id=self.method_id,
+                params={
+                    "target_tokens": target,
+                    "rate": self.rate,
+                    "model_name": self.model_name,
+                    "use_llmlingua2": True,
+                    "task_agnostic": True,
+                    "force_context_ids": list(self.force_context_ids),
+                    "use_context_level_filter": self.use_context_level_filter,
+                    "no_compression_needed": True,
+                },
+                tokens_in=tokens_in,
+                tokens_out=tokens_in,
+                ratio=1.0,
+                latency_ms=0,
+                warnings=[
+                    f"llmlingua2: no_compression_needed (tokens_in={tokens_in} <= target={target}); "
+                    "se devuelve contexto original intacto sin invocar PromptCompressor"
+                ],
+            )
 
         # Sin S5_ALLOW_MODEL_DOWNLOAD: no colgar en HuggingFace (Docker local).
         allow_download = os.environ.get("S5_ALLOW_MODEL_DOWNLOAD", "").strip().lower() in {

@@ -158,13 +158,13 @@ def test_crs_yaml_order_top_n_and_max_tokens():
     assert spec.name == "rerank_then_summarization"
     assert [step.method for step in spec.steps] == ["rerank", "summarization"]
     assert spec.steps[0].params.get("top_n") == 5
-    assert spec.steps[1].params.get("max_tokens") == 256
+    assert spec.steps[1].params.get("max_tokens") == 350
     assert spec.steps[1].params.get("backend") == "offline"
 
 
 def test_crs_sequence_runs_and_respects_budget():
     origin = "\n\n".join(item["text"] for item in CANDIDATES)
-    # C-RS oficial: summarization extractiva ≤256.
+    # C-RS oficial: summarization extractiva ≤350.
     reduced = run_compression_sequence(
         "rerank_then_summarization",
         user_message=QUESTION,
@@ -174,7 +174,7 @@ def test_crs_sequence_runs_and_respects_budget():
     out = reduced.text or joined_text(reduced.chunks or [])
     assert out.strip()
     assert count_tokens(out) <= count_tokens(origin)
-    assert count_tokens(out) <= 256 + 16  # holgura de approx_tokens
+    assert count_tokens(out) <= 350 + 16  # holgura de approx_tokens
     assert len(reduced.params["steps"]) == 2
     # Rerank dejó ≤5; el resumen emite un condensado (summary o fallback).
     assert reduced.chunks
