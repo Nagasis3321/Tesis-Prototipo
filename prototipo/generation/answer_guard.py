@@ -163,7 +163,7 @@ def pre_llm_guard(prompt: PackedPrompt) -> LlmResult | None:
 
 _MONEY_RE = re.compile(r"\$\s*\d+(?:[.,]\d{3})*(?:[.,]\d{1,2})?")
 _TIME_RE = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
-_PHONE_RE = re.compile(r"\b(?:0800|0376|376\d?)[-\s.]?\d{3,4}[-\s.]?\d{3,4}\b")
+_PHONE_RE = re.compile(r"\b(?:0800|0376\d?|376\d?)[-\s.]?\d{3,4}[-\s.]?\d{2,4}\b")
 _THOUSANDS_RE = re.compile(r"(?<=\d)[.,](?=\d{3}(?!\d))")
 _ZERO_DEC_RE = re.compile(r"[.,]00\b")
 _DIGIT_SEP_RE = re.compile(r"(?<=\d)[-\s.]+(?=\d)")
