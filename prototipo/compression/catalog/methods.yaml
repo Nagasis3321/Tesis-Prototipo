@@ -42,16 +42,22 @@ methods:
     class: prototipo.compression.techniques.summarization.SummarizationTechnique
     requires_query: true
     description: >
-      Condensación abstractiva query-aware (DistilBART/BART). Default
-      backend=library; si no hay modelo en caché, fallback offline extractivo
-      (NO abstractivo). Distinto de recomp (extractivo). Riesgo de alucinación.
+      Resumen query-aware ≤ max_tokens. C3 ElMisio: default backend=offline
+      extractivo (oraciones, scorer trámite). Distinto de recomp (rebuild
+      multi-chunk). backend=library = DistilBART abstractivo opcional (no campaña).
     params:
       max_tokens:
         type: int
         default: 256
       backend:
         type: str
-        default: library
+        default: offline
+      scorer:
+        type: str
+        default: tramite
+      prefer_facts:
+        type: bool
+        default: true
       model_name:
         type: str
         default: sshleifer/distilbart-cnn-12-6
@@ -87,7 +93,7 @@ methods:
     params:
       keep_ratio:
         type: float
-        default: 0.5
+        default: 0.75
       scorer:
         type: str
         default: semantic

@@ -75,12 +75,12 @@ _INTENT_EVIDENCE: dict[str, tuple[str, ...]] = {
     "pago": ("pago", "boleta", "debito", "credito"),
 }
 INTENT_BONUS = 1.5
-FLOOR_RATIO = 0.4
+FLOOR_RATIO = 0.2
 
 TITLE_WEIGHT = 4.0
 BODY_WEIGHT = 1.0
 GENERIC_FACTOR = 0.4
-SECTION_MAX_CHARS = 1400
+SECTION_MAX_CHARS = 2000
 
 
 @dataclass(frozen=True)

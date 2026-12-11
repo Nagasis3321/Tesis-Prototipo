@@ -76,7 +76,7 @@ class PruningEngine:
 
     def apply(self, inp: TechniqueInput) -> TechniqueOutput:
         # --- Params (contrato catálogo) ---
-        keep_ratio = inp.param_float("keep_ratio", 0.5)
+        keep_ratio = inp.param_float("keep_ratio", 0.75)
         scorer_param = inp.param_str("scorer", "semantic")
         backend_param = inp.param_str("backend", BACKEND_LIBRARY).strip().lower()
         model_name = inp.param_str("model_name", DEFAULT_MODEL)

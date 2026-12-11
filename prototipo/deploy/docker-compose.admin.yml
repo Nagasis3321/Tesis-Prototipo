@@ -1,13 +1,12 @@
 # Topología ADMIN modular (ciclo 2): API coordinador + workers por rol.
 # Retune post-stress 20261203-001455 (API 100%/3g, S4 idle, LL marca wall):
-# Reparto 2026-12-07 (medido: api throttled 25% de períodos CFS con 1.5 CPU;
-# S4/pruning casi idle; summarization = 8 CPU-s por job):
+# Reparto 2026-12-11 (summarization extractivo C3 offline → CPU ociosa a LL y pruning):
 #   api                  3.0 CPU / 6g   ← orquestación+LLM+RAGAS/persist en background
-#   worker-s4 (x2)       1.0 CPU / 2g   ← retrieve (0.3 CPU-s/4 consultas; 0.5 throttleaba ráfagas)
-#   worker-pruning       1.0 CPU / 3g   ← prune+rerank
-#   worker-llmlingua     2.2 CPU / 7g   ← sin throttling
-#   worker-summarization 3.5 CPU / 8g   ← cuello del wall; RAM para modelo multilingüe
-#   cpu_shares: api 2048 > summ/LL 1024 > pruning 512 > S4 256 (arbitra bajo contención)
+#   worker-s4 (x2)       1.0 CPU / 2g   ← retrieve
+#   worker-pruning       2.0 CPU / 3g   ← prune+rerank (subido de 1.0)
+#   worker-llmlingua     3.5 CPU / 7g   ← cuello S5 (subido de 2.2)
+#   worker-summarization 1.5 CPU / 3g   ← extractivo C3 offline (bajado de 3.5/8g)
+#   cpu_shares: api 2048 > LL 1536 > pruning 1024 > summ 512 > S4 256
 #
 #   docker compose -f docker-compose.yml -f docker-compose.vps.yml \
 #     -f docker-compose.npm.yml -f docker-compose.kvm8.yml \
@@ -51,7 +50,7 @@ services:
     environment:
       TESIS_ADMIN_VIEWS_DIR: /var/lib/tesis/admin-views
       TESIS_ADMIN_TOPOLOGY: "1"
-      TESIS_HARDWARE_LABEL: "Hostinger KVM8 · BIBD parallel (API 3.0 · S4×2 1.0 · prune 1.0 · LL 2.2 · summ 3.5)"
+      TESIS_HARDWARE_LABEL: "Hostinger KVM8 · BIBD parallel (API 3.0 · S4×2 1.0 · prune 2.0 · LL 3.5 · summ 1.5)"
       TESIS_ORCHESTRATOR_ONLY: "1"
       TESIS_S4_REMOTE: "1"
       TESIS_PRUNING_REMOTE: "1"
@@ -95,13 +94,13 @@ services:
       TESIS_LAB_DEFER_COMPARE_PERSIST: "1"
       # Filtro C_ret pre-S5 corre en la API (no en workers S4).
       TESIS_S4_HARD_SOFT_ROUTE: ${TESIS_S4_HARD_SOFT_ROUTE:-1}
-      TESIS_S4_FINAL_K_FOCUSED: ${TESIS_S4_FINAL_K_FOCUSED:-4}
+      TESIS_S4_FINAL_K_FOCUSED: ${TESIS_S4_FINAL_K_FOCUSED:-5}
       TESIS_S4_RIVAL_FILTER: ${TESIS_S4_RIVAL_FILTER:-1}
       TESIS_S4_PASSAGE_FOCUS: ${TESIS_S4_PASSAGE_FOCUS:-1}
-      TESIS_S4_MAX_CHARS_PRE_S5: ${TESIS_S4_MAX_CHARS_PRE_S5:-2800}
-      TESIS_S4_PASSAGE_WINDOW: ${TESIS_S4_PASSAGE_WINDOW:-900}
-      TESIS_S4_MAX_PASSAGES: ${TESIS_S4_MAX_PASSAGES:-3}
-      TESIS_S4_POLICY_VER: ${TESIS_S4_POLICY_VER:-pass-v3}
+      TESIS_S4_MAX_CHARS_PRE_S5: ${TESIS_S4_MAX_CHARS_PRE_S5:-4200}
+      TESIS_S4_PASSAGE_WINDOW: ${TESIS_S4_PASSAGE_WINDOW:-1300}
+      TESIS_S4_MAX_PASSAGES: ${TESIS_S4_MAX_PASSAGES:-4}
+      TESIS_S4_POLICY_VER: ${TESIS_S4_POLICY_VER:-pass-v4}
     logging: *worker-logging
     depends_on:
       redis:
@@ -132,13 +131,13 @@ services:
       TESIS_S4_WORKER_CONSUMERS: "2"
       TESIS_WORKER_READY_FILE: /tmp/tesis_worker_s4_ready
       TESIS_S4_HARD_SOFT_ROUTE: ${TESIS_S4_HARD_SOFT_ROUTE:-1}
-      TESIS_S4_FINAL_K_FOCUSED: ${TESIS_S4_FINAL_K_FOCUSED:-4}
+      TESIS_S4_FINAL_K_FOCUSED: ${TESIS_S4_FINAL_K_FOCUSED:-5}
       TESIS_S4_RIVAL_FILTER: ${TESIS_S4_RIVAL_FILTER:-1}
       TESIS_S4_PASSAGE_FOCUS: ${TESIS_S4_PASSAGE_FOCUS:-1}
-      TESIS_S4_MAX_CHARS_PRE_S5: ${TESIS_S4_MAX_CHARS_PRE_S5:-2800}
-      TESIS_S4_PASSAGE_WINDOW: ${TESIS_S4_PASSAGE_WINDOW:-900}
-      TESIS_S4_MAX_PASSAGES: ${TESIS_S4_MAX_PASSAGES:-3}
-      TESIS_S4_POLICY_VER: ${TESIS_S4_POLICY_VER:-pass-v3}
+      TESIS_S4_MAX_CHARS_PRE_S5: ${TESIS_S4_MAX_CHARS_PRE_S5:-4200}
+      TESIS_S4_PASSAGE_WINDOW: ${TESIS_S4_PASSAGE_WINDOW:-1300}
+      TESIS_S4_MAX_PASSAGES: ${TESIS_S4_MAX_PASSAGES:-4}
+      TESIS_S4_POLICY_VER: ${TESIS_S4_POLICY_VER:-pass-v4}
       TESIS_S4_FAST_SOFT_ROUTE: ${TESIS_S4_FAST_SOFT_ROUTE:-1}
       TESIS_TORCH_NUM_THREADS: "2"
       OMP_NUM_THREADS: "2"
@@ -180,13 +179,13 @@ services:
       TESIS_S4_WORKER_CONSUMERS: "2"
       TESIS_WORKER_READY_FILE: /tmp/tesis_worker_s4_ready
       TESIS_S4_HARD_SOFT_ROUTE: ${TESIS_S4_HARD_SOFT_ROUTE:-1}
-      TESIS_S4_FINAL_K_FOCUSED: ${TESIS_S4_FINAL_K_FOCUSED:-4}
+      TESIS_S4_FINAL_K_FOCUSED: ${TESIS_S4_FINAL_K_FOCUSED:-5}
       TESIS_S4_RIVAL_FILTER: ${TESIS_S4_RIVAL_FILTER:-1}
       TESIS_S4_PASSAGE_FOCUS: ${TESIS_S4_PASSAGE_FOCUS:-1}
-      TESIS_S4_MAX_CHARS_PRE_S5: ${TESIS_S4_MAX_CHARS_PRE_S5:-2800}
-      TESIS_S4_PASSAGE_WINDOW: ${TESIS_S4_PASSAGE_WINDOW:-900}
-      TESIS_S4_MAX_PASSAGES: ${TESIS_S4_MAX_PASSAGES:-3}
-      TESIS_S4_POLICY_VER: ${TESIS_S4_POLICY_VER:-pass-v3}
+      TESIS_S4_MAX_CHARS_PRE_S5: ${TESIS_S4_MAX_CHARS_PRE_S5:-4200}
+      TESIS_S4_PASSAGE_WINDOW: ${TESIS_S4_PASSAGE_WINDOW:-1300}
+      TESIS_S4_MAX_PASSAGES: ${TESIS_S4_MAX_PASSAGES:-4}
+      TESIS_S4_POLICY_VER: ${TESIS_S4_POLICY_VER:-pass-v4}
       TESIS_S4_FAST_SOFT_ROUTE: ${TESIS_S4_FAST_SOFT_ROUTE:-1}
       TESIS_TORCH_NUM_THREADS: "2"
       OMP_NUM_THREADS: "2"
@@ -240,8 +239,8 @@ services:
       S5_ALLOW_MODEL_DOWNLOAD: ${S5_ALLOW_MODEL_DOWNLOAD:-1}
       PYTHONPATH: /app
       PYTHONUNBUFFERED: "1"
-    cpus: "1.0"
-    cpu_shares: 512
+    cpus: "2.0"
+    cpu_shares: 1024
     mem_limit: 3g
     mem_reservation: 2g
     healthcheck:
@@ -286,8 +285,8 @@ services:
       S5_ALLOW_MODEL_DOWNLOAD: "0"
       PYTHONPATH: /app
       PYTHONUNBUFFERED: "1"
-    cpus: "2.2"
-    cpu_shares: 1024
+    cpus: "3.5"
+    cpu_shares: 1536
     mem_limit: 7g
     mem_reservation: 5g
     healthcheck:
@@ -338,10 +337,10 @@ services:
       S5_ALLOW_MODEL_DOWNLOAD: ${S5_ALLOW_MODEL_DOWNLOAD:-1}
       PYTHONPATH: /app
       PYTHONUNBUFFERED: "1"
-    cpus: "3.5"
-    cpu_shares: 1024
-    mem_limit: 8g
-    mem_reservation: 5g
+    cpus: "1.5"
+    cpu_shares: 512
+    mem_limit: 3g
+    mem_reservation: 1g
     healthcheck:
       test:
         [

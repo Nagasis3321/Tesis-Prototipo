@@ -245,7 +245,11 @@ class LLMLingua2Reducer:
         # False = solo filtro token-level (alineado al paper fino / task-agnostic).
         # True activa etapa de documentos (más cerca de LongLLMLingua coarse).
         self.use_context_level_filter = bool(use_context_level_filter)
-        self.force_tokens = list(force_tokens) if force_tokens is not None else ["\n", ".", "?", "!"]
+        self.force_tokens = (
+            list(force_tokens)
+            if force_tokens is not None
+            else ["\n", ".", "?", "!", ":", "$", "-"]
+        )
         self.force_reserve_digit = bool(force_reserve_digit)
         self.device_map = device_map
 

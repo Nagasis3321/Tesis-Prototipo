@@ -230,11 +230,11 @@ def test_pruning_extras_sentences_and_scorer_overlap_path():
 def test_catalog_requires_query_and_default_keep_ratio():
     spec = MethodCatalog.from_file().spec("pruning")
     assert spec.requires_query is True
-    assert spec.default_params["keep_ratio"] == 0.5
+    assert spec.default_params["keep_ratio"] == 0.75
     assert spec.default_params.get("scorer") == "semantic"
     assert spec.default_params.get("backend") == "library"
     assert PruningTechnique.requires_query is True
-    assert PruningTechnique.default_params["keep_ratio"] == 0.5
+    assert PruningTechnique.default_params["keep_ratio"] == 0.75
     assert PruningTechnique.default_params["scorer"] == "semantic"
     assert PruningTechnique.default_params["backend"] == "library"
     assert SCORER_ID == SCORER_SEMANTIC

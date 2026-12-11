@@ -8,7 +8,7 @@ class PruningTechnique(EngineTechnique):
     method_id = "pruning"
     requires_query = True
     default_params = {
-        "keep_ratio": 0.5,
+        "keep_ratio": 0.75,
         "scorer": "semantic",
         "backend": "library",
     }
