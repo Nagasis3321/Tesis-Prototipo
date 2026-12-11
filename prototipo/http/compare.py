@@ -129,6 +129,10 @@ def _llm_ops_from_result(llm: Any) -> dict[str, Any]:
         "cost_claude_cache_usd",
         "llm_http_errors",
         "llm_fallback",
+        "answer_guard",
+        "answer_guard_reason",
+        "answer_guard_warning",
+        "ungrounded_facts",
     ):
         if extras.get(key) is not None:
             out[key] = extras[key]
@@ -1909,7 +1913,7 @@ def _handle_compare_stream_body(
                     labeled.reduced,
                     user_message,
                     technique_id=technique_id,
-                    skip_focus=is_control_technique(technique_id),
+                    skip_focus=True,
                 )
                 prepared_reduced = prepared.reduced
                 compressed_text = prepared.context_sent

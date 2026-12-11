@@ -38,6 +38,7 @@ class PromptParts:
     context: str
     has_context_turn: bool
     history_has_answer: bool
+    history_text: str = ""
 
 
 def _fold(text: str) -> str:
@@ -60,6 +61,7 @@ def prompt_parts(prompt: PackedPrompt) -> PromptParts:
     context = ""
     has_ctx = False
     history_has_answer = False
+    history_chunks: list[str] = []
     for idx, turn in enumerate(messages):
         content = turn.content or ""
         role = getattr(turn, "role", "")
@@ -67,13 +69,16 @@ def prompt_parts(prompt: PackedPrompt) -> PromptParts:
             has_ctx = True
             _, _, rest = content.partition("\n")
             context = (context + "\n" + rest).strip() if context else rest.strip()
-        elif role == "assistant" and idx < last_user_idx and content.strip():
-            history_has_answer = True
+        elif role in {"user", "assistant"} and idx < last_user_idx and content.strip():
+            history_chunks.append(content.strip())
+            if role == "assistant":
+                history_has_answer = True
     return PromptParts(
         question=question,
         context=context,
         has_context_turn=has_ctx,
         history_has_answer=history_has_answer,
+        history_text="\n".join(history_chunks),
     )
 
 
@@ -156,8 +161,110 @@ def pre_llm_guard(prompt: PackedPrompt) -> LlmResult | None:
     return None
 
 
+_MONEY_RE = re.compile(r"\$\s*\d+(?:[.,]\d{3})*(?:[.,]\d{1,2})?")
+_TIME_RE = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
+_PHONE_RE = re.compile(r"\b(?:0800|0376|376\d?)[-\s.]?\d{3,4}[-\s.]?\d{3,4}\b")
+_THOUSANDS_RE = re.compile(r"(?<=\d)[.,](?=\d{3}(?!\d))")
+_ZERO_DEC_RE = re.compile(r"[.,]00\b")
+_DIGIT_SEP_RE = re.compile(r"(?<=\d)[-\s.]+(?=\d)")
+
+
+def _norm_money_str(raw: str) -> str:
+    s = (raw or "").replace("$", "").strip()
+    s = _ZERO_DEC_RE.sub("", s)
+    prev = None
+    while prev != s:
+        prev = s
+        s = _THOUSANDS_RE.sub("", s)
+    return s
+
+
+def _normalize_ref_numbers(text: str) -> str:
+    s = _ZERO_DEC_RE.sub("", text or "")
+    prev = None
+    while prev != s:
+        prev = s
+        s = _THOUSANDS_RE.sub("", s)
+    return s
+
+
+def find_ungrounded_facts(answer: str, reference: str) -> tuple[list[str], int]:
+    """Detecta montos ($), horarios (HH:MM) y teléfonos en `answer` ausentes en `reference`.
+
+    Devuelve `(ungrounded_facts, total_facts_checked)`. Regex puro (<1 ms).
+    Normaliza separadores de miles (`7.500`/`7,500`/`7500`), horarios (`07:00`/`7:00`,
+    y `8:00` frente a `8 a 14` / `8 hs`) y separadores de teléfonos (`0800-555-3672`).
+    """
+    ans = answer or ""
+    ref = reference or ""
+    norm_ref_nums = _normalize_ref_numbers(ref)
+    compact_ref_digits = _DIGIT_SEP_RE.sub("", ref)
+    ref_times = {
+        f"{int(h)}:{m}"
+        for h, m in _TIME_RE.findall(ref)
+    }
+
+    ungrounded: list[str] = []
+    seen_keys: set[str] = set()
+    total = 0
+
+    for match in _MONEY_RE.finditer(ans):
+        raw = match.group(0).strip()
+        norm = _norm_money_str(raw)
+        if not norm:
+            continue
+        key = f"money:{norm}"
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        total += 1
+        if not re.search(rf"(?<!\d){re.escape(norm)}(?!\d)", norm_ref_nums):
+            ungrounded.append(f"money:{raw}")
+
+    for match in _TIME_RE.finditer(ans):
+        h_str, m_str = match.group(1), match.group(2)
+        hh = int(h_str)
+        norm_t = f"{hh}:{m_str}"
+        key = f"time:{norm_t}"
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        total += 1
+        grounded = norm_t in ref_times
+        if not grounded and m_str == "00":
+            grounded = bool(
+                re.search(
+                    rf"\b0?{hh}\s*(?:hs?|horas?|a\s+\d|y\s+\d)\b",
+                    ref,
+                    re.IGNORECASE,
+                )
+            )
+        if not grounded:
+            ungrounded.append(f"time:{match.group(0)}")
+
+    for match in _PHONE_RE.finditer(ans):
+        raw = match.group(0).strip()
+        digits = re.sub(r"\D", "", raw)
+        if len(digits) < 8:
+            continue
+        key = f"phone:{digits}"
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        total += 1
+        variants = {digits}
+        if digits.startswith("0376"):
+            variants.add(digits[1:])
+        elif digits.startswith("376"):
+            variants.add("0" + digits)
+        if not any(v in compact_ref_digits for v in variants):
+            ungrounded.append(f"phone:{raw}")
+
+    return ungrounded, total
+
+
 def post_llm_guard(prompt: PackedPrompt, result: LlmResult) -> LlmResult:
-    """Si la respuesta es un eco de la pregunta, la reemplaza por «no figura»."""
+    """Guarda post-LLM: eco de pregunta y cifras concretas sin respaldo en contexto."""
     if result is None:
         return result
     parts = prompt_parts(prompt)
@@ -166,8 +273,34 @@ def post_llm_guard(prompt: PackedPrompt, result: LlmResult) -> LlmResult:
         return result  # «hola» → «¡Hola!» no es un eco defectuoso
     if not parts.has_context_turn and _is_chitchat(question):
         return result
-    if is_question_echo(result.text or "", question):
+    answer_text = result.text or ""
+    if is_question_echo(answer_text, question):
         return _guard_result(prompt, "question_echo", stage="post_llm", base=result)
+    if parts.has_context_turn and answer_text.strip():
+        reference = "\n".join(
+            chunk for chunk in (parts.context, parts.history_text, question) if chunk
+        )
+        ungrounded, total_facts = find_ungrounded_facts(answer_text, reference)
+        if ungrounded:
+            if total_facts > 0 and len(ungrounded) == total_facts:
+                guarded = _guard_result(
+                    prompt, "ungrounded_facts", stage="post_llm", base=result
+                )
+                guarded.extras["ungrounded_facts"] = ungrounded
+                guarded.extras["ungrounded_original_preview"] = answer_text[:200]
+                return guarded
+            extras: dict[str, Any] = dict(getattr(result, "extras", None) or {})
+            extras["ungrounded_facts"] = ungrounded
+            extras["answer_guard_warning"] = "partial_ungrounded_facts"
+            return LlmResult(
+                text=result.text,
+                tokens_in=result.tokens_in,
+                tokens_out=result.tokens_out,
+                latency_ms=result.latency_ms,
+                model=result.model,
+                provider=result.provider,
+                extras=extras,
+            )
     return result
 
 

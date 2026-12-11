@@ -333,6 +333,7 @@ def build_prompt(
             reduced,
             user_message,
             technique_id=method_id,
+            skip_focus=True,
         )
         prepared_reduced = prepared.reduced
     return IdentityPromptBuilder().build(

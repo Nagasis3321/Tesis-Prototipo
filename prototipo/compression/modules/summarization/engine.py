@@ -1,17 +1,17 @@
-"""Summarization abstractiva query-aware (familia summarize).
+"""Summarization query-aware (familia summarize) — C3 ElMisio.
 
 Proceso teórico (C-RS / tesis):
   1. Recibe chunks ya filtrados (p. ej. top_n=5 del rerank).
   2. Condensa *para esa pregunta* hasta `max_tokens` (default 256).
   3. Emite un único texto condensado hacia S6.
 
-Backends:
-  - `library` (default de tesis): seq2seq abstractivo
-    (`sshleifer/distilbart-cnn-12-6`, override con `model_name`).
-    Genera tokens nuevos → `s5_extractive=false`. Riesgo: alucinación /
-    fusión de trámites (ver NOTES).
-  - `offline`: proxy **extractivo** determinista (NO abstractivo) para CI.
-    Copia oraciones útiles; avisa en warnings/extras.
+Backends (C3 2026-12):
+  - `offline` (**default oficial**): resumen **extractivo** query-aware
+    (oraciones literales, scorer trámite + hechos). Cumple el veredicto
+    C-RS «solo con resumen extractivo». `s5_extractive=true`.
+  - `library` (opcional / experimento): seq2seq abstractivo DistilBART-EN
+    (`sshleifer/distilbart-cnn-12-6`). En español suele degenerar; si pasa,
+    cae al piso extractivo. No es el brazo de campaña.
 
 Si `backend=library` y no hay transformers / pesos en caché local,
 se cae a offline sin descargar nada (salvo `S5_ALLOW_MODEL_DOWNLOAD=1`).
@@ -42,18 +42,26 @@ from prototipo.core.context import Chunk
 _DEFAULT_MODEL = "sshleifer/distilbart-cnn-12-6"
 
 
+def _as_bool(value: object, default: bool = False) -> bool:
+    if value is None or value == "":
+        return default
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in {"1", "true", "yes", "si", "sí", "on"}
+
+
 class SummarizationEngine:
-    """Condensación query-aware. Library = abstractivo; offline = proxy extractivo."""
+    """Condensación query-aware. Default C3 = extractivo; library = abstractivo opcional."""
 
     method_id = "summarization"
     family = FAMILY_SUMMARIZE
-    unit = UNIT_TOKEN  # abstractivo genera tokens; offline reescribe unit en stamp
-    extractive = False
+    unit = UNIT_SENTENCE  # camino oficial extractivo; library reescribe a token
+    extractive = True
 
     def apply(self, inp: TechniqueInput) -> TechniqueOutput:
-        # Paso 0: presupuesto y backend (tesis: library; CI: offline o fallback).
+        # Paso 0: presupuesto y backend (tesis C3: offline extractivo).
         max_tokens = max(1, inp.param_int("max_tokens", 256))
-        backend = inp.param_str("backend", BACKEND_LIBRARY).lower()
+        backend = inp.param_str("backend", BACKEND_OFFLINE).lower()
         model_name = inp.param_str("model_name", _DEFAULT_MODEL)
 
         if backend == BACKEND_LIBRARY:
@@ -178,27 +186,30 @@ class SummarizationEngine:
         *,
         max_tokens: int,
         scorer_override: str | None = None,
-        prefer_facts: bool = False,
+        prefer_facts: bool | None = None,
     ) -> TechniqueOutput:
-        """Proxy CI / piso post-degenerado: extractivo determinista. NO abstractivo."""
-        scorer_param = scorer_override or inp.param_str("scorer", "overlap")
+        """Resumen extractivo oficial (C3) / piso post-degenerado abstractivo."""
+        scorer_param = scorer_override or inp.param_str("scorer", "tramite")
+        if prefer_facts is None:
+            prefer_facts = _as_bool(inp.params.get("prefer_facts"), True)
         score_fn = resolve_scorer(scorer_param)
         # 1. Oraciones del top-k + score query-aware (mismo criterio léxico que RECOMP).
         items = sentences_from_chunks(inp.chunks, inp.query_text, score_fn)
         extras_base = {
             "tokens_in": count_tokens(inp.origin_text),
             "max_tokens": max_tokens,
-            "mode": "offline_proxy_not_abstractive",
+            "mode": "extractive_query_aware",
             "abstractive": False,
             "scorer": resolved_scorer_name(scorer_param),
             "prefer_facts": bool(prefer_facts),
             "sentences_in": len(items),
             "hallucination_risk": False,
             "library_fallback": False,
+            "thesis_path": "extractive_c3",
         }
         not_abs = (
-            f"{inp.method_id}: backend=offline — proxy extractivo determinista; "
-            "NO es condensación abstractiva (sin BART/mT5)"
+            f"{inp.method_id}: backend=offline — resumen extractivo query-aware "
+            "(C3 ElMisio); NO es condensación abstractiva DistilBART/BART"
         )
 
         if not items:
@@ -220,7 +231,7 @@ class SummarizationEngine:
             items,
             max_tokens,
             query=inp.query_text,
-            prefer_facts=prefer_facts,
+            prefer_facts=bool(prefer_facts),
         )
         text = " ".join(item.text.strip() for item in kept if item.text.strip())
         used = count_tokens(text)
@@ -232,7 +243,7 @@ class SummarizationEngine:
                 score=1.0,
                 metadata={
                     "source_ids": [c.id for c in inp.chunks],
-                    "mode": "offline_proxy_not_abstractive",
+                    "mode": "extractive_query_aware",
                 },
             )
         ] if text else []
@@ -383,24 +394,27 @@ def _pack_useful(
     query: str = "",
     prefer_facts: bool = False,
 ) -> list[SentenceUnit]:
-    """Copia oraciones con score>0 hasta el tope; si todas son 0, toma las top por orden.
+    """Empaca oraciones por score efectivo (score + boost de hechos) hasta max_tokens.
 
-    Con `prefer_facts` (piso post-degenerado) prioriza montos/horarios/sedes
-    cuando la pregunta los pide, sin cambiar el presupuesto `max_tokens`.
+    Evalúa `effective_score = s.score + _fact_pack_boost(...)` sobre TODOS los
+    items (no descarta `score == 0.0` antes del boost, para no perder montos,
+    horarios o teléfonos que no repiten palabras de la pregunta). Si tras
+    empacar las oraciones con score efectivo > 0 sobra presupuesto, rellena en
+    orden original (`s.order`) sin exceder `max_tokens`.
     """
-    useful = [item for item in items if item.score > 0.0]
-    pool = useful if useful else list(items)
-
-    def rank_key(s: SentenceUnit) -> tuple[float, int]:
-        return (
+    scored = [
+        (
             -(s.score + _fact_pack_boost(s.text, query, prefer_facts=prefer_facts)),
             s.order,
+            s,
         )
+        for s in items
+    ]
+    scored.sort(key=lambda row: (row[0], row[1]))
 
-    ranked = sorted(pool, key=rank_key)
     kept: list[SentenceUnit] = []
     used = 0
-    for item in ranked:
+    for _neg_score, _order, item in scored:
         cost = count_tokens(item.text)
         if kept and used + cost > max_tokens:
             continue
@@ -408,8 +422,8 @@ def _pack_useful(
         used += cost
         if used >= max_tokens:
             break
-    if not kept and ranked:
-        kept = [ranked[0]]
+    if not kept and scored:
+        kept = [scored[0][2]]
     # Orden de aparición original en el condensado (legibilidad; no es rebuild de chunks).
     return sorted(kept, key=lambda s: s.order)
 

@@ -1,4 +1,4 @@
-"""Summarization abstractiva (desacoplada de RECOMP) y secuencia C-RS."""
+"""Summarization extractiva C3 (desacoplada de RECOMP) y secuencia C-RS."""
 
 import pytest
 
@@ -83,8 +83,9 @@ def test_catalog_defaults_and_not_recomp_alias():
     spec = catalog.spec("summarization")
     assert spec.requires_query is True
     assert spec.default_params["max_tokens"] == 256
-    assert spec.default_params["backend"] == "library"
+    assert spec.default_params["backend"] == "offline"
     technique = catalog.build("summarization")
+    assert technique.default_params["backend"] == "offline"
     assert isinstance(technique, SummarizationTechnique)
     assert not isinstance(technique, RecompTechnique)
     assert technique.engine_cls is SummarizationEngine
@@ -108,10 +109,11 @@ def test_offline_proxy_is_extractive_not_abstractive():
     out = _engine(max_tokens=40, backend="offline")
     assert out.extras["family"] == FAMILY_SUMMARIZE
     assert out.extras["extractive"] is True
-    assert out.extras["mode"] == "offline_proxy_not_abstractive"
+    assert out.extras["mode"] == "extractive_query_aware"
     assert out.extras["abstractive"] is False
     assert out.extras["hallucination_risk"] is False
     assert out.extras["backend"] == BACKEND_OFFLINE
+    assert out.extras.get("thesis_path") == "extractive_c3"
     assert any("NO es condensación abstractiva" in w for w in out.warnings)
     meta = out.chunks[0].metadata
     assert meta[META_FAMILY] == FAMILY_SUMMARIZE
@@ -119,6 +121,13 @@ def test_offline_proxy_is_extractive_not_abstractive():
     assert meta[META_METHOD] == "summarization"
     assert meta[META_BACKEND] == BACKEND_OFFLINE
     assert count_tokens(joined_text(out.chunks)) <= 48
+
+
+def test_default_backend_is_extractive_c3():
+    out = _engine(max_tokens=40)
+    assert out.extras["backend"] == BACKEND_OFFLINE
+    assert out.extras["extractive"] is True
+    assert out.extras["mode"] == "extractive_query_aware"
 
 
 def test_max_tokens_respected_offline():
@@ -139,7 +148,7 @@ def test_library_skips_or_runs_when_model_available():
         assert count_tokens(joined_text(out.chunks)) <= 48
     else:
         assert out.extras.get("library_fallback") is True
-        assert out.extras["mode"] == "offline_proxy_not_abstractive"
+        assert out.extras["mode"] == "extractive_query_aware"
         assert any("fallback offline" in w for w in out.warnings)
         pytest.skip("modelo DistilBART no disponible en caché local")
 
@@ -150,13 +159,12 @@ def test_crs_yaml_order_top_n_and_max_tokens():
     assert [step.method for step in spec.steps] == ["rerank", "summarization"]
     assert spec.steps[0].params.get("top_n") == 5
     assert spec.steps[1].params.get("max_tokens") == 256
-    assert spec.steps[1].params.get("backend") == "library"
+    assert spec.steps[1].params.get("backend") == "offline"
 
 
 def test_crs_sequence_runs_and_respects_budget():
     origin = "\n\n".join(item["text"] for item in CANDIDATES)
-    # Forzar offline en el 2.º paso vía secuencia ya fijada a library:
-    # el engine cae a offline sin pesos; igual debe comprimir ≤256.
+    # C-RS oficial: summarization extractiva ≤256.
     reduced = run_compression_sequence(
         "rerank_then_summarization",
         user_message=QUESTION,
@@ -170,3 +178,33 @@ def test_crs_sequence_runs_and_respects_budget():
     assert len(reduced.params["steps"]) == 2
     # Rerank dejó ≤5; el resumen emite un condensado (summary o fallback).
     assert reduced.chunks
+
+
+def test_pack_useful_keeps_zero_score_fact_sentences_and_fills_budget():
+    """Oraciones con score==0.0 (p.ej. 'o Costo: $7,500.') no se descartan antes del boost."""
+    chunks = [
+        Chunk(
+            id="dni_cost",
+            text=(
+                "Trámite de DNI en el Registro de las Personas de Posadas. "
+                "o Costo: $7,500. "
+                "Se abona en efectivo o transferencia en la delegación. "
+                "Presentar acta de nacimiento actualizada si corresponde. "
+                "El comprobante de pago debe conservarse hasta la entrega."
+            ),
+        )
+    ]
+    out = _engine(
+        chunks=chunks,
+        query=UserMessage(text="¿Cuánto sale el DNI?"),
+        max_tokens=256,
+        backend="offline",
+        scorer="tramite",
+        prefer_facts=True,
+    )
+    text = joined_text(out.chunks)
+    assert "$7,500" in text
+    # Aprovecha el presupuesto rellenando en orden original (no corta en 1 sola oración).
+    assert "comprobante de pago" in text
+    assert count_tokens(text) <= 256
+

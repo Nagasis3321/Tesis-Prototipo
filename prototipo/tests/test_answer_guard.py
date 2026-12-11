@@ -6,6 +6,7 @@ from prototipo.core.context import ChatTurn, LlmResult, PackedPrompt
 from prototipo.generation.answer_guard import (
     NO_FIGURA_ANSWER,
     context_is_unusable,
+    find_ungrounded_facts,
     guarded_complete,
     is_question_echo,
     post_llm_guard,
@@ -108,3 +109,50 @@ def test_echo_detection_is_fuzzy_but_not_greedy():
 def test_post_guard_passthrough_normal_answer():
     res = LlmResult(text="Cuesta $20,460.", extras={})
     assert post_llm_guard(_prompt(Q, GOOD_CTX), res) is res
+
+
+def test_find_ungrounded_facts_normalizes_money_time_and_phone():
+    ctx = (
+        "RENAPER Posadas. Costo: $7,500. Horario: 07:00 a 13:45 hs. "
+        "Llamá al 0800-555-3672 o WhatsApp 3764 580100."
+    )
+    # Variantes equivalentes deben pasar sin falsos positivos.
+    ans_ok = (
+        "El trámite sale $7.500 (también expresado $7500). "
+        "Atienden de 7:00 a 13:45. Teléfonos: 0800 555 3672 y 03764-580100."
+    )
+    ungrounded, total = find_ungrounded_facts(ans_ok, ctx)
+    assert ungrounded == []
+    assert total >= 5
+
+
+def test_post_guard_replaces_all_ungrounded_hallucinated_facts():
+    ctx = "Hospital Madariaga Posadas. Turnos por ALEGRAMED en Av. Marconi 3736."
+    llm = _CountingLlm("El costo es $15.000 y atienden de 09:30 a 17:30 al 0800-999-1234.")
+    out = guarded_complete(llm, _prompt("¿Cuánto sale el turno en Madariaga?", ctx))
+    assert out.text == NO_FIGURA_ANSWER
+    assert out.extras["answer_guard"] == "post_llm"
+    assert out.extras["answer_guard_reason"] == "ungrounded_facts"
+    assert len(out.extras["ungrounded_facts"]) == 4
+
+
+def test_post_guard_marks_partial_ungrounded_without_destroying_valid_answer():
+    ctx = "Licencia 1 año: $20,460. Renovación con DNI."
+    res = LlmResult(text="La licencia sale $20.460 por 1 año y $99.999 por 10 años.", extras={})
+    out = post_llm_guard(_prompt(Q, ctx), res)
+    assert out.text == res.text
+    assert out.extras["answer_guard_warning"] == "partial_ungrounded_facts"
+    assert out.extras["ungrounded_facts"] == ["money:$99.999"]
+
+
+def test_post_guard_respects_facts_present_in_history():
+    hist = [
+        ChatTurn(role="user", content="¿Cuánto sale el DNI?"),
+        ChatTurn(role="assistant", content="El DNI común cuesta $7,500."),
+    ]
+    ctx = "RENAPER Posadas atiende de lunes a viernes."
+    res = LlmResult(text="Como te comenté, sale $7.500 y se tramita en RENAPER.", extras={})
+    out = post_llm_guard(_prompt("¿Y dónde lo pago?", ctx, hist), res)
+    assert out is res
+    assert "ungrounded_facts" not in (out.extras or {})
+

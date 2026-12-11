@@ -237,7 +237,7 @@ def _call_labeled_api(
             labeled.reduced,
             user_message,
             technique_id=labeled.technique_id,
-            skip_focus=is_control_technique(labeled.technique_id),
+            skip_focus=True,
         )
         reduced = prepared.reduced
     prompt = prompt_builder.build(
