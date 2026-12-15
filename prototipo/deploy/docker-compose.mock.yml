@@ -1,0 +1,58 @@
+# Stack liviano para diseñar prototipo/web con backend mockeado (:8000) y sin modelos/DB.
+# Uso directo:
+#   docker compose -f prototipo/deploy/docker-compose.mock.yml up
+# O mediante:
+#   .\scripts\dev_mock.ps1
+
+services:
+  api:
+    image: python:3.12-slim
+    container_name: ELMISIO-MOCK-API
+    hostname: api
+    working_dir: /app
+    volumes:
+      - ../../:/app
+    environment:
+      - MOCK_HOST=0.0.0.0
+      - MOCK_PORT=8000
+      - MOCK_DELAY_MS=${MOCK_DELAY_MS:-0}
+      - PYTHONUNBUFFERED=1
+    ports:
+      - "8000:8000"
+    command: ["python", "-m", "prototipo.mock_api"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=2)",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 2s
+    restart: unless-stopped
+
+  web-dev:
+    image: node:22-bookworm-slim
+    container_name: ELMISIO-TESIS-FRONTEND-DEV
+    hostname: ELMISIO-TESIS-FRONTEND-DEV
+    working_dir: /src
+    volumes:
+      - ../web:/src
+      - web-dev-node-modules:/src/node_modules
+    ports:
+      - "4300:4300"
+    command:
+      - sh
+      - -c
+      - "if [ ! -d node_modules/@angular ]; then npm install; fi && npx ng serve --host 0.0.0.0 --port 4300 --poll 2000 --proxy-config proxy.conf.docker.json"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  web-dev-node-modules:
+    name: ELMISIO-TESIS-web-dev-node-modules

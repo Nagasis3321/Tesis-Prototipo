@@ -13,7 +13,7 @@ import { Router, RouterLink } from "@angular/router";
 import { ChatService } from "../../chat.service";
 import { FALLBACK_CATALOG } from "../../data/fallback-catalog";
 import { FALLBACK_PROMPTS } from "../../data/fallback-prompts";
-import { PromptsCatalog } from "../../prompt-catalog";
+import { PromptModel, PromptsCatalog } from "../../prompt-catalog";
 import {
   AnswerLabel,
   CatalogResponse,
@@ -213,7 +213,20 @@ export class ChatViewComponent implements OnInit {
       next: (body: unknown) => {
         const data = body as PromptsCatalog;
         if (data?.topics?.length && data?.questions?.length) {
-          this.prompts = data;
+          const catByTopic = new Map(data.topics.map((t) => [t.id, t.category]));
+          const rawQuestions = data.questions as Array<
+            Partial<PromptModel> & { question?: string; topic?: string }
+          >;
+          this.prompts = {
+            ...data,
+            questions: rawQuestions.map((q) => ({
+              id: q.id ?? "",
+              category: q.category || (q.topic ? catByTopic.get(q.topic) ?? "" : ""),
+              difficulty: q.difficulty ?? "",
+              prompt: q.prompt || q.question || "",
+              source: q.source ?? "campaign",
+            })),
+          };
         }
       },
       error: () => (this.prompts = FALLBACK_PROMPTS),

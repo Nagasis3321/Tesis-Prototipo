@@ -1,0 +1,97 @@
+<section class="welcome">
+  <div class="inner">
+    <header class="hero">
+      <div class="logos" aria-hidden="true">
+        <img class="logo uni" src="assets/ugd-logo.jpg" width="76" height="76" alt="" />
+      </div>
+      <p class="kicker">Universidad Gastón Dachary · Ingeniería en Informática</p>
+      <h1>Ayudanos a evaluar a ElMisio</h1>
+      <p class="thesis">
+        Trabajo Final de Carrera: comparación de estrategias de reducción de tokens en
+        ChatBots basados en LLM con RAG.
+      </p>
+    </header>
+
+    <div class="card summary">
+      <h2>¿Qué vas a hacer en esta sesión?</h2>
+      <ul class="points">
+        <li>
+          <strong>~5 a 8 minutos:</strong> completás un registro breve y realizás 10
+          consultas guiadas sobre trámites de Misiones.
+        </li>
+        <li>
+          <strong>Elección a ciegas:</strong> por cada pregunta leés 3 respuestas, elegís
+          la que más te sirva y marcás dos valoraciones cortas.
+        </li>
+        <li>
+          <strong>Tus datos:</strong> pedimos nombre, correo y DNI únicamente para evitar
+          registros duplicados y permitirte retomar si cerrás la pestaña.
+        </li>
+      </ul>
+    </div>
+
+    @if (hasRecognized()) {
+    <div class="card entry-card">
+      <p class="entry-kicker">Registro detectado en este dispositivo</p>
+      <p class="entry-who">{{ recognizedLabel() }}</p>
+      <div class="actions">
+        <button type="button" class="cta primary" (click)="continueRecognized()">
+          {{ recognizedCanChat() ? "Continuar evaluación" : "Completar registro" }}
+        </button>
+        <button type="button" class="cta secondary" (click)="startNewRegistration()">
+          Iniciar evaluación nueva
+        </button>
+      </div>
+      <button type="button" class="text-link" (click)="openLogin()">
+        Continuar como otra persona
+      </button>
+    </div>
+    } @else {
+    <div class="actions-box">
+      @if (detecting()) {
+      <p class="detecting" role="status">Buscando un registro previo en este dispositivo…</p>
+      }
+      <div class="actions">
+        <button type="button" class="cta primary" (click)="startNewRegistration()">
+          Iniciar evaluación nueva
+        </button>
+        <button type="button" class="cta secondary" (click)="openLogin()">
+          Continuar evaluación
+        </button>
+      </div>
+    </div>
+    }
+
+    <p class="footnote">
+      Participación voluntaria para mayores de 18 años · Uso exclusivamente académico.
+    </p>
+  </div>
+</section>
+
+@if (loginOpen) {
+<div class="overlay" (click)="closeLogin()">
+  <div class="dialog" role="dialog" aria-labelledby="inicio-login-title" aria-modal="true"
+    (click)="$event.stopPropagation()">
+    <header>
+      <h2 id="inicio-login-title">Continuar evaluación</h2>
+      <button type="button" class="x" (click)="closeLogin()" aria-label="Cerrar">×</button>
+    </header>
+    <p class="dialog-lead">
+      Ingresá el DNI con el que realizaste el registro para continuar con tu sesión.
+    </p>
+    <label class="field">
+      <span>DNI</span>
+      <input name="loginDni" [ngModel]="loginDni" (ngModelChange)="onLoginDniInput($event)"
+        (keyup.enter)="submitLoginDni()" inputmode="numeric" autocomplete="off" maxlength="10"
+        placeholder="Ej: 40.123.456" />
+    </label>
+    @if (loginError) {
+    <p class="err">{{ loginError }}</p>
+    }
+    <button type="button" class="cta primary full" [disabled]="loginBusy || !loginDniReady()"
+      (click)="submitLoginDni()">
+      {{ loginBusy ? "Buscando…" : "Continuar" }}
+    </button>
+  </div>
+</div>
+}

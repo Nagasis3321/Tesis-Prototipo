@@ -3,13 +3,15 @@
   <app-page-frame
     kicker="Paso 2"
     title="Chat"
-    lead="Acá podrás ingresar preguntas sobre los diferentes trámites de los organismos de Misiones, a lo cual el ChatBot te generará 3 respuestas distintas y podrás elegir cuál es la mejor. Una vez que completes 10 preguntas o más, podrás finalizar la prueba."
+    lead="Envíe cada consulta asignada y elija la mejor entre tres respuestas. Al completar 10 consultas podrá finalizar."
     [fill]="true"
     [collapsibleHeader]="true"
+    [inlineKicker]="true"
+    [hideLeadMobile]="session.messages().length > 0"
   >
     <div actions class="step-actions" data-tour="counter">
       @if (goldComplete()) {
-        <a class="btn btn-accent" routerLink="/participante/resumen">Continuar al resumen</a>
+        <a class="btn btn-accent summary-cta" routerLink="/participante/resumen">Ir al resumen →</a>
       } @else {
         <span class="gold-count">Consulta {{ goldDone() + 1 }} de {{ goldTotal() }}</span>
       }
@@ -28,11 +30,8 @@
                 [disabled]="!answeredPair($index) || busy || loadingOptions || modalOpen"
                 (click)="openReview($index)"
               >
-                <p class="who">Vos</p>
+                <p class="who">Usted</p>
                 <p class="body">{{ msg.content }}</p>
-                @if (answeredPair($index)) {
-                  <p class="hint">Tocá para ver las opciones y cambiar tu elección</p>
-                }
               </button>
             </div>
           } @else if (msg.mode === "simple" || !msg.options?.length) {
@@ -40,7 +39,7 @@
               <div class="bubble">
                 <p class="who">ElMisio</p>
                 <div class="body rich">
-                  <app-answer-rich-text [text]="displayAnswer(msg.content)" />
+                  <app-answer-rich-text [text]="displayAnswer(msg.content)" [showFacts]="false" />
                 </div>
               </div>
             </div>
@@ -48,22 +47,29 @@
             <div class="row">
               <div class="pack" [class.reviewable]="!!msg.choice">
                 <div class="pack-bar">
-                  <p class="who">Respuesta elegida</p>
+                  <p class="who">
+                    ElMisio
+                    @if (msg.choice) {
+                      ·
+                      <span class="picked-ref" [attr.data-choice]="msg.choice">
+                        Opción {{ msg.choice }}
+                      </span>
+                    }
+                  </p>
                   @if (msg.choice) {
-                    <button type="button" class="link" (click)="openReview($index); $event.stopPropagation()">
+                    <button
+                      type="button"
+                      class="link"
+                      [disabled]="busy || loadingOptions || modalOpen"
+                      (click)="openReview($index)"
+                    >
                       Cambiar elección
                     </button>
                   }
                 </div>
-                <button
-                  type="button"
-                  class="choice on review-hit"
-                  [disabled]="busy || loadingOptions || modalOpen"
-                  (click)="openReview($index)"
-                >
-                  <span class="tag">Opción {{ msg.choice || "—" }} · elegida</span>
-                  <app-answer-rich-text [text]="displayAnswer(msg.content)" />
-                </button>
+                <div class="pack-body">
+                  <app-answer-rich-text [text]="displayAnswer(msg.content)" [showFacts]="false" />
+                </div>
               </div>
             </div>
           }
@@ -73,10 +79,10 @@
           <div class="guide inline" data-tour="pending-choice">
             <div class="callout">
               <p>
-                <strong>Te falta elegir y calificar.</strong>
+                <strong>Falta elegir y calificar.</strong>
                 Ya hay 3 respuestas para
                 «{{ pendingTrial.question }}».
-                Abrílas, elegí una opción y completá utilidad/completitud antes de seguir preguntando.
+                Ábralas, elija una opción y complete utilidad y completitud antes de continuar.
               </p>
               <span class="arrow" aria-hidden="true">↓</span>
             </div>
@@ -87,7 +93,7 @@
         } @else if (lastIsPending() && !loadingOptions && !modalOpen) {
           <div class="guide inline" data-tour="retry">
             <div class="callout">
-              <p><strong>Las respuestas no llegaron.</strong> Reintentá sin mandar otra consulta.</p>
+              <p><strong>Las respuestas no llegaron.</strong> Reintente sin enviar otra consulta.</p>
               <span class="arrow" aria-hidden="true">↓</span>
             </div>
             <button type="button" class="ask" (click)="retryPending()">Reintentar</button>
@@ -97,37 +103,16 @@
         @if (assigning) {
           <div class="guide" data-tour="assigning" [class.inline]="session.messages().length">
             <div class="callout">
-              <p><strong>Preparando tus consultas.</strong> En un momento aparece la primera de las 10 asignadas.</p>
+              <p><strong>Preparando sus consultas.</strong> En un momento aparecerá la primera de las 10 asignadas.</p>
             </div>
-          </div>
-        }
-
-        @if (showGuide() && requiredPrompt()) {
-          <div class="guide" data-tour="guide" [class.inline]="session.messages().length">
-            <div class="callout">
-              <p>
-                <strong>Consulta {{ goldDone() + 1 }} de {{ goldTotal() }}.</strong>
-                Enviá esta o abrí las consultas sugeridas abajo. Después elegís entre tres respuestas.
-              </p>
-              <span class="arrow" aria-hidden="true">↓</span>
-            </div>
-            <button type="button" class="ask" (click)="sendGuided()" [disabled]="busy || loadingOptions || assigning || !!pendingTrial">{{ requiredPrompt() }}</button>
           </div>
         }
 
         @if (goldComplete() && session.turns().length >= goldTotal() && !loadingOptions && !modalOpen) {
           <p class="unlocked" data-tour="unlocked">
-            Ya cumpliste las 10 consultas asignadas. Podés escribir una propia o usar las consultas sugeridas para seguir comparando técnicas.
+            Completó las 10 consultas asignadas. Puede escribir una consulta propia, usar las
+            opciones de abajo o continuar al resumen.
           </p>
-          @if (extraPrompts().length) {
-            <div class="extras" data-tour="extras">
-              @for (prompt of extraPrompts(); track prompt) {
-                <button type="button" class="chip" (click)="askFromCatalog(prompt)" [disabled]="busy || loadingOptions || !!pendingTrial">
-                  {{ prompt }}
-                </button>
-              }
-            </div>
-          }
         }
       </main>
 
@@ -135,47 +120,83 @@
         <p class="err">{{ error }}</p>
       }
 
-      <div class="helpers">
-        <button
-          type="button"
-          class="helper mosaic"
-          data-tour="helper-topics"
-          (click)="openTopics()"
-          [disabled]="busy || loadingOptions || modalOpen || !!pendingTrial"
-        >
-          Temas por los que podés preguntar
-        </button>
-        <button
-          type="button"
-          class="helper bank"
-          data-tour="helper-bank"
-          (click)="openModels()"
-          [disabled]="busy || loadingOptions || modalOpen || !!pendingTrial"
-        >
-          Consultas que podés hacer
-        </button>
-      </div>
+      @if (showGuide() && requiredPrompt()) {
+        <div class="assigned-dock" data-tour="guide">
+          @if (!session.messages().length) {
+            <div class="assigned-callout">
+              <div class="callout">
+                <p>
+                  <strong>Consulta asignada.</strong>
+                  Presione <strong>Enviar</strong> para generar las tres respuestas.
+                </p>
+              </div>
+              <span class="arrow assigned-arrow" aria-hidden="true">↓</span>
+            </div>
+          }
+          <div class="composer assigned-composer">
+            <div
+              class="assigned-input"
+              role="textbox"
+              aria-readonly="true"
+              aria-label="Consulta asignada"
+            >
+              {{ requiredPrompt() }}
+            </div>
+            <button
+              class="btn btn-accent"
+              type="button"
+              (click)="sendGuided()"
+              [disabled]="busy || loadingOptions || assigning || !!pendingTrial"
+            >
+              Enviar
+            </button>
+          </div>
+        </div>
+      }
 
-      <form class="composer" (ngSubmit)="send()">
-        <textarea
-          #draftBox
-          name="draft"
-          data-tour="composer-draft"
-          [(ngModel)]="draft"
-          rows="1"
-          [placeholder]="pendingTrial ? 'Primero elegí una de las 3 respuestas…' : awaitingGold() ? 'Usá el botón de la consulta asignada' : 'Escribí tu propia pregunta…'"
-          [disabled]="busy || loadingOptions || awaitingGold() || !!pendingTrial"
-          (keydown)="onComposerKey($event)"
-        ></textarea>
-        <button
-          class="btn btn-accent"
-          type="submit"
-          data-tour="composer-send"
-          [disabled]="busy || loadingOptions || awaitingGold() || !!pendingTrial || !draft.trim()"
-        >
-          Enviar
-        </button>
-      </form>
+      @if (goldComplete()) {
+        <div class="helpers">
+          <button
+            type="button"
+            class="helper mosaic"
+            data-tour="helper-topics"
+            (click)="openTopics()"
+            [disabled]="busy || loadingOptions || modalOpen || !!pendingTrial"
+          >
+            Temas disponibles
+          </button>
+          <button
+            type="button"
+            class="helper bank"
+            data-tour="helper-bank"
+            (click)="openModels()"
+            [disabled]="busy || loadingOptions || modalOpen || !!pendingTrial"
+          >
+            Consultas sugeridas
+          </button>
+        </div>
+
+        <form class="composer" (ngSubmit)="send()">
+          <textarea
+            #draftBox
+            name="draft"
+            data-tour="composer-draft"
+            [(ngModel)]="draft"
+            rows="1"
+            [placeholder]="pendingTrial ? 'Primero elija una de las 3 respuestas…' : 'Escriba su propia consulta…'"
+            [disabled]="busy || loadingOptions || !!pendingTrial"
+            (keydown)="onComposerKey($event)"
+          ></textarea>
+          <button
+            class="btn btn-accent"
+            type="submit"
+            data-tour="composer-send"
+            [disabled]="busy || loadingOptions || !!pendingTrial || !draft.trim()"
+          >
+            Enviar
+          </button>
+        </form>
+      }
     </div>
   </app-page-frame>
 </div>
@@ -188,7 +209,7 @@
   [error]="optionsError"
   [busyQueue]="optionsBusyQueue"
   [picked]="picked"
-  [closable]="true"
+  [closable]="reviewing"
   [reviewing]="reviewing"
   [seedUtilidad]="seedUtilidad"
   [seedCompletitud]="seedCompletitud"

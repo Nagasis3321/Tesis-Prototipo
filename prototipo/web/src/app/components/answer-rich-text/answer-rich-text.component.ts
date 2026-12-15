@@ -5,7 +5,7 @@ import { extractFacts, parseAnswer, RichBlock } from "../../answer-highlight";
   selector: "app-answer-rich-text",
   standalone: true,
   template: `
-    @if (facts.length) {
+    @if (showFacts && facts.length) {
       <ul class="facts">
         @for (fact of facts; track fact) {
           <li>{{ fact }}</li>
@@ -98,6 +98,7 @@ import { extractFacts, parseAnswer, RichBlock } from "../../answer-highlight";
   `,
 })
 export class AnswerRichTextComponent {
+  @Input() showFacts = true;
   @Input() set text(value: string) {
     this.blocks = parseAnswer(value || "");
     this.facts = extractFacts(value || "");

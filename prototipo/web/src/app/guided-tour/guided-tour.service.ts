@@ -76,11 +76,6 @@ export class GuidedTourService {
       this.suggest.set(false);
       return;
     }
-    // Usuarios nuevos o sin remember: resalte hasta que abran la guía una vez.
-    if (!this.isNewUser()) {
-      this.suggest.set(false);
-      return;
-    }
     const state = this.loadState();
     if (state.dismissed[view]) {
       this.suggest.set(false);

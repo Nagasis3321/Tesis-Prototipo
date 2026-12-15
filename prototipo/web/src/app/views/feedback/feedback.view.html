@@ -2,127 +2,145 @@
   <app-participant-progress current="feedback" />
   <app-page-frame
     kicker="Paso 4"
-    title="Cierre de la sesión"
-    lead="Acá ves tu sesión y el pantallazo del corte completo, actualizado al momento."
+    title="Cierre"
+    [inlineKicker]="true"
+    [lead]="saved ? 'Evaluación registrada. Puede consultar los resultados del estudio o volver al inicio.' : 'Por favor, complete la valoración general de su experiencia para finalizar la evaluación. Sus respuestas se emplean con fines académicos para analizar el desempeño del asistente.'"
     [wide]="true"
     [collapsibleHeader]="true"
   >
-    <div actions>
-      <a class="btn" routerLink="/participante/resumen">Volver al resumen</a>
-      <span
-        class="finish-wrap"
-        data-tour="finish"
-        [class.blocked]="!overall"
-        [attr.title]="!overall ? 'Responde las preguntas de cierre de esta página para poder terminar el test y guardar tus respuestas' : null"
-      >
-        <button type="button" class="btn btn-accent" [disabled]="!overall" (click)="save()">
-          Finalizar test
-        </button>
-        @if (!overall) {
-          <span class="finish-tip" role="tooltip">
-            Responde las preguntas de cierre de esta página para poder terminar el test y guardar tus respuestas
-          </span>
-        }
-      </span>
-    </div>
+    <div actions></div>
 
     <div class="stack">
-      <section class="block close">
-        <header class="block-head">
-          <h2>Cerrar el caso</h2>
-          <p>Sin este envío la sesión queda incompleta y se puede excluir del corte.</p>
-        </header>
-        <div class="panel" data-tour="scale">
-          <p class="note">¿Qué tan útil te resultó el asistente en esta sesión?</p>
-          <div class="scale" style="margin-top: 0.5rem">
-            @for (n of [1, 2, 3, 4, 5]; track n) {
-              <button type="button" [class.on]="overall === n" (click)="setOverall(n)">{{ n }}</button>
-            }
+      @if (!saved) {
+        <section class="block close-card">
+          <div class="form-section">
+            <h2 class="section-title">Calificación general</h2>
+            <div class="panel" data-tour="scale">
+              <p class="note">¿Qué tan útil le resultó el asistente en esta sesión?</p>
+              <div class="scale-row">
+                <div class="scale">
+                  @for (n of [1, 2, 3, 4, 5]; track n) {
+                    <button type="button" [class.on]="overall === n" (click)="setOverall(n)">{{ n }}</button>
+                  }
+                </div>
+                <div class="scale-ends" aria-hidden="true">
+                  <span>1 · Poco útil</span>
+                  <span>5 · Muy útil</span>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-        <div data-tour="fields">
-        <label class="field">
-          <span>Qué falló</span>
-          <textarea name="failed" [(ngModel)]="failed"></textarea>
-        </label>
-        <label class="field">
-          <span>Qué faltó</span>
-          <textarea name="missing" [(ngModel)]="missing"></textarea>
-        </label>
-        <label class="field">
-          <span>Comentario</span>
-          <textarea name="comment" [(ngModel)]="comment"></textarea>
-        </label>
-        </div>
-        @if (saved) {
-          <p class="thanks-complete">Sesión marcada como completa. Gracias.</p>
-        }
-      </section>
 
-      <section class="block" data-tour="results">
-        <header class="block-head">
-          <h2>Resultados del corte</h2>
-          <p>
-            Primero el pantallazo de todos los participantes válidos; después tu sesión en
-            particular.
-          </p>
-        </header>
+          <div class="form-section">
+            <h2 class="section-title">Observaciones (opcional)</h2>
+            <div class="close-fields" data-tour="fields">
+              <label class="field">
+                <span>¿Detectó algún error o respuesta incorrecta?</span>
+                <textarea name="failed" [(ngModel)]="failed" placeholder="Ej.: respuestas incorrectas, demoras o errores visuales..."></textarea>
+              </label>
+              <label class="field">
+                <span>¿Considera que faltó información importante?</span>
+                <textarea name="missing" [(ngModel)]="missing" placeholder="Ej.: requisitos, horarios o pasos que esperaba ver..."></textarea>
+              </label>
+              <label class="field">
+                <span>Comentarios o sugerencias adicionales</span>
+                <textarea name="comment" [(ngModel)]="comment" placeholder="Cualquier observación sobre el asistente o la evaluación..."></textarea>
+              </label>
+            </div>
+          </div>
 
-        <div class="scope-tabs" role="tablist" aria-label="Alcance de resultados">
-          <button
-            type="button"
-            role="tab"
-            class="scope-tab"
-            [class.on]="scope === 'global'"
-            [attr.aria-selected]="scope === 'global'"
-            (click)="setScope('global')"
-          >
-            Resultados globales
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class="scope-tab"
-            [class.on]="scope === 'individual'"
-            [attr.aria-selected]="scope === 'individual'"
-            (click)="setScope('individual')"
-          >
-            Resultados individuales
-          </button>
-        </div>
+          <footer class="close-footer">
+            @if (!overall) {
+              <p class="finish-hint">Seleccione una puntuación del 1 al 5 para finalizar.</p>
+            }
+            <button
+              type="button"
+              class="btn btn-accent finish-btn"
+              data-tour="finish"
+              [disabled]="!overall"
+              (click)="save()"
+            >
+              Finalizar evaluación
+            </button>
+          </footer>
+        </section>
+      } @else {
+        <section class="thanks-card" aria-live="polite">
+          <div class="thanks-copy">
+            <h2>Evaluación registrada. ¡Muchas gracias por participar!</h2>
+            <p>Sus respuestas quedaron guardadas correctamente. A continuación puede revisar los resultados del estudio.</p>
+          </div>
+          <a class="btn btn-accent" routerLink="/participante">Volver al inicio</a>
+        </section>
 
-        @if (scope === 'global') {
-          @if (metricsPhase() === 'loading' && !globalRows().length) {
-            <p class="note">Cargando estadísticas del corte…</p>
-          }
-          @if (metricsPhase() === 'error' && !globalRows().length) {
-            <p class="note">No se pudieron cargar las estadísticas. Probá de nuevo en unos segundos.</p>
-          }
+        <section class="block" data-tour="results">
+          <header class="block-head">
+            <h2>Resultados del estudio</h2>
+            <p>
+              Resumen general de todos los participantes y detalle de su sesión en particular.
+            </p>
+          </header>
+
+          <div class="scope-tabs" role="tablist" aria-label="Alcance de resultados">
+            <button
+              type="button"
+              role="tab"
+              class="scope-tab"
+              [class.on]="scope === 'global'"
+              [attr.aria-selected]="scope === 'global'"
+              (click)="setScope('global')"
+            >
+              Resultados globales
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="scope-tab"
+              [class.on]="scope === 'individual'"
+              [attr.aria-selected]="scope === 'individual'"
+              (click)="setScope('individual')"
+            >
+              Su sesión
+            </button>
+          </div>
+
+          @if (scope === 'global') {
+            @if (metricsPhase() === 'loading' && !globalRows().length) {
+              <p class="note">Cargando estadísticas del estudio…</p>
+            }
+            @if (metricsPhase() === 'error' && !globalRows().length) {
+              <p class="note">No se pudieron cargar las estadísticas. Intente nuevamente en unos segundos.</p>
+            }
           @if (globalSavings(); as g) {
-            <div class="kpis global-kpis" aria-label="Resumen global del corte">
+            <div class="kpis global-kpis" aria-label="Resumen global del estudio">
               <div class="kpi"><span>Participantes</span><b>{{ g.participants }}</b></div>
-              <div class="kpi"><span>Completos</span><b>{{ g.complete }}</b></div>
-              <div class="kpi"><span>Selecciones</span><b>{{ g.selections }}</b></div>
-              <div class="kpi"><span>Respuestas trazadas</span><b>{{ g.responses }}</b></div>
+              <div class="kpi"><span>Completaron</span><b>{{ g.complete }}</b></div>
+              <div class="kpi"><span>Elecciones</span><b>{{ g.selections }}</b></div>
+              <div class="kpi"><span>Respuestas</span><b>{{ g.responses }}</b></div>
             </div>
 
-            <article class="savings" aria-label="Ahorro global del corte">
+            <article class="savings" aria-label="Ahorro global del estudio">
               <div class="savings-lead">
-                <span>Corte unificado</span>
+                <span>Resumen del estudio</span>
                 <b>
                   @if (g.selections > 0) {
                     {{ g.selections }}
                     {{ g.selections === 1 ? "selección" : "selecciones" }}
                     de participantes válidos
                   } @else {
-                    Todavía no hay selecciones en el corte
+                    Todavía no hay selecciones registradas
                   }
                 </b>
                 <p>
-                  Sin recortar el contexto hubiese costado
-                  <strong>{{ fmtUsdLabel(g.costFull) }}</strong>;
-                  con las técnicas elegidas quedó en
-                  <strong>{{ fmtUsdLabel(g.costWith) }}</strong>.
+                  @if (g.costFull != null) {
+                    Sin recortar el contexto hubiese costado
+                    <strong>{{ fmtUsdLabel(g.costFull) }}</strong>;
+                    con las técnicas elegidas quedó en
+                    <strong>{{ fmtUsdLabel(g.costWith) }}</strong>.
+                  } @else if (g.costWith != null) {
+                    Con las técnicas elegidas, el costo estimado fue de
+                    <strong>{{ fmtUsdLabel(g.costWith) }}</strong>.
+                  }
                   @if (g.costSaved != null && g.costSaved > 0) {
                     Ahorro estimado: <strong>{{ fmtUsdLabel(g.costSaved) }}</strong>.
                   }
@@ -175,81 +193,87 @@
                 <p>
                   {{ winner.group }}
                   {{ winner.group === 1 ? "selección" : "selecciones" }}
-                  · {{ pct(winner.groupPct) }} del corte
+                  · {{ pct(winner.groupPct) }} del estudio
                 </p>
               </div>
-              <div class="winner-stat">
-                <span class="stat-tip" tabindex="0">
-                  Latencia media
-                  <span class="stat-tip-pop" role="tooltip">
-                    <strong>Latencia media</strong>
-                    Este valor es <em>{{ fmtMs(winner.latencySelectedMean ?? winner.latencyMean) }}</em>:
-                    tiempo promedio de punta a punta (recuperar + reducir + generar) en las
-                    veces que el grupo eligió {{ methodLabel(winner.methodId) }}.
+              @if ((winner.latencySelectedMean ?? winner.latencyMean) != null) {
+                <div class="winner-stat">
+                  <span class="stat-tip" tabindex="0">
+                    Latencia media
+                    <span class="stat-tip-pop" role="tooltip">
+                      <strong>Latencia media</strong>
+                      Este valor es <em>{{ fmtMs(winner.latencySelectedMean ?? winner.latencyMean) }}</em>:
+                      tiempo promedio de punta a punta en las veces que el grupo eligió {{ methodLabel(winner.methodId) }}.
+                    </span>
                   </span>
-                </span>
-                <b>{{ fmtMs(winner.latencySelectedMean ?? winner.latencyMean) }}</b>
-              </div>
-              <div class="winner-stat">
-                <span class="stat-tip" tabindex="0">
-                  Tokens eliminados
-                  <span class="stat-tip-pop" role="tooltip">
-                    <strong>Tokens eliminados</strong>
-                    Este monto es <em>{{ fmtTok(winner.tokensCutSelectedTotal) }}</em>:
-                    suma de tokens que {{ methodLabel(winner.methodId) }} sacó del contexto
-                    solo en las selecciones donde ganó.
+                  <b>{{ fmtMs(winner.latencySelectedMean ?? winner.latencyMean) }}</b>
+                </div>
+              }
+              @if (winner.tokensCutSelectedTotal != null) {
+                <div class="winner-stat">
+                  <span class="stat-tip" tabindex="0">
+                    Tokens eliminados
+                    <span class="stat-tip-pop" role="tooltip">
+                      <strong>Tokens eliminados</strong>
+                      Este monto es <em>{{ fmtTok(winner.tokensCutSelectedTotal) }}</em>:
+                      suma de tokens que {{ methodLabel(winner.methodId) }} redujo en las selecciones donde ganó.
+                    </span>
                   </span>
-                </span>
-                <b>{{ fmtTok(winner.tokensCutSelectedTotal) }}</b>
-              </div>
-              <div class="winner-stat">
-                <span class="stat-tip" tabindex="0">
-                  Costo con recorte
-                  <span class="stat-tip-pop" role="tooltip">
-                    <strong>Costo con recorte</strong>
-                    Este monto es <em>{{ fmtUsdLabel(winner.costClaudeUsdSelectedTotal) }}</em>:
-                    costo estimado acumulado (prompt ya reducido + respuesta) cuando el grupo
-                    eligió {{ methodLabel(winner.methodId) }}. No es una factura de la API.
+                  <b>{{ fmtTok(winner.tokensCutSelectedTotal) }}</b>
+                </div>
+              }
+              @if (winner.costClaudeUsdSelectedTotal != null) {
+                <div class="winner-stat">
+                  <span class="stat-tip" tabindex="0">
+                    Costo con recorte
+                    <span class="stat-tip-pop" role="tooltip">
+                      <strong>Costo con recorte</strong>
+                      Este monto es <em>{{ fmtUsdLabel(winner.costClaudeUsdSelectedTotal) }}</em>:
+                      costo estimado acumulado cuando el grupo eligió {{ methodLabel(winner.methodId) }}.
+                    </span>
                   </span>
-                </span>
-                <b>{{ fmtUsdLabel(winner.costClaudeUsdSelectedTotal) }}</b>
-              </div>
-              <div class="winner-stat">
-                <span class="stat-tip" tabindex="0">
-                  Contexto recuperado
-                  <span class="stat-tip-pop" role="tooltip">
-                    <strong>Contexto recuperado</strong>
-                    Este monto es <em>{{ fmtTok(winner.tokensReceivedSelectedTotal) }}</em>:
-                    tokens del contexto original (sin reducir) en las selecciones ganadas por
-                    {{ methodLabel(winner.methodId) }}.
+                  <b>{{ fmtUsdLabel(winner.costClaudeUsdSelectedTotal) }}</b>
+                </div>
+              }
+              @if (winner.tokensReceivedSelectedTotal != null) {
+                <div class="winner-stat">
+                  <span class="stat-tip" tabindex="0">
+                    Contexto recuperado
+                    <span class="stat-tip-pop" role="tooltip">
+                      <strong>Contexto recuperado</strong>
+                      Este monto es <em>{{ fmtTok(winner.tokensReceivedSelectedTotal) }}</em>:
+                      tokens del contexto original en las selecciones ganadas por {{ methodLabel(winner.methodId) }}.
+                    </span>
                   </span>
-                </span>
-                <b>{{ fmtTok(winner.tokensReceivedSelectedTotal) }}</b>
-              </div>
-              <div class="winner-stat">
-                <span class="stat-tip" tabindex="0">
-                  Contexto al modelo
-                  <span class="stat-tip-pop" role="tooltip">
-                    <strong>Contexto al modelo</strong>
-                    Este monto es <em>{{ fmtTok(winner.tokensReducedToSelectedTotal) }}</em>:
-                    tokens que entraron al LLM tras aplicar {{ methodLabel(winner.methodId) }},
-                    sumados en esas mismas selecciones.
+                  <b>{{ fmtTok(winner.tokensReceivedSelectedTotal) }}</b>
+                </div>
+              }
+              @if (winner.tokensReducedToSelectedTotal != null) {
+                <div class="winner-stat">
+                  <span class="stat-tip" tabindex="0">
+                    Contexto al modelo
+                    <span class="stat-tip-pop" role="tooltip">
+                      <strong>Contexto al modelo</strong>
+                      Este monto es <em>{{ fmtTok(winner.tokensReducedToSelectedTotal) }}</em>:
+                      tokens que entraron al modelo tras aplicar {{ methodLabel(winner.methodId) }}.
+                    </span>
                   </span>
-                </span>
-                <b>{{ fmtTok(winner.tokensReducedToSelectedTotal) }}</b>
-              </div>
-              <div class="winner-stat">
-                <span class="stat-tip" tabindex="0">
-                  Costo sin recorte
-                  <span class="stat-tip-pop" role="tooltip">
-                    <strong>Costo sin recorte</strong>
-                    Este monto es <em>{{ fmtUsdLabel(winner.costFullUsdSelectedTotal) }}</em>:
-                    qué habría costado el mismo conjunto de selecciones si el prompt hubiera
-                    entrado completo, sin reducir el contexto.
+                  <b>{{ fmtTok(winner.tokensReducedToSelectedTotal) }}</b>
+                </div>
+              }
+              @if (winner.costFullUsdSelectedTotal != null) {
+                <div class="winner-stat">
+                  <span class="stat-tip" tabindex="0">
+                    Costo sin recorte
+                    <span class="stat-tip-pop" role="tooltip">
+                      <strong>Costo sin recorte</strong>
+                      Este monto es <em>{{ fmtUsdLabel(winner.costFullUsdSelectedTotal) }}</em>:
+                      costo estimado si el contexto hubiera ingresado completo.
+                    </span>
                   </span>
-                </span>
-                <b>{{ fmtUsdLabel(winner.costFullUsdSelectedTotal) }}</b>
-              </div>
+                  <b>{{ fmtUsdLabel(winner.costFullUsdSelectedTotal) }}</b>
+                </div>
+              }
             </article>
           }
 
@@ -262,7 +286,7 @@
               <table class="data metrics">
                 <thead>
                   <tr>
-                    @for (col of globalColTips; track col.id) {
+                    @for (col of visibleGlobalColTips(); track col.id) {
                       <th class="col-tip" tabindex="0">
                         {{ col.label }}
                         <span class="col-tip-pop" role="tooltip">
@@ -278,7 +302,6 @@
                     <tr>
                       <td>
                         {{ methodLabel(row.methodId) }}
-                        <span class="id">{{ row.methodId }}</span>
                       </td>
                       <td class="num">{{ row.selections }}</td>
                       <td>
@@ -287,13 +310,17 @@
                         </div>
                         {{ pct(row.winPct) }}
                       </td>
-                      <td class="num">{{ fmtTok(row.tokensReceived) }}</td>
-                      <td class="num">{{ fmtTok(row.tokensCut) }}</td>
-                      <td class="num">{{ fmtTok(row.tokensReducedTo) }}</td>
-                      <td class="num" [class.save]="cheaper(row.costWith, row.costFull)">
-                        {{ fmtUsd(row.costWith) }}
-                        <span class="unit">USD</span>
-                      </td>
+                      @if (hasGlobalTokens()) {
+                        <td class="num">{{ fmtTok(row.tokensReceived) }}</td>
+                        <td class="num">{{ fmtTok(row.tokensCut) }}</td>
+                        <td class="num">{{ fmtTok(row.tokensReducedTo) }}</td>
+                      }
+                      @if (hasGlobalCostWith()) {
+                        <td class="num" [class.save]="cheaper(row.costWith, row.costFull)">
+                          {{ fmtUsd(row.costWith) }}
+                          <span class="unit">USD</span>
+                        </td>
+                      }
                       <td class="num">
                         {{ fmtUsd(row.costFull) }}
                         <span class="unit">USD</span>
@@ -305,9 +332,9 @@
             </div>
           }
         } @else {
-          <div class="kpis" aria-label="Resumen de tu sesión">
+          <div class="kpis" aria-label="Resumen de su sesión">
             <div class="kpi">
-              <span>Tus selecciones</span>
+              <span>Sus selecciones</span>
               <b>{{ yourSelectionTotal() }}</b>
             </div>
             <div class="kpi">
@@ -316,7 +343,7 @@
             </div>
             @if (topYours(); as mine) {
               <div class="kpi">
-                <span>Tu más elegida</span>
+                <span>Su más elegida</span>
                 <b>{{ methodLabel(mine.methodId) }}</b>
               </div>
               <div class="kpi">
@@ -351,7 +378,6 @@
                     <tr [class.mine]="row.youPicked">
                       <td>
                         {{ methodLabel(row.methodId) }}
-                        <span class="id">{{ row.methodId }}</span>
                       </td>
                       <td>{{ row.yours }}</td>
                       <td>
@@ -404,14 +430,14 @@
           }
 
           <header class="block-head nested">
-            <h2>Tus métricas de reducción</h2>
+            <h2>Métricas de sus consultas</h2>
             <p>
-              Lo que midió S5 en tus propias respuestas. Las técnicas de una misma pregunta van
-              juntas; en cada grupo se marca la que mejor actuó en tiempo, recorte y costo.
+              Detalle por consulta de las técnicas evaluadas en su sesión; en cada grupo se marca
+              la más destacada en tiempo, recorte y costo.
             </p>
           </header>
           @if (!particularGroups().length) {
-            <p class="note">Todavía no hay trazas propias con métricas.</p>
+            <p class="note">Todavía no hay métricas registradas en esta sesión.</p>
           } @else {
             <div class="table-wrap">
               <table class="data metrics grouped">
@@ -432,9 +458,6 @@
                   <tbody class="q-group">
                     <tr class="q-head">
                       <td colspan="7">
-                        <span class="q-comment">
-                          /* misma pregunta · {{ group.rows.length }} {{ group.rows.length === 1 ? "técnica" : "técnicas" }} */
-                        </span>
                         <strong>{{ group.query }}</strong>
                       </td>
                     </tr>
@@ -455,7 +478,7 @@
                             {{ fmtInt(row.tokensCut) }} <span class="unit">tok</span>
                           }
                           @if (row.best.tokensCut) {
-                            <span class="best-tag">mejor</span>
+                            <span class="best-tag" title="Mejor valor">★</span>
                           }
                         </td>
                         <td class="num" [class.best]="row.best.reduceMs">
@@ -465,13 +488,13 @@
                             {{ fmtInt(row.reduceMs) }} <span class="unit">ms</span>
                           }
                           @if (row.best.reduceMs) {
-                            <span class="best-tag">mejor</span>
+                            <span class="best-tag" title="Mejor valor">★</span>
                           }
                         </td>
                         <td class="num" [class.best]="row.best.latencyMs">
                           {{ fmtInt(row.latencyMs) }} <span class="unit">ms</span>
                           @if (row.best.latencyMs) {
-                            <span class="best-tag">mejor</span>
+                            <span class="best-tag" title="Mejor valor">★</span>
                           }
                         </td>
                         <td
@@ -485,7 +508,7 @@
                             {{ fmtUsd(row.costClaudeUsd) }} <span class="unit">USD</span>
                           }
                           @if (row.best.costClaudeUsd) {
-                            <span class="best-tag">mejor</span>
+                            <span class="best-tag" title="Mejor valor">★</span>
                           }
                         </td>
                         <td class="num">
@@ -504,6 +527,7 @@
           }
         }
       </section>
+      }
     </div>
   </app-page-frame>
 </div>

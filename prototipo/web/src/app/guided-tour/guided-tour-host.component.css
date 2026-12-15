@@ -35,15 +35,22 @@
 .tour-card {
   position: fixed;
   z-index: 2;
+  display: flex;
+  flex-direction: column;
   max-height: min(70vh, 28rem);
-  overflow: auto;
+  overflow: hidden;
   pointer-events: auto;
   background: var(--bg-card);
   border: 1px solid var(--accent-line);
   border-radius: var(--radius);
-  padding: 0.85rem 0.95rem 0.9rem;
   color: var(--text);
   font-family: var(--font);
+}
+
+.tour-card-body {
+  padding: 0.75rem 0.95rem 0.9rem;
+  overflow: auto;
+  min-height: 0;
 }
 
 .tour-card-dock {
@@ -51,27 +58,17 @@
   border-radius: var(--radius) var(--radius) 0.65rem 0.65rem;
 }
 
-.tour-dots {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 0.7rem;
+.tour-progress {
+  width: 100%;
+  height: 4px;
+  flex-shrink: 0;
+  background: var(--line-strong);
 }
 
-.tour-dot {
-  width: 0.55rem;
-  height: 0.55rem;
-  padding: 0;
-  border-radius: 999px;
-  border: 1px solid var(--accent-line);
-  background: var(--bg-inset);
-  cursor: pointer;
-}
-
-.tour-dot.on {
+.tour-progress-fill {
+  height: 100%;
   background: var(--accent);
-  border-color: var(--accent);
-  width: 1.1rem;
+  transition: width 0.2s ease;
 }
 
 .tour-meta {
@@ -202,59 +199,16 @@
   outline: none;
 }
 
-.tour-scroll-hint {
-  position: fixed;
-  z-index: 3;
-  left: 50%;
-  transform: translateX(-50%);
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--accent-ink);
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  padding: 0.45rem 0.9rem;
-  cursor: pointer;
-  animation: tour-hint-pulse 1.6s ease-in-out infinite;
-}
-
-.tour-scroll-hint:hover,
-.tour-scroll-hint:focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 2px;
-}
-
-.tour-scroll-arrow {
-  font-size: 1rem;
-  line-height: 1;
-}
-
-@keyframes tour-hint-pulse {
-  0%,
-  100% {
-    transform: translateX(-50%) translateY(0);
-  }
-  50% {
-    transform: translateX(-50%) translateY(-4px);
-  }
-}
-
 @media (max-width: 720px) {
   .tour-title {
     font-size: 0.98rem;
   }
 
-  .tour-body,
-  .tour-do-text {
-    font-size: 0.8rem;
+  .tour-body {
+    font-size: 0.82rem;
   }
 
-  .tour-card {
-    padding: 0.7rem 0.8rem 0.75rem;
+  .tour-card-body {
+    padding: 0.65rem 0.8rem 0.75rem;
   }
 }

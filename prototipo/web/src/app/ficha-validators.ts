@@ -46,6 +46,14 @@ export function filterDni(raw: string): string {
   return (raw || "").replace(/\D/g, "").slice(0, 8);
 }
 
+export function formatDniDisplay(raw: string): string {
+  const digits = filterDni(raw);
+  if (!digits) {
+    return "";
+  }
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
 export function filterEmail(raw: string): string {
   return (raw || "").replace(/\s/g, "").slice(0, 120);
 }

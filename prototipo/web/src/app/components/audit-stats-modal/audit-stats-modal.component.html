@@ -7,10 +7,13 @@
       aria-modal="true"
       (click)="$event.stopPropagation()"
     >
-      <header>
-        <div>
-          <p class="kicker">Auditoría A/B</p>
-          <h2 id="audit-title">Consulta {{ index + 1 }} · métricas de prueba</h2>
+      <header class="modal-head">
+        <div class="head-copy">
+          <h2 id="audit-title">Ficha técnica · Consulta {{ index + 1 }}</h2>
+          <p class="meta">
+            <span class="meta-chosen">Opción {{ turn.choice || "—" }} elegida</span>
+            <span>{{ humanLine() }}</span>
+          </p>
         </div>
         <button type="button" class="x" (click)="close()" aria-label="Cerrar">×</button>
       </header>
@@ -20,131 +23,295 @@
         {{ turn.question }}
       </p>
 
-      <div class="meta">
-        <span>Elegida: opción {{ turn.choice || "—" }}</span>
-        <span>{{ humanLine() }}</span>
-        @if (turn.at) {
-          <span>{{ turn.at | date: "dd/MM/yyyy HH:mm" }}</span>
-        }
-      </div>
-
-      <div class="arms">
-        @for (opt of arms(); track opt.label) {
-          <article class="arm" [class.chosen]="isChosen(opt)">
-            <div class="arm-head">
-              <strong>Opción {{ opt.label }}</strong>
-              <span class="pipe">{{ methodLabel(opt.methodId) }}</span>
+      @if (arms().length > 1) {
+        <div class="mobile-tabs" role="tablist" aria-label="Opción a inspeccionar">
+          @for (opt of arms(); track opt.label; let i = $index) {
+            <button
+              type="button"
+              role="tab"
+              class="m-tab"
+              [attr.data-slot]="slotOf(opt, i)"
+              [attr.aria-selected]="i === activeMobileIdx()"
+              [class.on]="i === activeMobileIdx()"
+              (click)="selectMobileOption(i)"
+            >
+              Opción {{ opt.label }}
               @if (isChosen(opt)) {
-                <span class="badge">Preferida</span>
+                <span aria-label="Elegida">✓</span>
               }
-            </div>
-            @if (opt.methodId) {
-              <p class="method-id">Pipeline: <code>{{ opt.methodId }}</code></p>
-            }
+            </button>
+          }
+        </div>
+      }
 
-            <ul class="rows">
-              <li [class.best]="isBest(opt, 'ragas')">
-                <span class="label">RAGAS</span>
-                <span class="value">
-                  Faithfulness {{ fmtRagas(ragasOf(opt, 'faithfulness')) }}
-                  · Relevancy {{ fmtRagas(ragasOf(opt, 'answer_relevancy')) }}
-                  · Precision {{ fmtRagas(ragasOf(opt, 'context_precision')) }}
-                  <em>({{ ragasStatus(opt) }})</em>
-                  @if (isBest(opt, "ragas")) {
-                    <span class="best-tag">mejor</span>
+      <div class="table-wrap">
+        <table class="tech-table" aria-label="Ficha técnica comparativa">
+          <thead>
+            <tr>
+              <th scope="col" class="metric-col">Métrica</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <th
+                  scope="col"
+                  class="opt-col"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                >
+                  <div class="opt-head">
+                    <span class="opt-name">
+                      Opción {{ opt.label }}
+                      @if (isChosen(opt)) {
+                        <span aria-label="Elegida">✓</span>
+                      }
+                    </span>
+                  </div>
+                </th>
+              }
+            </tr>
+          </thead>
+
+          <tbody>
+            <tr>
+              <th scope="row" class="metric-col">Técnica</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <td
+                  class="opt-cell"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                >
+                  <span class="main-val">{{ methodLabel(opt.methodId) }}</span>
+                  @if (opt.methodId) {
+                    <code class="sub-code">{{ opt.methodId }}</code>
                   }
-                </span>
-              </li>
-              <li [class.best]="isBest(opt, 'tokensIn')">
-                <span class="label">Tokens LLM</span>
-                <span class="value">
-                  in {{ fmtNum(opt.tokensIn) }} · out {{ fmtNum(opt.tokensOut) }}
+                </td>
+              }
+            </tr>
+
+            <tr class="section-row">
+              <th [attr.colspan]="arms().length + 1" scope="colgroup">Calidad (RAGAS)</th>
+            </tr>
+            <tr>
+              <th scope="row" class="metric-col">Fidelidad</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <td
+                  class="opt-cell"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                  [class.best-cell]="isMaxRagas(opt, 'faithfulness')"
+                >
+                  <span>{{ fmtRagas(ragasOf(opt, "faithfulness")) }}</span>
+                  @if (isMaxRagas(opt, "faithfulness")) {
+                    <span class="best-mark" title="Mejor valor">★</span>
+                  }
+                </td>
+              }
+            </tr>
+            <tr>
+              <th scope="row" class="metric-col">Relevancia</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <td
+                  class="opt-cell"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                  [class.best-cell]="isMaxRagas(opt, 'answer_relevancy')"
+                >
+                  <span>{{ fmtRagas(ragasOf(opt, "answer_relevancy")) }}</span>
+                  @if (isMaxRagas(opt, "answer_relevancy")) {
+                    <span class="best-mark" title="Mejor valor">★</span>
+                  }
+                </td>
+              }
+            </tr>
+            <tr>
+              <th scope="row" class="metric-col">Precisión</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <td
+                  class="opt-cell"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                  [class.best-cell]="isMaxRagas(opt, 'context_precision')"
+                >
+                  <span>{{ fmtRagas(ragasOf(opt, "context_precision")) }}</span>
+                  @if (isMaxRagas(opt, "context_precision")) {
+                    <span class="best-mark" title="Mejor valor">★</span>
+                  }
+                </td>
+              }
+            </tr>
+
+            <tr class="section-row">
+              <th [attr.colspan]="arms().length + 1" scope="colgroup">Contexto y tokens</th>
+            </tr>
+            <tr>
+              <th scope="row" class="metric-col">Contexto</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <td
+                  class="opt-cell"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                  [class.best-cell]="isBest(opt, 'compressionPct')"
+                >
+                  <span class="main-val">
+                    {{ fmtNum(opt.tokensReceived) }} → {{ fmtNum(opt.tokensReducedTo) }} tok
+                  </span>
+                  @if (cutSummary(opt); as cutText) {
+                    <span class="sub-val">
+                      {{ cutText }}
+                      @if (isBest(opt, "compressionPct")) {
+                        <span class="best-mark" title="Mejor compresión">★</span>
+                      }
+                    </span>
+                  }
+                </td>
+              }
+            </tr>
+            <tr>
+              <th scope="row" class="metric-col">Tokens LLM</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <td
+                  class="opt-cell"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                  [class.best-cell]="isBest(opt, 'tokensIn')"
+                >
+                  <span>{{ fmtNum(opt.tokensIn) }} in · {{ fmtNum(opt.tokensOut) }} out</span>
                   @if (isBest(opt, "tokensIn")) {
-                    <span class="best-tag">mejor</span>
+                    <span class="best-mark" title="Menor entrada LLM">★</span>
                   }
-                </span>
-              </li>
-              <li [class.best]="isBest(opt, 'tokensCut') || isBest(opt, 'tokensReducedTo') || isBest(opt, 'compressionPct')">
-                <span class="label">Contexto</span>
-                <span class="value">
-                  recibidos {{ fmtNum(opt.tokensReceived) }}
-                  · reducidos a {{ fmtNum(opt.tokensReducedTo) }}
-                  · recortados {{ fmtNum(opt.tokensCut) }}
-                  · {{ compressionPct(opt) }}
-                  @if (isBest(opt, "tokensCut") || isBest(opt, "tokensReducedTo") || isBest(opt, "compressionPct")) {
-                    <span class="best-tag">mejor</span>
+                </td>
+              }
+            </tr>
+
+            <tr class="section-row">
+              <th [attr.colspan]="arms().length + 1" scope="colgroup">Tiempos y latencia</th>
+            </tr>
+            <tr>
+              <th scope="row" class="metric-col">Recuperación</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <td
+                  class="opt-cell"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                >
+                  {{ fmtMs(opt.retrieveMs) }}
+                </td>
+              }
+            </tr>
+            <tr>
+              <th scope="row" class="metric-col">Compresión</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <td
+                  class="opt-cell"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                  [class.best-cell]="isBest(opt, 'reduceMs')"
+                >
+                  <span>{{ fmtMs(opt.reduceMs) }}</span>
+                  @if (isBest(opt, "reduceMs")) {
+                    <span class="best-mark" title="Menor tiempo de compresión">★</span>
                   }
-                </span>
-              </li>
-              <li [class.best]="isBest(opt, 'latencyMs')">
-                <span class="label">Latencia total</span>
-                <span class="value">
-                  {{ fmtMs(opt.latencyMs) }}
-                  @if (opt.answerFromT0Ms != null && opt.answerFromT0Ms !== opt.latencyMs) {
-                    <em>(t0→respuesta {{ fmtMs(opt.answerFromT0Ms) }})</em>
+                </td>
+              }
+            </tr>
+            <tr>
+              <th scope="row" class="metric-col">Inferencia</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <td
+                  class="opt-cell"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                  [class.best-cell]="isBest(opt, 'llmMs')"
+                >
+                  <span>{{ fmtMs(opt.llmMs) }}</span>
+                  @if (isBest(opt, "llmMs")) {
+                    <span class="best-mark" title="Menor tiempo de inferencia">★</span>
                   }
+                </td>
+              }
+            </tr>
+            <tr>
+              <th scope="row" class="metric-col">Latencia total</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <td
+                  class="opt-cell"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                  [class.best-cell]="isBest(opt, 'latencyMs')"
+                >
+                  <span>{{ fmtMs(opt.latencyMs) }}</span>
                   @if (isBest(opt, "latencyMs")) {
-                    <span class="best-tag">mejor</span>
+                    <span class="best-mark" title="Menor latencia total">★</span>
                   }
-                </span>
-              </li>
-              <li>
-                <span class="label">Tiempos</span>
-                <span class="value">
-                  T_retrieve {{ fmtMs(opt.retrieveMs) }}
-                  ·
-                  <span [class.best-inline]="isBest(opt, 'reduceMs')">
-                    T_comp {{ fmtMs(opt.reduceMs) }}
-                    @if (isBest(opt, "reduceMs")) {
-                      <span class="best-tag">mejor</span>
-                    }
+                </td>
+              }
+            </tr>
+            <tr>
+              <th scope="row" class="metric-col">Hitos desde t0</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <td
+                  class="opt-cell"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                >
+                  <span class="sub-val">
+                    Comp. {{ fmtMs(opt.reduceDoneFromT0Ms) }} · Envío {{ fmtMs(opt.llmSendFromT0Ms) }}
                   </span>
-                  ·
-                  <span [class.best-inline]="isBest(opt, 'llmMs')">
-                    T_inf {{ fmtMs(opt.llmMs) }}
-                    @if (isBest(opt, "llmMs")) {
-                      <span class="best-tag">mejor</span>
-                    }
-                  </span>
-                </span>
-              </li>
-              <li>
-                <span class="label">Hitos desde t0</span>
-                <span class="value">
-                  reduce listo {{ fmtMs(opt.reduceDoneFromT0Ms) }}
-                  · envío LLM {{ fmtMs(opt.llmSendFromT0Ms) }}
-                  · respuesta {{ fmtMs(opt.answerFromT0Ms) }}
-                </span>
-              </li>
-              <li>
-                <span class="label">Velocidad</span>
-                <span class="value">
+                </td>
+              }
+            </tr>
+
+            <tr class="section-row">
+              <th [attr.colspan]="arms().length + 1" scope="colgroup">Rendimiento y costo</th>
+            </tr>
+            <tr>
+              <th scope="row" class="metric-col">Velocidad</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <td
+                  class="opt-cell"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                >
                   {{
                     opt.processingSpeedTokS != null
-                      ? fmtNum(opt.processingSpeedTokS, 1) + " tok/s (compresión)"
+                      ? fmtNum(opt.processingSpeedTokS, 1) + " tok/s"
                       : "—"
                   }}
-                </span>
-              </li>
-              <li [class.best]="isBest(opt, 'costClaudeUsd') || isBest(opt, 'costGroqUsd')">
-                <span class="label">Costo est.</span>
-                <span class="value">
-                  Claude {{ fmtUsd(opt.costClaudeUsd) }}
-                  · Groq {{ fmtUsd(opt.costGroqUsd) }}
-                  @if (isBest(opt, "costClaudeUsd") || isBest(opt, "costGroqUsd")) {
-                    <span class="best-tag">mejor</span>
-                  }
-                </span>
-              </li>
-              @if (isChosen(opt)) {
-                <li>
-                  <span class="label">Valoración humana</span>
-                  <span class="value">{{ humanLine() }} (opción preferida)</span>
-                </li>
+                </td>
               }
-            </ul>
-          </article>
-        }
+            </tr>
+            <tr>
+              <th scope="row" class="metric-col">Costo estimado</th>
+              @for (opt of arms(); track opt.label; let i = $index) {
+                <td
+                  class="opt-cell"
+                  [attr.data-slot]="slotOf(opt, i)"
+                  [class.chosen]="isChosen(opt)"
+                  [class.m-active]="i === activeMobileIdx()"
+                  [class.best-cell]="isBest(opt, 'costClaudeUsd') || isBest(opt, 'costGroqUsd')"
+                >
+                  <span class="sub-val">
+                    Claude {{ fmtUsd(opt.costClaudeUsd) }} · Groq {{ fmtUsd(opt.costGroqUsd) }}
+                    @if (isBest(opt, "costClaudeUsd") || isBest(opt, "costGroqUsd")) {
+                      <span class="best-mark" title="Menor costo estimado">★</span>
+                    }
+                  </span>
+                </td>
+              }
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>

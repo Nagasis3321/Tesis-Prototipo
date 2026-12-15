@@ -3,7 +3,7 @@ import { adminGuard, adminGuestGuard } from "./admin.guard";
 import { AppShellComponent } from "./shell/app-shell.component";
 import { ADMIN_NAV, PARTICIPANT_NAV } from "./lab-nav";
 import { ChatViewComponent } from "./views/chat/chat.view";
-import { ConsentimientoViewComponent } from "./views/consentimiento/consentimiento.view";
+import { InicioViewComponent } from "./views/inicio/inicio.view";
 import { FichaViewComponent } from "./views/ficha/ficha.view";
 import { ResumenViewComponent } from "./views/resumen/resumen.view";
 import { FeedbackViewComponent } from "./views/feedback/feedback.view";
@@ -19,19 +19,20 @@ import { HipotesisViewComponent } from "./views/hipotesis/hipotesis.view";
 import { LoginViewComponent } from "./views/login/login.view";
 
 export const routes: Routes = [
-  { path: "", redirectTo: "/participante/ficha", pathMatch: "full" },
+  { path: "", redirectTo: "/participante/inicio", pathMatch: "full" },
   {
     path: "participante",
     component: AppShellComponent,
     data: {
       area: "Participante",
-      hint: "Te vamos guiando: registro, chat, resumen y cierre.",
+      hint: "Inicio, registro, chat, resumen y cierre.",
       items: PARTICIPANT_NAV,
       bare: true,
     },
     children: [
-      { path: "", redirectTo: "ficha", pathMatch: "full" },
-      { path: "consentimiento", component: ConsentimientoViewComponent },
+      { path: "", redirectTo: "inicio", pathMatch: "full" },
+      { path: "inicio", component: InicioViewComponent },
+      { path: "consentimiento", redirectTo: "inicio" },
       { path: "ficha", component: FichaViewComponent },
       { path: "chat", component: ChatViewComponent },
       { path: "resumen", component: ResumenViewComponent },
@@ -76,7 +77,8 @@ export const routes: Routes = [
       },
     ],
   },
-  { path: "consentimiento", redirectTo: "/participante/consentimiento" },
+  { path: "inicio", redirectTo: "/participante/inicio" },
+  { path: "consentimiento", redirectTo: "/participante/inicio" },
   { path: "ficha", redirectTo: "/participante/ficha" },
   { path: "briefing", redirectTo: "/participante/chat" },
   { path: "chat", redirectTo: "/participante/chat" },

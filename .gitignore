@@ -8,8 +8,12 @@ prototipo/deploy/.vps_profile
 **/App/keys/
 **/*.pem
 !**/*.pem.example
+**/*.key
+!**/*.key.example
+**/ACCESO.md
+ACCESO-TESIS-LAB.md
 
-# --- Credenciales / reportes locales ---
+# --- Credenciales / reportes locales / DBs ---
 **/credentials*.json
 **/serviceAccount*.json
 prototipo/deploy/scripts/orquestador_v1_last_report.json
@@ -21,15 +25,37 @@ prototipo/deploy/scripts/tests/sustained/last_sustained_15m.json
 prototipo/deploy/scripts/tests/sustained/last_sustained_15m.md
 prototipo/deploy/scripts/vps_prepublic/vps_admin.env
 prototipo/lab/data/lab_state.json
-prototipo/data/runs/**/*.jsonl
+prototipo/data/runs/**
+!prototipo/data/runs/.gitkeep
+prototipo/evaluation/campaign_s5/results/**
+!prototipo/evaluation/campaign_s5/results/.gitkeep
+**/admin-views/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-journal
+*.dump
+*.sql.gz
 
-# --- Python / Node / caches ---
+# --- Python / Node / caches / cobertura ---
 **/__pycache__/
 **/*.py[cod]
 **/.pytest_cache/
 **/.mypy_cache/
 **/.ruff_cache/
 **/.venv/
+venv/
+env/
+build/
+*.egg-info/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.tox/
+.nox/
 **/Dependencies/
 **/node_modules/
 **/dist/
@@ -38,11 +64,16 @@ prototipo/data/runs/**/*.jsonl
 .pytest-tmp*/
 .tmp-pytest/
 
-# --- Docker / IDE / OS ---
-**/.hf-cache/
+# --- Docker / ML / IDE / OS ---
+**/.hf-cache*/
+**/.torch/
 **/.docker/
 .cursor/projects/
+.vscode/
+.idea/
 *.swp
+*.swo
+.DS_Store
 Thumbs.db
 Desktop.ini
 
@@ -56,8 +87,12 @@ Desktop.ini
 *.fls
 *.fdb_latexmk
 
-# --- Basura local / dumps ---
+# --- Basura local / logs / dumps ---
 debug-*.log
+**/logs/
+*.log.*
+npm-debug.log*
+yarn-error.log*
 portafolio/
 Anteproyecto__Borrador*.pdf
 **/probe_*.json

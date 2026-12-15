@@ -4,23 +4,22 @@
   aria-label="Comparación visual RAGAS y compresión"
 >
   <header class="head">
-    <div>
-      <p class="kicker">
-        <app-tip [text]="tips.radarSection" label="Comparativa de opciones">
-          Comparativa de opciones
-        </app-tip>
-      </p>
-      <h3>
-        <app-tip [text]="tips.radarSection" [label]="title">{{ title }}</app-tip>
-      </h3>
-    </div>
+    <h3>
+      <app-tip [text]="tips.radarSection" label="Comparativa de opciones">
+        Comparativa de opciones
+      </app-tip>
+    </h3>
   </header>
 
   <div class="stage">
-    <div class="layout">
+    <div
+      class="layout"
+      (mouseenter)="setHoverPaused(true)"
+      (mouseleave)="setHoverPaused(false)"
+    >
       <div class="chart-wrap">
         <svg
-          [attr.viewBox]="'0 0 ' + size + ' ' + size"
+          [attr.viewBox]="'0 56 ' + size + ' 302'"
           role="img"
           [attr.aria-label]="title"
         >
@@ -67,50 +66,36 @@
             }
           }
           @for (lab of axisLabels; track lab.title) {
-            <text class="axis" [attr.x]="lab.x" [attr.y]="lab.y">{{ lab.title }}</text>
+            <text
+              class="axis"
+              [attr.x]="lab.x"
+              [attr.y]="lab.y"
+              [attr.text-anchor]="lab.anchor"
+            >
+              {{ lab.title }}
+            </text>
           }
         </svg>
 
         @if (prepared.length) {
-          <div class="chart-controls">
-            <div class="ctrl-block">
-              <span class="ctrl-label">
-                <app-tip [text]="tips.radarVista" label="Respuesta">Respuesta</app-tip>
-              </span>
-              <div class="modes vistas" role="tablist" aria-label="Respuesta a visualizar">
-                @for (row of prepared; track row.id; let i = $index) {
-                  <button
-                    type="button"
-                    role="tab"
-                    [attr.aria-selected]="focusIndex === i"
-                    [class.on]="focusIndex === i"
-                    [attr.data-slot]="row.slot"
-                    [attr.title]="tips.radarVista"
-                    (click)="selectVista(i)"
-                  >
-                    {{ row.label }}
-                  </button>
+          <div class="radar-legend" role="tablist" aria-label="Opciones en el gráfico">
+            @for (row of prepared; track row.id; let i = $index) {
+              <button
+                type="button"
+                role="tab"
+                class="legend-pill"
+                [attr.aria-selected]="focusIndex === i"
+                [class.on]="focusIndex === i"
+                [attr.data-slot]="row.slot"
+                (click)="selectVista(i)"
+              >
+                <span class="legend-dot" aria-hidden="true"></span>
+                <span>Opción {{ row.label }}</span>
+                @if (row.chosen) {
+                  <span class="legend-chosen" aria-label="Elegida">✓</span>
                 }
-              </div>
-            </div>
-            <div class="ctrl-block">
-              <span class="ctrl-label">
-                <app-tip [text]="tips.radarCount" label="Cantidad">Cantidad</app-tip>
-              </span>
-              <div class="modes count" role="group" aria-label="Cantidad en el gráfico">
-                @for (n of compareOptions; track n) {
-                  <button
-                    type="button"
-                    [class.on]="compareCount === n"
-                    [disabled]="prepared.length < n"
-                    [attr.title]="tips.radarCount"
-                    (click)="setCompareCount(n)"
-                  >
-                    {{ n }}
-                  </button>
-                }
-              </div>
-            </div>
+              </button>
+            }
           </div>
         }
 
@@ -119,82 +104,179 @@
         }
       </div>
 
-      @if (focused(); as row) {
-        <aside class="detail" [attr.data-slot]="row.slot" aria-label="Detalle de la vista activa">
-          <div class="detail-head">
-            <span class="dot" aria-hidden="true"></span>
-            <div class="meta">
-              <strong>
-                <app-tip [text]="tips.tecnicaRadar" [label]="'Opción ' + row.label">
-                  Opción {{ row.label }} · {{ row.methodLabel }}
-                </app-tip>
-              </strong>
-              @if (row.chosen) {
-                <em>Elegida por vos</em>
+      @if (prepared.length) {
+        <div class="compare-table-wrap">
+          <table class="compare-table" aria-label="Tabla comparativa de opciones">
+            <thead>
+              <tr>
+                <th scope="col" class="metric-col">Métrica</th>
+                @for (row of prepared; track row.id; let i = $index) {
+                  <th
+                    scope="col"
+                    class="opt-col"
+                    [attr.data-slot]="row.slot"
+                    [class.focus]="focusIndex === i"
+                    [class.chosen]="row.chosen"
+                  >
+                    <button type="button" class="col-btn" (click)="selectVista(i)">
+                      <span class="col-title">
+                        <span><span class="opt-word-full">Opción</span><span class="opt-word-short" aria-hidden="true">Op.</span> {{ row.label }}</span>
+                        @if (row.chosen) {
+                          <span aria-label="Elegida">✓</span>
+                        }
+                      </span>
+                    </button>
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row" class="metric-col">
+                  <app-tip [text]="tips.tecnicaRadar" label="Técnica">Técnica</app-tip>
+                </th>
+                @for (row of prepared; track row.id; let i = $index) {
+                  <td
+                    [attr.data-slot]="row.slot"
+                    [class.focus]="focusIndex === i"
+                    [class.chosen]="row.chosen"
+                    (click)="selectVista(i)"
+                  >
+                    {{ row.methodLabel }}
+                  </td>
+                }
+              </tr>
+              @for (axis of axes; track axis.key; let axIdx = $index) {
+                <tr>
+                  <th scope="row" class="metric-col">
+                    <app-tip [text]="axis.tip" [label]="axis.title">{{ axis.title }}</app-tip>
+                  </th>
+                  @for (row of prepared; track row.id; let i = $index) {
+                    <td
+                      [attr.data-slot]="row.slot"
+                      [class.focus]="focusIndex === i"
+                      [class.chosen]="row.chosen"
+                      [class.na]="axisPending(row, axIdx)"
+                      (click)="selectVista(i)"
+                    >
+                      {{ axisDisplay(row, axIdx) }}
+                    </td>
+                  }
+                </tr>
               }
-            </div>
-          </div>
-
-          <dl class="scores" aria-label="Métricas del gráfico">
-            @for (axis of axes; track axis.key; let i = $index) {
-              <div>
-                <dt>
-                  <app-tip [text]="axis.tip" [label]="axis.title">{{ axis.title }}</app-tip>
-                </dt>
-                <dd [class.na]="axisPending(row, i)">{{ axisDisplay(row, i) }}</dd>
-              </div>
-            }
-          </dl>
-
-          <dl class="facts" aria-label="Ficha técnica">
-            @for (fact of row.facts; track fact.label) {
-              <div>
-                <dt>
-                  <app-tip [text]="fact.tip" [label]="fact.label">{{ fact.label }}</app-tip>
-                </dt>
-                <dd>{{ fact.value }}</dd>
-              </div>
-            }
-          </dl>
-
-          @if (row.status !== "ready") {
-            <p class="muted">{{ statusLabel(row) }}</p>
-          }
-        </aside>
+              <tr>
+                <th scope="row" class="metric-col">
+                  <app-tip [text]="tips.contextoTokens" label="Contexto">Contexto</app-tip>
+                </th>
+                @for (row of prepared; track row.id; let i = $index) {
+                  <td
+                    [attr.data-slot]="row.slot"
+                    [class.focus]="focusIndex === i"
+                    [class.chosen]="row.chosen"
+                    (click)="selectVista(i)"
+                  >
+                    {{ factValue(row, 0) }}
+                  </td>
+                }
+              </tr>
+              <tr>
+                <th scope="row" class="metric-col">
+                  <app-tip [text]="tips.tComp" label="T. compresión">T. compresión</app-tip>
+                </th>
+                @for (row of prepared; track row.id; let i = $index) {
+                  <td
+                    [attr.data-slot]="row.slot"
+                    [class.focus]="focusIndex === i"
+                    [class.chosen]="row.chosen"
+                    (click)="selectVista(i)"
+                  >
+                    {{ factValue(row, 1) }}
+                  </td>
+                }
+              </tr>
+              <tr>
+                <th scope="row" class="metric-col">
+                  <app-tip [text]="tips.tInf" label="T. inferencia">T. inferencia</app-tip>
+                </th>
+                @for (row of prepared; track row.id; let i = $index) {
+                  <td
+                    [attr.data-slot]="row.slot"
+                    [class.focus]="focusIndex === i"
+                    [class.chosen]="row.chosen"
+                    (click)="selectVista(i)"
+                  >
+                    {{ factValue(row, 2) }}
+                  </td>
+                }
+              </tr>
+              <tr>
+                <th scope="row" class="metric-col">
+                  <app-tip [text]="tips.tTotal" label="Tiempo total">Tiempo total</app-tip>
+                </th>
+                @for (row of prepared; track row.id; let i = $index) {
+                  <td
+                    [attr.data-slot]="row.slot"
+                    [class.focus]="focusIndex === i"
+                    [class.chosen]="row.chosen"
+                    (click)="selectVista(i)"
+                  >
+                    {{ factValue(row, 3) }}
+                  </td>
+                }
+              </tr>
+            </tbody>
+          </table>
+        </div>
       }
     </div>
 
     @if (focused(); as row) {
-      <div
-        #answerSheet
-        class="answer-sheet"
-        [class.expanded]="sheetExpanded"
+      <button
+        type="button"
+        class="answer-open-btn"
         [attr.data-slot]="row.slot"
+        (click)="openAnswerModal()"
       >
-        <button
-          type="button"
-          class="sheet-handle"
-          [attr.aria-expanded]="sheetExpanded"
-          [attr.aria-controls]="'radar-answer-' + row.id"
-          [attr.title]="tips.respuestaSheet"
-          (click)="toggleSheet()"
-        >
-          <span class="handle-bar" aria-hidden="true"></span>
-          <span class="sheet-title">Respuesta · Opción {{ row.label }}</span>
-          @if (!sheetExpanded) {
-            <span class="sheet-peek">{{ answerPeek(row) }}</span>
-          }
-        </button>
-        @if (sheetExpanded) {
-          <div class="sheet-body" [id]="'radar-answer-' + row.id">
-            @if (row.answer) {
-              <app-answer-rich-text [text]="row.answer" />
-            } @else {
-              <p class="muted">Sin texto de respuesta para esta opción.</p>
-            }
-          </div>
-        }
-      </div>
+        <span>Ver respuesta completa · Opción {{ row.label }}</span>
+        <span class="open-arrow" aria-hidden="true">↗</span>
+      </button>
     }
   </div>
 </section>
+
+@if (answerModalOpen && focused(); as modalRow) {
+  <div class="answer-overlay" (click)="closeAnswerModal()">
+    <div
+      class="answer-dialog"
+      role="dialog"
+      aria-labelledby="radar-answer-title"
+      aria-modal="true"
+      [attr.data-slot]="modalRow.slot"
+      (click)="$event.stopPropagation()"
+    >
+      <header class="answer-dialog-head">
+        <div>
+          <p class="answer-dialog-kicker">
+            Opción {{ modalRow.label }} · {{ modalRow.methodLabel }}
+          </p>
+          <h3 id="radar-answer-title">Respuesta completa</h3>
+        </div>
+        <button
+          type="button"
+          class="answer-dialog-close"
+          (click)="closeAnswerModal()"
+          aria-label="Cerrar respuesta"
+        >
+          ×
+        </button>
+      </header>
+      <div class="answer-dialog-body">
+        @if (modalRow.answer) {
+          <app-answer-rich-text [text]="modalRow.answer" [showFacts]="false" />
+        } @else {
+          <p class="muted">Sin texto de respuesta para esta opción.</p>
+        }
+      </div>
+    </div>
+  </div>
+}

@@ -2,12 +2,18 @@
   class="page"
   [class.fill]="fill"
   [class.wide]="wide"
+  [class.inline-kicker]="inlineKicker"
+  [class.hide-lead-mobile]="hideLeadMobile"
   [class.chrome-collapsed]="collapsibleHeader && chromeCollapsed()"
 >
   <header class="page-top" [attr.hidden]="collapsibleHeader && chromeCollapsed() ? true : null">
     <div class="page-titles">
-      <p class="kicker">{{ kicker }}</p>
-      <h1>{{ title }}</h1>
+      @if (inlineKicker) {
+        <h1 class="inline-title"><span class="kicker-inline">{{ kicker }} -</span> {{ title }}</h1>
+      } @else {
+        <p class="kicker">{{ kicker }}</p>
+        <h1>{{ title }}</h1>
+      }
       @if (lead) {
         <p class="lead">{{ lead }}</p>
       }

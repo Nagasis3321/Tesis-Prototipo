@@ -1,12 +1,16 @@
 import {
   Component,
   EventEmitter,
+  HostListener,
   Input,
   OnChanges,
   Output,
   SimpleChanges,
+  inject,
+  signal,
 } from "@angular/core";
 import { AnswerLabel, CompareAnswer } from "../../api.types";
+import { GuidedTourService } from "../../guided-tour/guided-tour.service";
 import { AnswerRichTextComponent } from "../answer-rich-text/answer-rich-text.component";
 import { CubeLoaderComponent } from "../loading-scene/cube-loader.component";
 import { LoadingSceneComponent } from "../loading-scene/loading-scene.component";
@@ -25,6 +29,8 @@ export interface TrialRating {
   styleUrl: "./answer-options-modal.component.css",
 })
 export class AnswerOptionsModalComponent implements OnChanges {
+  private readonly tour = inject(GuidedTourService);
+
   @Input() open = false;
   @Input() question = "";
   @Input() answers: CompareAnswer[] = [];
@@ -46,10 +52,30 @@ export class AnswerOptionsModalComponent implements OnChanges {
   utilidad = 0;
   completitud = 0;
   submitting = false;
-  /** Panel de ayuda: cómo elegir y qué significan las notas 1–5. */
-  guideOpen = false;
   /** Opción visible en el carrusel móvil (un solo recuadro). */
   viewingLabel: AnswerLabel | "" = "";
+  protected readonly isMobile = signal(this.readMobile());
+
+  @HostListener("window:resize")
+  onResize(): void {
+    this.isMobile.set(this.readMobile());
+  }
+
+  private readMobile(): boolean {
+    return typeof window !== "undefined" && window.matchMedia("(max-width: 980px)").matches;
+  }
+
+  confirmButtonLabel(): string {
+    if (this.isMobile()) {
+      if (!this.picked) {
+        return "Seleccione una opción";
+      }
+      if (!this.canConfirm()) {
+        return "Indique los valores de la escala";
+      }
+    }
+    return this.reviewing ? "Guardar cambios" : "Confirmar y continuar";
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes["answers"] || changes["open"]) {
@@ -60,7 +86,6 @@ export class AnswerOptionsModalComponent implements OnChanges {
     }
     if (changes["open"]) {
       this.submitting = false;
-      this.guideOpen = false;
       if (this.open) {
         this.utilidad = this.seedUtilidad || 0;
         this.completitud = this.seedCompletitud || 0;
@@ -72,16 +97,11 @@ export class AnswerOptionsModalComponent implements OnChanges {
     if (!this.closable) {
       return;
     }
-    this.guideOpen = false;
     this.closed.emit();
   }
 
-  toggleGuide(): void {
-    this.guideOpen = !this.guideOpen;
-  }
-
-  closeGuide(): void {
-    this.guideOpen = false;
+  openGuide(): void {
+    this.tour.start("modal");
   }
 
   view(label: AnswerLabel): void {
