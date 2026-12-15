@@ -1,11 +1,9 @@
 import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from "@angular/core";
-import { FormsModule } from "@angular/forms";
 import { RouterLink } from "@angular/router";
 import { ChatService } from "../../chat.service";
 import { AuditStatsModalComponent } from "../../components/audit-stats-modal/audit-stats-modal.component";
 import { PageFrameComponent } from "../../components/page-frame/page-frame.component";
 import { ParticipantProgressComponent } from "../../components/participant-progress/participant-progress.component";
-import { TipComponent } from "../../components/tip/tip.component";
 import {
   RagasRadarComponent,
   RagasRadarSeries,
@@ -43,11 +41,9 @@ interface QueryEntry {
   imports: [
     PageFrameComponent,
     RouterLink,
-    FormsModule,
     ParticipantProgressComponent,
     RagasRadarComponent,
     AuditStatsModalComponent,
-    TipComponent,
   ],
   templateUrl: "./resumen.view.html",
   styleUrl: "./resumen.view.css",

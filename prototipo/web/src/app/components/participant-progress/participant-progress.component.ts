@@ -21,61 +21,70 @@ const PATHS: Record<ParticipantStep, string> = {
   imports: [],
   template: `
     <div class="chrome" data-tour="progress">
-      <div class="chrome-bar">
-        <p class="chrome-label">Progreso de la sesión</p>
+      <div class="chrome-row">
+        <ol class="steps" [attr.id]="listId" aria-label="Progreso de la sesión">
+          @for (step of steps; track step.id) {
+            <li
+              [class.on]="step.id === current"
+              [class.done]="isDone(step.id)"
+              [class.ready]="isReady(step.id)"
+              [class.locked]="isLocked(step.id)"
+            >
+              @if (canGo(step.id)) {
+                <button
+                  type="button"
+                  [attr.aria-current]="step.id === current ? 'step' : null"
+                  [attr.title]="hint(step.id)"
+                  (click)="go(step.id)"
+                >
+                  <span class="n">{{ $index + 1 }}</span>
+                  {{ step.label }}
+                </button>
+              } @else {
+                <span
+                  class="idle"
+                  [attr.aria-current]="step.id === current ? 'step' : null"
+                  [attr.title]="hint(step.id)"
+                >
+                  <span class="n">{{ $index + 1 }}</span>
+                  {{ step.label }}
+                </span>
+              }
+            </li>
+          }
+        </ol>
 
         <div class="chrome-actions">
-          <button
-            type="button"
-            class="chrome-guide"
-            [class.suggest]="tour.suggest()"
-            [attr.aria-label]="guideAria()"
-            [title]="guideTitle()"
-            (click)="startGuide()"
-          >
-            <span class="guide-mark" aria-hidden="true">?</span>
-            <span class="guide-text">Guía</span>
+          <div class="guide-wrap">
+            <button
+              type="button"
+              class="chrome-guide"
+              [class.suggest]="tour.suggest()"
+              [attr.aria-label]="guideAria()"
+              [title]="guideTitle()"
+              (click)="startGuide()"
+            >
+              Guía de uso
+            </button>
             @if (tour.suggest()) {
-              <span class="guide-hint">recomendada</span>
+              <div class="guide-tip" role="status">
+                <span>Si necesita ayuda, seleccione este botón para guiarse.</span>
+                <button
+                  type="button"
+                  class="tip-close"
+                  aria-label="Cerrar aviso de guía"
+                  (click)="dismissGuideTip()"
+                >
+                  ×
+                </button>
+              </div>
             }
-          </button>
+          </div>
           <button type="button" class="chrome-logout" (click)="logout()">
-            Cerrar sesión
+            Volver al inicio
           </button>
         </div>
       </div>
-
-      <ol class="steps" [attr.id]="listId" aria-label="Progreso de la sesión">
-        @for (step of steps; track step.id) {
-          <li
-            [class.on]="step.id === current"
-            [class.done]="isDone(step.id)"
-            [class.ready]="isReady(step.id)"
-            [class.locked]="isLocked(step.id)"
-          >
-            @if (canGo(step.id)) {
-              <button
-                type="button"
-                [attr.aria-current]="step.id === current ? 'step' : null"
-                [attr.title]="hint(step.id)"
-                (click)="go(step.id)"
-              >
-                <span class="n">{{ $index + 1 }}</span>
-                {{ step.label }}
-              </button>
-            } @else {
-              <span
-                class="idle"
-                [attr.aria-current]="step.id === current ? 'step' : null"
-                [attr.title]="hint(step.id)"
-              >
-                <span class="n">{{ $index + 1 }}</span>
-                {{ step.label }}
-              </span>
-            }
-          </li>
-        }
-      </ol>
     </div>
   `,
   styles: `
@@ -84,79 +93,99 @@ const PATHS: Record<ParticipantStep, string> = {
       border-bottom: 1px solid var(--line);
       background: var(--bg);
     }
-    .chrome-bar {
+    .chrome-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.75rem;
-      padding: 0.4rem 1.25rem 0.35rem;
-      min-height: 2.5rem;
-    }
-    .chrome-label {
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.72rem;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      min-width: 0;
+      gap: 0.65rem 1rem;
+      flex-wrap: wrap;
+      padding: 0.5rem 1.25rem;
+      min-height: 2.75rem;
     }
     .chrome-actions {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: 0.45rem;
       flex-shrink: 0;
+      margin-left: auto;
     }
-    .chrome-logout {
-      font: inherit;
-      font-size: 0.72rem;
-      letter-spacing: 0.02em;
-      color: var(--text);
-      background: var(--bg-card);
-      border: 1px solid var(--line-strong);
-      border-radius: 999px;
-      padding: 0.25rem 0.7rem;
-      cursor: pointer;
-      flex-shrink: 0;
+    .guide-wrap {
+      position: relative;
+      display: inline-flex;
     }
+    .chrome-logout,
     .chrome-guide {
       display: inline-flex;
       align-items: center;
-      gap: 0.35rem;
+      justify-content: center;
+      height: 1.85rem;
       font: inherit;
-      font-size: 0.8rem;
-      font-weight: 650;
+      font-size: 0.75rem;
+      line-height: 1;
+      border-radius: 999px;
+      padding: 0 0.75rem;
+      cursor: pointer;
+      flex-shrink: 0;
+      box-sizing: border-box;
+    }
+    .chrome-logout {
+      letter-spacing: 0.01em;
+      color: var(--muted);
+      background: var(--bg-card);
+      border: 1px solid var(--line-strong);
+    }
+    .chrome-guide {
+      font-weight: 600;
       color: var(--accent-text);
       background: var(--accent-wash);
       border: 1px solid var(--accent-line);
-      border-radius: 999px;
-      padding: 0.28rem 0.65rem 0.28rem 0.35rem;
-      cursor: pointer;
-      flex-shrink: 0;
-      line-height: 1;
     }
-    .guide-mark {
-      display: grid;
-      place-items: center;
-      width: 1.35rem;
-      height: 1.35rem;
-      border-radius: 999px;
-      background: var(--accent);
-      color: var(--accent-ink);
+    .guide-tip {
+      position: absolute;
+      top: calc(100% + 0.5rem);
+      right: 0;
+      z-index: 30;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.45rem;
+      width: max-content;
+      max-width: min(17.5rem, calc(100vw - 2rem));
+      padding: 0.55rem 0.65rem 0.55rem 0.75rem;
+      border-radius: 12px;
+      background: var(--accent-mid);
+      border: 1px solid var(--accent);
+      color: var(--text);
       font-size: 0.78rem;
-      font-weight: 800;
+      line-height: 1.38;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
     }
-    .guide-text {
-      padding-right: 0.15rem;
+    .guide-tip::before {
+      content: "";
+      position: absolute;
+      top: -5px;
+      right: 1.15rem;
+      width: 8px;
+      height: 8px;
+      background: var(--accent-mid);
+      border-top: 1px solid var(--accent);
+      border-left: 1px solid var(--accent);
+      transform: rotate(45deg);
     }
-    .guide-hint {
-      font-size: 0.68rem;
-      font-weight: 600;
-      letter-spacing: 0.02em;
-      text-transform: lowercase;
-      color: var(--accent-ink);
-      background: var(--accent);
-      border-radius: 999px;
-      padding: 0.18rem 0.45rem;
+    .tip-close {
+      font: inherit;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 1rem;
+      line-height: 1;
+      padding: 0 0.15rem;
+      flex-shrink: 0;
+    }
+    .tip-close:hover,
+    .tip-close:focus-visible {
+      color: var(--text);
+      outline: none;
     }
     .chrome-guide.suggest {
       border-color: var(--accent);
@@ -178,9 +207,6 @@ const PATHS: Record<ParticipantStep, string> = {
       color: var(--accent);
       outline: none;
     }
-    .chrome-logout {
-      color: var(--muted);
-    }
     @keyframes guide-nudge {
       0%,
       100% {
@@ -199,14 +225,12 @@ const PATHS: Record<ParticipantStep, string> = {
       gap: 0.45rem 1rem;
       list-style: none;
       margin: 0;
-      padding: 0.15rem 1.25rem 0.55rem;
+      padding: 0;
       color: var(--muted);
       font-size: 0.78rem;
     }
     .steps.compact {
       gap: 0.35rem;
-      padding-top: 0;
-      padding-bottom: 0.4rem;
     }
     li button,
     li .idle {
@@ -272,30 +296,26 @@ const PATHS: Record<ParticipantStep, string> = {
       cursor: not-allowed;
     }
     @media (max-width: 720px) {
-      .chrome-bar {
-        flex-wrap: wrap;
-        align-items: center;
-        row-gap: 0.35rem;
-        padding: 0.4rem 0.85rem 0.3rem;
-      }
-      .chrome-label {
-        flex: 1 1 7rem;
-        min-width: 0;
+      .chrome-row {
+        padding: 0.45rem 0.85rem;
+        gap: 0.45rem;
       }
       .chrome-actions {
-        flex-wrap: wrap;
-        justify-content: flex-end;
+        width: 100%;
+        justify-content: space-between;
+        margin-left: 0;
       }
-      .chrome-logout {
-        min-height: 2.35rem;
-        padding: 0.35rem 0.7rem;
-      }
+      .chrome-logout,
       .chrome-guide {
-        min-height: 2.35rem;
+        height: 1.85rem;
       }
-      .steps {
-        padding-left: 0.85rem;
-        padding-right: 0.85rem;
+      .guide-tip {
+        right: auto;
+        left: 0;
+      }
+      .guide-tip::before {
+        right: auto;
+        left: 1.15rem;
       }
     }
   `,
@@ -369,6 +389,10 @@ export class ParticipantProgressComponent implements OnChanges {
       : "Abrir guía de ayuda";
   }
 
+  dismissGuideTip(): void {
+    this.tour.quietSuggest(this.current as TourViewId);
+  }
+
   startGuide(): void {
     // Chat + modal abierto → prioriza guía del comparador; si no, tour adaptativo de la vista.
     if (
@@ -382,10 +406,10 @@ export class ParticipantProgressComponent implements OnChanges {
   }
 
   logout(): void {
-    // Conserva remember (email/DNI) para matchmaking en "Ya estoy registrado".
+    // Conserva remember (email/DNI) para matchmaking en el inicio o "Ya estoy registrado".
     this.session.clearPersisted();
     this.lab.resetLocal();
-    void this.router.navigateByUrl("/participante/ficha");
+    void this.router.navigateByUrl("/participante/inicio");
   }
 
   indexOf(id: ParticipantStep): number {

@@ -131,46 +131,68 @@ export class FeedbackViewComponent {
   private readonly claudeUsdPerMOut = 15;
   private readonly defaultCompletionTok = 180;
 
+  protected readonly hasGlobalTokens = computed(() =>
+    this.globalRows().some(
+      (r) => r.tokensReceived != null || r.tokensCut != null || r.tokensReducedTo != null,
+    ),
+  );
+
+  protected readonly hasGlobalCostWith = computed(() =>
+    this.globalRows().some((r) => r.costWith != null),
+  );
+
+  protected readonly visibleGlobalColTips = computed(() =>
+    this.globalColTips.filter((col) => {
+      if (col.id === "g-recv" || col.id === "g-cut" || col.id === "g-left") {
+        return this.hasGlobalTokens();
+      }
+      if (col.id === "g-usd") {
+        return this.hasGlobalCostWith();
+      }
+      return true;
+    }),
+  );
+
   protected readonly globalColTips: ColTip[] = [
     {
       id: "g-method",
       label: "Técnica",
-      text: "Método de reducción elegido en al menos una comparación ciega del corte.",
+      text: "Estrategia de compresión elegida en al menos una comparación del estudio.",
     },
     {
       id: "g-n",
       label: "Selecciones",
-      text: "Cuántas veces el grupo eligió esa técnica como respuesta final.",
+      text: "Cantidad de veces que los participantes eligieron esa técnica.",
     },
     {
       id: "g-pct",
-      label: "Win-rate",
-      text: "Porcentaje de comparaciones ganadas por esa técnica sobre el total de selecciones del corte.",
+      label: "Preferencia",
+      text: "Porcentaje de comparaciones ganadas por esa técnica sobre el total del estudio.",
     },
     {
       id: "g-recv",
       label: "Contexto recuperado",
-      text: "Suma de tokens del contexto traído de la KB (antes de reducir) en las veces que esa técnica fue elegida.",
+      text: "Suma de tokens del contexto recuperado (antes de comprimir) en las veces que esa técnica fue elegida.",
     },
     {
       id: "g-cut",
       label: "Tokens eliminados",
-      text: "Suma de tokens que esa técnica sacó del contexto en esas selecciones (recuperado − final).",
+      text: "Suma de tokens que esa técnica redujo del contexto en esas selecciones.",
     },
     {
       id: "g-left",
       label: "Contexto al modelo",
-      text: "Suma del contexto ya reducido que entró al LLM cuando esa técnica ganó.",
+      text: "Suma del contexto comprimido que ingresó al modelo cuando esa técnica fue elegida.",
     },
     {
       id: "g-usd",
       label: "Costo con recorte",
-      text: "Costo estimado acumulado (prompt ya reducido + respuesta) de esas selecciones. No es una factura de la API.",
+      text: "Costo estimado acumulado (entrada comprimida y respuesta) de esas selecciones.",
     },
     {
       id: "g-full",
       label: "Costo sin recorte",
-      text: "Qué habría costado el mismo conjunto de selecciones si el prompt entraba completo, sin reducir.",
+      text: "Costo estimado que habría tenido ese conjunto de selecciones si el contexto se enviaba completo, sin comprimir.",
     },
   ];
 
@@ -178,17 +200,17 @@ export class FeedbackViewComponent {
     {
       id: "cmp-method",
       label: "Técnica",
-      text: "El método de reducción de contexto. Identity es el control: no recorta nada.",
+      text: "Estrategia de compresión aplicada al contexto. «Sin reducción (control)» mantiene el contexto completo.",
     },
     {
       id: "cmp-yours-n",
-      label: "Tus elecciones",
-      text: "Cuántas veces elegiste esa técnica en tu sesión.",
+      label: "Sus elecciones",
+      text: "Cuántas veces eligió esa técnica en su sesión.",
     },
     {
       id: "cmp-yours-pct",
-      label: "Vos",
-      text: "Tu porcentaje de elecciones sobre el total de tu sesión.",
+      label: "Usted",
+      text: "Su porcentaje de elecciones sobre el total de su sesión.",
     },
     {
       id: "cmp-group-n",
@@ -197,33 +219,33 @@ export class FeedbackViewComponent {
     },
     {
       id: "cmp-win",
-      label: "Win-rate grupo",
-      text: "Fracción de comparaciones ciegas en las que el grupo prefirió esa técnica.",
+      label: "Preferencia grupo",
+      text: "Porcentaje de comparaciones en las que el grupo prefirió esa técnica.",
     },
     {
       id: "cmp-likert",
-      label: "Likert grupo",
+      label: "Valoración grupo",
       text: "Valoración media del grupo (1 a 5) sobre las respuestas de esa técnica.",
     },
     {
       id: "cmp-reduce",
-      label: "Reduce ms",
-      text: "Tiempo medio, en milisegundos, que tardó esa técnica en recortar el contexto. No incluye búsqueda ni generación.",
+      label: "T. compresión",
+      text: "Tiempo medio, en milisegundos, que tardó esa técnica en comprimir el contexto. No incluye búsqueda ni generación.",
     },
     {
       id: "cmp-cut",
       label: "Tok. recortados",
-      text: "Media de tokens sacados del contexto. En Sin reducción (control) es 0.",
+      text: "Media de tokens recortados del contexto. En Sin reducción (control) es 0.",
     },
     {
       id: "cmp-usd",
       label: "USD Claude",
-      text: "Costo estimado del turno con esa técnica (prompt ya recortado + respuesta), en dólares. No es una factura de la API.",
+      text: "Costo estimado por consulta con esa técnica (entrada comprimida y respuesta), en dólares.",
     },
     {
       id: "cmp-usd-full",
       label: "USD sin reducir",
-      text: "Qué habría costado el mismo turno si el contexto no se recortaba. En Sin reducción (control) coincide con USD Claude.",
+      text: "Costo estimado por consulta si el contexto se enviaba sin comprimir. En «Sin reducción (control)» coincide con USD Claude.",
     },
   ];
 
@@ -231,37 +253,37 @@ export class FeedbackViewComponent {
     {
       id: "method",
       label: "Técnica",
-      text: "El método de reducción de contexto que se aplicó a esa respuesta (por ejemplo truncado, rerank o el control sin recorte).",
+      text: "Estrategia de compresión aplicada a esa respuesta (por ejemplo truncado, rerank o control sin recorte).",
     },
     {
       id: "received",
       label: "Recibidos",
-      text: "Tokens del contexto recuperado antes de recortar. Es el tamaño que llegó a S5, no el de la respuesta del modelo.",
+      text: "Tokens del contexto recuperado antes de comprimir.",
     },
     {
       id: "cut",
       label: "Recorte",
-      text: "Tokens que se sacaron del contexto. Cero si no hubo reducción (control). No es el largo de la respuesta. En cada pregunta se marca el recorte más alto.",
+      text: "Tokens reducidos del contexto. En cada consulta se marca el recorte más alto.",
     },
     {
       id: "reduce",
-      label: "Reduce ms",
-      text: "Tiempo, en milisegundos, que tardó esa técnica en recortar el contexto. No incluye la búsqueda ni la generación. En cada pregunta se marca el tiempo más bajo.",
+      label: "T. compresión",
+      text: "Tiempo, en milisegundos, que tardó esa técnica en comprimir el contexto. En cada consulta se marca el más bajo.",
     },
     {
       id: "latency",
       label: "Latencia",
-      text: "Tiempo total de espera, en milisegundos, desde que enviaste la pregunta hasta tener esa respuesta. En cada pregunta se marca el más rápido.",
+      text: "Tiempo total de espera, en milisegundos, desde que envió la consulta hasta obtener la respuesta. En cada consulta se marca el más rápido.",
     },
     {
       id: "usd",
       label: "USD Claude",
-      text: "Costo estimado de esa respuesta con la técnica aplicada (prompt recortado + generación), en dólares. En cada pregunta se marca el más barato.",
+      text: "Costo estimado de esa respuesta con la técnica aplicada, en dólares. En cada consulta se marca el más bajo.",
     },
     {
       id: "usd-full",
       label: "USD sin reducir",
-      text: "Costo estimado de esa misma pregunta si el contexto no se recortaba. En Sin reducción (control) es el mismo valor que USD Claude.",
+      text: "Costo estimado de esa misma consulta si el contexto se enviaba sin comprimir. En «Sin reducción (control)» es el mismo valor que USD Claude.",
     },
   ];
 
@@ -376,13 +398,13 @@ export class FeedbackViewComponent {
       return "Todavía no hay suficientes selecciones para comparar.";
     }
     if (yours && group && yours.methodId === group.methodId) {
-      return `Tu técnica más elegida coincide con la del grupo: ${methodLabel(yours.methodId)}.`;
+      return `Su técnica más elegida coincide con la del grupo: ${methodLabel(yours.methodId)}.`;
     }
     if (yours && group) {
-      return `Vos te inclinaste más por ${methodLabel(yours.methodId)}; en el grupo gana ${methodLabel(group.methodId)}.`;
+      return `Usted se inclinó más por ${methodLabel(yours.methodId)}; en el grupo predomina ${methodLabel(group.methodId)}.`;
     }
     if (yours) {
-      return `Tu técnica más elegida fue ${methodLabel(yours.methodId)}.`;
+      return `Su técnica más elegida fue ${methodLabel(yours.methodId)}.`;
     }
     return `En el grupo, la técnica más elegida es ${methodLabel(group!.methodId)}.`;
   });

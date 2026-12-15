@@ -9,22 +9,16 @@
     >
       <header>
         <div>
-          <p class="kicker">Paso 3 · modelos</p>
-          <h2 id="models-title">Modelos de preguntas</h2>
+          <h2 id="models-title">Consultas sugeridas</h2>
         </div>
         <button type="button" class="x" (click)="close()" aria-label="Cerrar">×</button>
       </header>
       <p class="lead">
-        Todas las consultas posibles, agrupadas por organismo. Tocá una pendiente para enviarla.
-        Las que ya contestaste quedan remarcadas.
+        Todas las consultas disponibles, agrupadas por organismo. Seleccione una pendiente para
+        enviarla; las ya respondidas quedan remarcadas.
       </p>
       <p class="progress">
-        Contestadas <b>{{ doneCount() }}</b> de {{ totalCount() }}
-      </p>
-      <p class="legend">
-        <span class="swatch done">Ya contestada</span>
-        <span class="swatch mine">De tu bloque</span>
-        <span class="swatch">Pendiente</span>
+        Respondidas <b>{{ doneCount() }}</b> de {{ totalCount() }}
       </p>
 
       <div class="chips" role="tablist">
@@ -58,30 +52,30 @@
                 <span class="text">
                   <span class="prompt">{{ row.prompt }}</span>
                   <span class="meta">
-                    <span>{{ row.difficulty }}</span>
                     @if (answered(row)) {
-                      <span class="tag done">Ya la contestaste</span>
-                      <span class="tag send">Cambiar</span>
-                    }
-                    @if (assigned(row) && !answered(row)) {
-                      <span class="tag mine">De tu bloque</span>
-                    }
-                    @if (!answered(row) && canAsk) {
-                      <span class="tag send">Enviar</span>
+                      <span class="status-done">Respondida</span>
+                      <span class="row-action">Cambiar elección</span>
+                    } @else if (canAsk) {
+                      <span>{{ row.difficulty }}</span>
+                      <span class="row-action send">Enviar</span>
+                    } @else if (row.difficulty) {
+                      <span>{{ row.difficulty }}</span>
                     }
                   </span>
-                </span>
-              </button>
-            }
-          </section>
-        }
-      </div>
+                  </span>
+                </button>
+              }
+            </section>
+          }
+        </div>
 
-      @if (canAsk) {
-        <p class="hint">Tocá una pregunta pendiente para enviarla, o una ya contestada para cambiar tu elección.</p>
-      } @else {
-        <p class="hint">Esperá a que terminen de cargar las respuestas para elegir otra.</p>
-      }
+        @if (canAsk) {
+          <p class="hint">
+            Seleccione una consulta pendiente para enviarla, o una ya respondida para modificar su elección.
+          </p>
+        } @else {
+          <p class="hint">Aguarde a que terminen de cargar las respuestas para elegir otra.</p>
+        }
     </div>
   </div>
 }

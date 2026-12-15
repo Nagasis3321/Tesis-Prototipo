@@ -4,6 +4,8 @@ import {
   EventEmitter,
   Input,
   OnChanges,
+  OnDestroy,
+  OnInit,
   Output,
   ViewChild,
 } from "@angular/core";
@@ -86,7 +88,7 @@ const AXES: AxisDef[] = [
   styleUrl: "./ragas-radar.component.css",
   host: { "[class.fill]": "fill" },
 })
-export class RagasRadarComponent implements OnChanges {
+export class RagasRadarComponent implements OnInit, OnChanges, OnDestroy {
   @Input() series: RagasRadarSeries[] = [];
   @Input() title = "Comparación RAGAS";
   @Input() revealNames = true;
@@ -104,24 +106,39 @@ export class RagasRadarComponent implements OnChanges {
   focusIndex = 0;
   selectedIds = new Set<string>();
   sheetExpanded = false;
+  answerModalOpen = false;
   private seriesKey = "";
   private scrollSheetPending = false;
+  private rotateTimer: number | null = null;
+  private hoverPaused = false;
 
   readonly axes = AXES;
-  /** Margen extra para que Fidelidad / Relevancia / Velocidad no se recorten. */
+  /** Margen extra para que Fidelidad / Relevancia / Velocidad no se recorten ni pisen el gráfico. */
   readonly size = 440;
   readonly center = 220;
-  readonly radius = 128;
+  readonly radius = 114;
 
   prepared: PreparedSeries[] = [];
   visible: PreparedSeries[] = [];
   rings: string[] = [];
   axisLines: { x2: number; y2: number }[] = [];
-  axisLabels: { x: number; y: number; title: string }[] = [];
+  axisLabels: { x: number; y: number; title: string; anchor: "start" | "middle" | "end" }[] = [];
   anyRagasReady = false;
+
+  ngOnInit(): void {
+    this.startAutoRotate();
+  }
 
   ngOnChanges(): void {
     this.rebuild();
+  }
+
+  ngOnDestroy(): void {
+    this.stopAutoRotate();
+  }
+
+  setHoverPaused(paused: boolean): void {
+    this.hoverPaused = paused;
   }
 
   setCompareCount(count: 1 | 2 | 3): void {
@@ -138,6 +155,7 @@ export class RagasRadarComponent implements OnChanges {
 
   selectVista(index: number): void {
     this.applyVista(index, true);
+    this.resetAutoRotate();
   }
 
   selectSeries(row: PreparedSeries): void {
@@ -146,6 +164,31 @@ export class RagasRadarComponent implements OnChanges {
       return;
     }
     this.applyVista(index, true);
+    this.resetAutoRotate();
+  }
+
+  private startAutoRotate(): void {
+    this.stopAutoRotate();
+    this.rotateTimer = window.setInterval(() => {
+      if (this.hoverPaused || this.answerModalOpen || this.prepared.length < 2) {
+        return;
+      }
+      const next = (this.focusIndex + 1) % this.prepared.length;
+      this.applyVista(next, true);
+    }, 2000);
+  }
+
+  private stopAutoRotate(): void {
+    if (this.rotateTimer !== null) {
+      window.clearInterval(this.rotateTimer);
+      this.rotateTimer = null;
+    }
+  }
+
+  private resetAutoRotate(): void {
+    if (this.rotateTimer !== null) {
+      this.startAutoRotate();
+    }
   }
 
   get visibleDimmed(): PreparedSeries[] {
@@ -172,6 +215,14 @@ export class RagasRadarComponent implements OnChanges {
     if (emit) {
       this.vistaIndexChange.emit(index);
     }
+  }
+
+  openAnswerModal(): void {
+    this.answerModalOpen = true;
+  }
+
+  closeAnswerModal(): void {
+    this.answerModalOpen = false;
   }
 
   toggleSheet(): void {
@@ -253,6 +304,10 @@ export class RagasRadarComponent implements OnChanges {
 
   isSelected(id: string): boolean {
     return this.selectedIds.has(id);
+  }
+
+  factValue(row: PreparedSeries, index: number): string {
+    return row.facts[index]?.value ?? "—";
   }
 
   axisDisplay(row: PreparedSeries, index: number): string {
@@ -381,8 +436,11 @@ export class RagasRadarComponent implements OnChanges {
       return { x2: x, y2: y };
     });
     this.axisLabels = AXES.map((axis, i) => {
-      const [x, y] = this.point(1.18, i);
-      return { x, y, title: axis.title };
+      const [x, y] = this.point(1.22, i);
+      const angle = -Math.PI / 2 + (i * (2 * Math.PI)) / AXES.length;
+      const cos = Math.cos(angle);
+      const anchor = cos > 0.25 ? "start" : cos < -0.25 ? "end" : "middle";
+      return { x, y, title: axis.title, anchor };
     });
     this.refreshVisible();
   }
@@ -393,7 +451,6 @@ export class RagasRadarComponent implements OnChanges {
     const tokens =
       pre != null && post != null ? `${this.fmtInt(pre)} → ${this.fmtInt(post)} tok` : "—";
     return [
-      { label: "Técnica", value: methodLabel(item.methodId), tip: TIPS.tecnicaRadar },
       { label: "Contexto", value: tokens, tip: TIPS.contextoTokens },
       { label: "T_comp", value: this.fmtMs(item.reduceMs), tip: TIPS.tComp },
       { label: "T_inf", value: this.fmtMs(item.llmMs ?? item.latencyMs), tip: TIPS.tInf },
@@ -507,7 +564,7 @@ export class RagasRadarComponent implements OnChanges {
   }
 
   private refreshVisible(): void {
-    this.visible = this.prepared.filter((row) => this.selectedIds.has(row.id));
+    this.visible = [...this.prepared];
   }
 
   private polygon(values: number[]): string {

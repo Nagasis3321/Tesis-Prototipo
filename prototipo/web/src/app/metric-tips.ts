@@ -33,21 +33,21 @@ export const TIPS = {
   ahorroDeltaC:
     "Suma de ahorros estimados ΔC (USD) de las políticas que comprimen, frente a identity. Positivo = menos gasto de tokens de modelo.",
   compresionPct:
-    "% de tokens de contexto recortados antes de armar el prompt. Más alto = más agresiva la reducción. No mide calidad.",
+    "Porcentaje de tokens de contexto reducidos antes de enviar la consulta al modelo. Un valor más alto indica mayor recorte.",
   faithfulness:
-    "Faithfulness RAGAS (0–1): proporción de afirmaciones de la respuesta que el juez automático considera respaldadas por el contexto comprimido. Más alto = más anclada al contexto; más bajo = más riesgo de inventar. No es Likert ni 'calidad' subjetiva.",
+    "Proporción de afirmaciones de la respuesta respaldadas por el contexto recuperado (métrica RAGAS). Un valor más alto indica menor riesgo de invenciones.",
   answerRelevancy:
-    "Answer relevancy RAGAS (0–1): qué tan alineada está la respuesta con la pregunta del usuario según el juez automático. Más alto = responde más al punto; más bajo = se desvía o rellena con lo irrelevante.",
+    "Grado de pertinencia de la respuesta respecto a la consulta realizada (métrica RAGAS). Un valor más alto indica que responde de forma más directa.",
   contextPrecision:
-    "Context precision RAGAS (0–1): qué tan útiles fueron los fragmentos del contexto comprimido para armar la respuesta. Más alto = el contexto retenido era pertinente; más bajo = quedó mucho ruido o poco material útil.",
+    "Utilidad del contexto retenido para responder la consulta (métrica RAGAS). Un valor más alto indica menos información irrelevante.",
   velocidadRadar:
-    "Velocidad relativa (0–100 %): compara el tiempo total de esta opción con la más rápida de A/B/C en esta pregunta. 100 % = la más rápida; un valor más bajo = tardó más.",
+    "Velocidad relativa (0–100 %): compara el tiempo total de esta opción frente a la más rápida entre A, B y C en esta consulta. 100 % indica la más rápida.",
   contextoTokens:
-    "Tokens de contexto antes → después de comprimir (pre → post). Muestra cuánto texto recuperado entró a la técnica y cuánto quedó para el prompt.",
+    "Tokens de contexto antes → después de comprimir (pre → post). Muestra cuánto texto recuperado ingresó a la técnica y cuánto quedó para generar la respuesta.",
   tecnicaRadar:
-    "Nombre de la política de compresión usada en esta opción (p. ej. identity, LLMLingua-2, rerank + LLMLingua-2).",
+    "Estrategia de compresión aplicada al contexto antes de generar cada respuesta (por ejemplo: Control, Truncado o LLMLingua-2).",
   radarSection:
-    "Radar de esta pregunta: compara las opciones A/B/C en fidelidad, relevancia, precisión (RAGAS), % de compresión y velocidad relativa. El detalle y la ficha corresponden a la opción activa.",
+    "Compara las opciones A, B y C en fidelidad, relevancia, precisión (RAGAS), porcentaje de compresión y velocidad relativa. Seleccione una columna o etiqueta para enfocarla en el gráfico y ver su respuesta completa.",
   radarVista:
     "Elegí qué respuesta (A, B o C) se muestra en el detalle, la ficha y el texto expandible. También podés tocar el polígono del radar.",
   radarCount:
@@ -56,11 +56,11 @@ export const TIPS = {
     "Texto completo de la respuesta generada para la opción activa. Tocá el asa para expandir o comprimir.",
   winRate: "Porcentaje de veces que esa política fue la elegida por el tester en el compare.",
   tComp:
-    "T_comp: tiempo local de comprimir el contexto (etapa S5) en este hardware. No incluye la llamada al LLM.",
+    "Tiempo empleado en comprimir el contexto recuperado antes de enviarlo al modelo.",
   tInf:
-    "T_inf: tiempo de inferencia del LLM (etapa S6), desde que se envía el prompt hasta obtener la respuesta.",
+    "Tiempo que demoró el modelo de lenguaje en generar la respuesta.",
   tTotal:
-    "T_total = T_comp + T_inf. Espera de esa política una vez listos los chunks recuperados.",
+    "Suma del tiempo de compresión y el tiempo de inferencia para obtener la respuesta.",
   overhead:
     "Overhead % = (T_comp / T_total) × 100. Qué fracción del tiempo se va en comprimir en el VPS frente a esperar al modelo.",
   deltaT:

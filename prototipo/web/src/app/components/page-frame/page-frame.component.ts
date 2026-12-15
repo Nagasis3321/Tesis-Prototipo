@@ -23,6 +23,8 @@ export class PageFrameComponent {
   @Input() wide = false;
   /** Cabecera comprimible: reacciona al mismo botón de la barra de pasos. */
   @Input() collapsibleHeader = false;
+  @Input() inlineKicker = false;
+  @Input() hideLeadMobile = false;
 
   protected readonly chromeCollapsed = this.ui.participantChromeCollapsed;
 

@@ -1,189 +1,112 @@
 <div class="wrap">
   <app-participant-progress current="resumen" />
-  <app-page-frame
-    kicker="Paso 3"
-    title="Resumen de chats"
-    lead="Detalle de las técnicas por respuesta (tiempo, recorte, costo, RAGAS). Posate sobre rótulos y cifras para ver qué significan."
-    [wide]="true"
-    [fill]="true"
-    [collapsibleHeader]="true"
-  >
-    <div actions class="cta-actions" data-tour="cta">
-      <a class="btn" routerLink="/participante/chat">Volver al chat</a>
-      <a class="btn btn-accent" routerLink="/participante/feedback">Ir al cierre</a>
+  <app-page-frame kicker="Paso 3" title="Resumen"
+    lead="Revise el detalle de las técnicas aplicadas y las métricas de cada respuesta." [wide]="true" [fill]="true"
+    [collapsibleHeader]="true" [inlineKicker]="true">
+    <div actions class="cta-actions">
+      <a class="btn-pill accent" data-tour="cta" routerLink="/participante/feedback">
+        Ir al cierre →
+      </a>
     </div>
 
     <div class="board">
       @if (ragasUnavailable()) {
-        <p class="ragas-wait" role="status">
-          Las métricas RAGAS todavía no están disponibles. Volvé a intentarlo en unos minutos.
-        </p>
+      <p class="ragas-wait" role="status">
+        Las métricas RAGAS todavía no están disponibles. Vuelva a intentarlo en unos minutos.
+      </p>
       }
       @if (!items().length) {
-        <p class="note empty">Todavía no hay chats. Preguntá en el paso anterior y volvé.</p>
+      <p class="note empty">Todavía no hay consultas. Realice consultas en el paso anterior y regrese.</p>
       } @else {
-        <aside class="picker" data-tour="picker" aria-label="Lista de preguntas">
-          <header class="picker-head">
-            <p class="kicker">{{ items().length }} preguntas</p>
-            @if (sessionMethods().length) {
-              <div class="session-rot" aria-label="Políticas usadas en la sesión">
-                <div class="session-chips">
-                  @for (id of sessionMethods(); track id) {
-                    <span class="tech-chip session" [title]="id">{{ methodShortLabel(id) }}</span>
-                  }
-                </div>
-              </div>
+      <aside class="picker" data-tour="picker" aria-label="Lista de consultas">
+        <header class="picker-head">
+          <p class="kicker">Consultas realizadas ({{ items().length }})</p>
+        </header>
+        <div class="picker-list" role="listbox" aria-label="Consultas de la sesión">
+          @for (entry of filteredEntries(); track entry.index) {
+          <button type="button" role="option" class="picker-item" [class.on]="selectedIndex() === entry.index"
+            [attr.aria-selected]="selectedIndex() === entry.index" (click)="selectTurn(entry.index)">
+            <span class="picker-title">{{ entry.title }}</span>
+            @if (entry.choice) {
+            <span class="picker-meta">
+              <em [attr.data-choice]="entry.choice">Opción {{ entry.choice }} elegida</em>
+            </span>
             }
-            <label class="field search">
-              <span class="sr">Buscar pregunta</span>
-              <input
-                type="search"
-                name="queryFilter"
-                [ngModel]="queryFilter()"
-                (ngModelChange)="setQueryFilter($event)"
-                placeholder="Buscar por texto de la pregunta…"
-                autocomplete="off"
-              />
-            </label>
-          </header>
-          <div class="picker-list" role="listbox" aria-label="Preguntas de la sesión">
-            @for (entry of filteredEntries(); track entry.index) {
-              <button
-                type="button"
-                role="option"
-                class="picker-item"
-                [class.on]="selectedIndex() === entry.index"
-                [attr.aria-selected]="selectedIndex() === entry.index"
-                (click)="selectTurn(entry.index)"
-              >
-                <span class="picker-title">{{ entry.title }}</span>
-                @if (entry.methodShort.length) {
-                  <span class="picker-techs" aria-label="Técnicas de esta consulta">
-                    @for (label of entry.methodShort; track $index) {
-                      <span class="tech-chip">{{ label }}</span>
-                    }
-                  </span>
-                }
-                <span class="picker-meta">
-                  @if (entry.choice) {
-                    <em>Opción {{ entry.choice }}</em>
-                  }
-                  @if (entry.when) {
-                    <span>{{ entry.when }}</span>
-                  }
-                </span>
-              </button>
-            } @empty {
-              <p class="note picker-empty">Ninguna pregunta coincide con la búsqueda.</p>
-            }
-          </div>
-        </aside>
-
-        <div class="detail" data-tour="detail">
-          @if (current(); as turn) {
-            <header class="query-head">
-              <div class="query-copy">
-                <div class="query-nav" aria-label="Navegar preguntas">
-                  <button
-                    type="button"
-                    class="nav-arrow"
-                    aria-label="Pregunta anterior"
-                    [disabled]="!canGoPrev()"
-                    (click)="goRelative(-1)"
-                  >
-                    ‹
-                  </button>
-                  <p class="kicker query-count">{{ selectedIndex() + 1 }} / {{ items().length }}</p>
-                  <button
-                    type="button"
-                    class="nav-arrow"
-                    aria-label="Pregunta siguiente"
-                    [disabled]="!canGoNext()"
-                    (click)="goRelative(1)"
-                  >
-                    ›
-                  </button>
-                </div>
-                <h2>{{ turn.question }}</h2>
-                @if (methodsOf(turn).length) {
-                  <p class="turn-methods">
-                    Terna de este turno:
-                    @for (id of methodsOf(turn); track id; let last = $last) {
-                      <strong [title]="id">{{ methodLabel(id) }}</strong>@if (!last) {<span>, </span>}
-                    }
-                  </p>
-                }
-              </div>
-              <div class="answers-meta">
-                @if (turn.choice) {
-                  <span class="pill">Elegiste la opción {{ turn.choice }}</span>
-                }
-                @if (turn.utilidad && turn.completitud) {
-                  <span class="muted likert-line">Útil {{ turn.utilidad }}/5 · completa {{ turn.completitud }}/5</span>
-                }
-                <div class="answers-actions">
-                  <button type="button" class="stats-btn" (click)="openStats(turn, selectedIndex())">
-                    Ficha técnica
-                  </button>
-                </div>
-              </div>
-            </header>
-
-            <div
-              class="chart-pane"
-              [class.expanded]="chartExpanded()"
-              [class.collapsed]="!chartExpanded()"
-              tabindex="0"
-              aria-label="Gráfico e información comparativa"
-            >
-              <header class="panel-head">
-                <div class="panel-copy">
-                  <p class="panel-kicker">
-                    <app-tip
-                      text="Radar comparativo de las opciones A/B/C: ejes de RAGAS y compresión. Expandí para ver el contraste entre técnicas de esta pregunta."
-                      label="Gráfico e información"
-                    >Gráfico e información</app-tip>
-                  </p>
-                  <p class="chart-hint">Comparativa RAGAS y compresión de las opciones</p>
-                </div>
-                <button
-                  type="button"
-                  class="panel-toggle"
-                  [attr.aria-expanded]="chartExpanded()"
-                  (click)="toggleChartExpanded()"
-                >
-                  {{ chartExpanded() ? "Comprimir" : "Expandir" }}
-                </button>
-              </header>
-              @if (chartExpanded()) {
-                <div class="panel-body chart-section">
-                  @if (radarSeries(turn).length >= 1) {
-                    <app-ragas-radar
-                      [series]="radarSeries(turn)"
-                      [title]="'RAGAS + compresión · ' + shortTitle(turn.question)"
-                      [revealNames]="true"
-                      [vistaIndex]="radarVista()"
-                      (vistaIndexChange)="setRadarVista($event)"
-                      [fill]="true"
-                    />
-                  } @else {
-                    <div class="radar-fallback">
-                      <p class="note">Esta pregunta no tiene opciones para armar el radar.</p>
-                    </div>
-                  }
-                </div>
-              }
-            </div>
+          </button>
+          } @empty {
+          <p class="note picker-empty">Ninguna consulta disponible.</p>
           }
         </div>
+      </aside>
+
+      <div class="mobile-picker-bar" data-tour="picker" aria-label="Cambiar consulta">
+        <button type="button" class="nav-arrow" aria-label="Consulta anterior" [disabled]="!canGoPrev()"
+          (click)="goRelative(-1)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+        </button>
+        <span class="mobile-count">
+          Consulta {{ selectedIndex() + 1 }} de {{ items().length }}
+        </span>
+        <button type="button" class="nav-arrow" aria-label="Consulta siguiente" [disabled]="!canGoNext()"
+          (click)="goRelative(1)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="detail" data-tour="detail">
+        @if (current(); as turn) {
+        <header class="query-head">
+          <div class="query-copy">
+            <h2>{{ turn.question }}</h2>
+            <div class="query-sub">
+              <p class="turn-summary">
+                @if (turn.choice) {
+                <span class="choice-ref" [attr.data-choice]="turn.choice">
+                  Opción {{ turn.choice }} elegida
+                </span>
+                }
+                @if (turn.utilidad && turn.completitud) {
+                @if (turn.choice) {
+                <span class="turn-sep" aria-hidden="true"> · </span>
+                }
+                <span class="turn-scores">Utilidad {{ turn.utilidad }}/5 · Completitud {{ turn.completitud }}/5</span>
+                }
+              </p>
+              <button type="button" class="stats-btn mobile-stats-btn" (click)="openStats(turn, selectedIndex())">
+                Ficha técnica
+              </button>
+            </div>
+          </div>
+          <div class="answers-meta">
+            <button type="button" class="stats-btn" (click)="openStats(turn, selectedIndex())">
+              Ficha técnica
+            </button>
+          </div>
+        </header>
+
+        <div class="chart-pane expanded" tabindex="0" aria-label="Comparativa de opciones">
+          <div class="panel-body chart-section">
+            @if (radarSeries(turn).length >= 1) {
+            <app-ragas-radar [series]="radarSeries(turn)" [title]="'RAGAS y compresión'" [revealNames]="true"
+              [vistaIndex]="radarVista()" (vistaIndexChange)="setRadarVista($event)" [fill]="true" />
+            } @else {
+            <div class="radar-fallback">
+              <p class="note">Esta pregunta no tiene opciones para armar el radar.</p>
+            </div>
+            }
+          </div>
+        </div>
+        }
+      </div>
       }
     </div>
   </app-page-frame>
 
-  <app-audit-stats-modal
-    [open]="statsOpen"
-    [turn]="statsTurn"
-    [index]="statsIndex"
-    (closed)="closeStats()"
-  />
+  <app-audit-stats-modal [open]="statsOpen" [turn]="statsTurn" [index]="statsIndex" (closed)="closeStats()" />
 </div>

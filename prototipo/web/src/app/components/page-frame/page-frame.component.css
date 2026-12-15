@@ -42,6 +42,14 @@
   letter-spacing: 0.04em;
 }
 
+.inline-title {
+  font-size: 1.3rem;
+}
+
+.kicker-inline {
+  color: var(--accent);
+}
+
 h1 {
   margin: 0;
   font-size: 1.15rem;
@@ -143,6 +151,35 @@ h1 {
   }
   .page-actions {
     justify-content: flex-start;
+  }
+  .page.inline-kicker .page-top {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem 0.75rem;
+  }
+  .page.inline-kicker .page-titles {
+    display: contents;
+  }
+  .page.inline-kicker .inline-title {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .page.inline-kicker .page-actions {
+    order: 2;
+    width: auto;
+    flex: 0 0 auto;
+    justify-content: flex-end;
+  }
+  .page.inline-kicker .lead {
+    order: 3;
+    flex: 1 0 100%;
+    margin-top: 0.1rem;
+  }
+  .page.hide-lead-mobile .lead {
+    display: none;
   }
   .page-body {
     padding: 0.75rem 0.85rem 1.15rem;

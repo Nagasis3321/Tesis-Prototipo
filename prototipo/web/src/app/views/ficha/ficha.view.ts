@@ -1,9 +1,10 @@
-import { Component, OnInit, inject, signal } from "@angular/core";
-import { Router, RouterLink } from "@angular/router";
+import { Component, OnInit, inject } from "@angular/core";
+import { ActivatedRoute, Router } from "@angular/router";
 import { FormsModule } from "@angular/forms";
 import { LabStore } from "../../lab.store";
 import { ParticipantProfile } from "../../lab.types";
 import { GuidedTourService } from "../../guided-tour/guided-tour.service";
+import { ParticipantEntryService } from "../../participant-entry.service";
 import { ParticipantRememberService } from "../../participant-remember.service";
 import { ParticipantSessionStore } from "../../participant-session.store";
 import { ParticipantProgressComponent } from "../../components/participant-progress/participant-progress.component";
@@ -16,6 +17,7 @@ import {
   filterDni,
   filterEmail,
   filterPersonName,
+  formatDniDisplay,
   personNameError,
   selectError,
 } from "../../ficha-validators";
@@ -80,14 +82,16 @@ type FieldKey =
 @Component({
   selector: "app-ficha-view",
   standalone: true,
-  imports: [FormsModule, RouterLink, ParticipantProgressComponent],
+  imports: [FormsModule, ParticipantProgressComponent],
   templateUrl: "./ficha.view.html",
   styleUrl: "./ficha.view.css",
 })
 export class FichaViewComponent implements OnInit {
+  private route = inject(ActivatedRoute);
   private router = inject(Router);
   private session = inject(ParticipantSessionStore);
   private remember = inject(ParticipantRememberService);
+  private entry = inject(ParticipantEntryService);
   private guidedTour = inject(GuidedTourService);
   protected readonly lab = inject(LabStore);
   protected readonly chromeCollapsed = inject(UiStateService).participantChromeCollapsed;
@@ -97,15 +101,13 @@ export class FichaViewComponent implements OnInit {
   touched: Partial<Record<FieldKey, boolean>> = {};
   busy = false;
   error = "";
-  loginOpen = false;
-  loginDni = "";
-  loginBusy = false;
-  loginError = "";
+  existingOpen = false;
+  existingBusy = false;
+  existingName = "";
   consentOpen = false;
   accepted = false;
   consentBusy = false;
-  protected readonly detecting = signal(false);
-  protected readonly detectedLabel = signal("");
+  private hadCurrentBeforeCheck = false;
 
   constructor() {
     this.hydrateFromCurrent();
@@ -118,35 +120,9 @@ export class FichaViewComponent implements OnInit {
     if (this.remember.peekPendingConsent()) {
       this.consentOpen = true;
     }
-    void this.detectRemembered();
-  }
-
-  registeredButtonLabel(): string {
-    if (this.detecting()) {
-      return "Buscando registro…";
+    if (this.route.snapshot.queryParamMap.get("nuevo") !== "1") {
+      void this.detectRemembered();
     }
-    return this.detectedLabel() || "Ya estoy registrado";
-  }
-
-  onRegisteredClick(): void {
-    if (this.detecting() || this.busy || this.consentOpen) {
-      return;
-    }
-    if (this.detectedLabel()) {
-      void this.enterDetected();
-      return;
-    }
-    this.loginError = "";
-    this.loginDni = this.identity.dni;
-    this.loginOpen = true;
-  }
-
-  closeLogin(): void {
-    if (this.loginBusy) {
-      return;
-    }
-    this.loginOpen = false;
-    this.loginError = "";
   }
 
   onFirstNameInput(value: string): void {
@@ -165,13 +141,8 @@ export class FichaViewComponent implements OnInit {
   }
 
   onDniInput(value: string): void {
-    this.identity.dni = filterDni(value);
+    this.identity.dni = formatDniDisplay(value);
     this.validateField("dni");
-  }
-
-  onLoginDniInput(value: string): void {
-    this.loginDni = filterDni(value);
-    this.loginError = "";
   }
 
   onSelectChange(key: FieldKey): void {
@@ -182,32 +153,6 @@ export class FichaViewComponent implements OnInit {
   markTouched(key: FieldKey): void {
     this.touched[key] = true;
     this.validateField(key);
-  }
-
-  async submitLoginDni(): Promise<void> {
-    const dni = filterDni(this.loginDni);
-    this.loginDni = dni;
-    const err = dniError(dni);
-    if (err || this.loginBusy) {
-      this.loginError = err || this.loginError;
-      return;
-    }
-    this.loginBusy = true;
-    this.loginError = "";
-    try {
-      const result = await this.lab.identify({ dni, create: false });
-      if (!result.found) {
-        this.loginError = formatErrorForUi(clientError("LAB_IDENTIFY_NOT_FOUND"));
-        return;
-      }
-      this.loginOpen = false;
-      this.hydrateFromCurrent();
-      await this.goToChat(false);
-    } catch (err: unknown) {
-      this.loginError = formatApiError(err);
-    } finally {
-      this.loginBusy = false;
-    }
   }
 
   canSave(): boolean {
@@ -229,9 +174,9 @@ export class FichaViewComponent implements OnInit {
   async saveAndGo(): Promise<void> {
     this.error = "";
     const valid = this.validateAll(true);
-    if (!valid || this.busy || this.consentOpen) {
+    if (!valid || this.busy || this.consentOpen || this.existingOpen) {
       if (!valid) {
-        this.error = "Revisá los campos marcados: hay datos incompletos o con formato inválido.";
+        this.error = "Revise los campos marcados: hay datos incompletos o con formato inválido.";
       }
       return;
     }
@@ -241,6 +186,20 @@ export class FichaViewComponent implements OnInit {
       const dni = filterDni(this.identity.dni);
       const firstName = this.identity.firstName.trim();
       const lastName = this.identity.lastName.trim();
+      const currentIdBefore = this.lab.current()?.id ?? "";
+      this.hadCurrentBeforeCheck = !!currentIdBefore;
+
+      const check = await this.lab.identify({
+        email,
+        dni,
+        create: false,
+      });
+      if (check.found && this.lab.current()?.id !== currentIdBefore) {
+        this.existingName = this.entry.formatParticipantLabel(this.lab.current(), email);
+        this.existingOpen = true;
+        return;
+      }
+
       const result = await this.lab.identify({
         email,
         dni,
@@ -266,6 +225,46 @@ export class FichaViewComponent implements OnInit {
       this.error = formatApiError(err) || formatErrorForUi(clientError("LAB_PROFILE_SAVE_FAILED"));
     } finally {
       this.busy = false;
+    }
+  }
+
+  closeExisting(): void {
+    if (this.existingBusy) {
+      return;
+    }
+    this.existingOpen = false;
+    this.existingName = "";
+    this.identity.dni = "";
+    this.touched.dni = false;
+    delete this.fieldErrors.dni;
+    if (!this.hadCurrentBeforeCheck) {
+      this.session.clearPersisted();
+      this.lab.resetLocal();
+    }
+  }
+
+  async continueExisting(): Promise<void> {
+    if (this.existingBusy) {
+      return;
+    }
+    this.existingBusy = true;
+    try {
+      const person = this.lab.current();
+      const dni = person?.dni || filterDni(this.identity.dni);
+      await this.lab.ensureAssigned();
+      this.session.resetSession();
+      this.existingOpen = false;
+      if (!person?.consentAt && !this.remember.hasConsentUi(dni)) {
+        this.remember.armPendingConsent(dni);
+        this.consentOpen = true;
+        return;
+      }
+      await this.goToChat(false);
+    } catch (err: unknown) {
+      this.existingOpen = false;
+      this.error = formatApiError(err);
+    } finally {
+      this.existingBusy = false;
     }
   }
 
@@ -360,47 +359,12 @@ export class FichaViewComponent implements OnInit {
   }
 
   private async detectRemembered(): Promise<void> {
-    const saved = this.remember.read();
-    if (!saved) {
-      this.detecting.set(false);
+    if (!this.remember.hasHint()) {
       return;
     }
-    this.detecting.set(true);
-    try {
-      const result = await this.lab.identify({
-        email: saved.email,
-        dni: saved.dni,
-        firstName: saved.firstName,
-        lastName: saved.lastName,
-        create: false,
-      });
-      if (!result.found) {
-        this.detectedLabel.set("");
-        return;
-      }
+    const match = await this.entry.detectRemembered();
+    if (match.found) {
       this.hydrateFromCurrent();
-      const person = this.lab.current();
-      const name = [person?.firstName || saved.firstName, person?.lastName || saved.lastName]
-        .filter(Boolean)
-        .join(" ")
-        .trim();
-      this.detectedLabel.set(name ? `Ingresar con ${name}` : `Ingresar con ${saved.email}`);
-    } catch {
-      this.detectedLabel.set("");
-    } finally {
-      this.detecting.set(false);
-    }
-  }
-
-  private async enterDetected(): Promise<void> {
-    if (this.busy) {
-      return;
-    }
-    this.busy = true;
-    try {
-      await this.goToChat(false);
-    } finally {
-      this.busy = false;
     }
   }
 
@@ -417,7 +381,7 @@ export class FichaViewComponent implements OnInit {
       firstName: filterPersonName(cur?.firstName ?? this.identity.firstName),
       lastName: filterPersonName(cur?.lastName ?? this.identity.lastName),
       email: filterEmail(cur?.email ?? this.identity.email),
-      dni: filterDni(cur?.dni ?? this.identity.dni),
+      dni: formatDniDisplay(cur?.dni ?? this.identity.dni),
     };
     const existing = cur?.profile;
     if (existing) {

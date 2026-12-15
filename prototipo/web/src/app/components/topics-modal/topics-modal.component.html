@@ -11,11 +11,9 @@
         <div class="titles">
           @if (selected(); as topic) {
             <button type="button" class="back" (click)="back()">← Temas</button>
-            <p class="kicker">Paso 3 · temas</p>
             <h2 id="topics-title">{{ topic.short }}</h2>
           } @else {
-            <p class="kicker">Paso 3 · temas</p>
-            <h2 id="topics-title">Temas por los que podés preguntar</h2>
+            <h2 id="topics-title">Temas disponibles</h2>
           }
         </div>
         <button type="button" class="x" (click)="close()" aria-label="Cerrar">×</button>
@@ -23,10 +21,10 @@
 
       @if (selected(); as topic) {
         <p class="lead">
-          Preguntas de {{ topic.short }}. Tocá una pendiente para enviarla.
+          Consultas de {{ topic.short }}. Seleccione una pendiente para enviarla.
         </p>
         <p class="progress">
-          Contestadas <b>{{ answeredCount(topic) }}</b> de {{ topic.count }}
+          Respondidas <b>{{ answeredCount(topic) }}</b> de {{ topic.count }}
         </p>
 
         <div class="q-list" role="list">
@@ -43,13 +41,14 @@
               <span class="text">
                 <span class="prompt">{{ row.prompt }}</span>
                 <span class="meta">
-                  <span>{{ row.difficulty }}</span>
                   @if (answered(row)) {
-                    <span class="tag done">Ya la contestaste</span>
-                    <span class="tag send">Cambiar</span>
-                  }
-                  @if (!answered(row) && canAsk) {
-                    <span class="tag send">Enviar</span>
+                    <span class="status-done">Respondida</span>
+                    <span class="row-action">Cambiar elección</span>
+                  } @else if (canAsk) {
+                    <span>{{ row.difficulty }}</span>
+                    <span class="row-action">Enviar</span>
+                  } @else if (row.difficulty) {
+                    <span>{{ row.difficulty }}</span>
                   }
                 </span>
               </span>
@@ -58,19 +57,21 @@
         </div>
 
         @if (canAsk) {
-          <p class="hint">Tocá una pregunta pendiente para enviarla, o una ya contestada para cambiar tu elección.</p>
+          <p class="hint">
+            Seleccione una consulta pendiente para enviarla, o una ya respondida para modificar su elección.
+          </p>
         } @else {
-          <p class="hint">Esperá a que terminen de cargar las respuestas para elegir otra.</p>
+          <p class="hint">Aguarde a que terminen de cargar las respuestas para elegir otra.</p>
         }
       } @else {
-        <p class="lead">Elegí un organismo para ver solo sus preguntas. Después tocá una para enviarla.</p>
+        <p class="lead">Seleccione un organismo para ver las consultas disponibles.</p>
         <div class="mosaic">
           @for (topic of topics(); track topic.id) {
             <button type="button" class="tile" (click)="select(topic.id)">
               <span class="code">{{ topic.code }}</span>
               <strong>{{ topic.short }}</strong>
               <span class="blurb">{{ topic.blurb }}</span>
-              <span class="n">{{ answeredCount(topic) }}/{{ topic.count }} contestadas</span>
+              <span class="n">{{ answeredCount(topic) }}/{{ topic.count }} respondidas</span>
             </button>
           }
         </div>

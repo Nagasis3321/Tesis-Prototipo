@@ -54,66 +54,38 @@ type CardPos = { top: number; left: number; width: number; bottom?: number };
           (click)="$event.stopPropagation()"
           (wheel)="onOverlayWheel($event)"
         >
-          <div class="tour-meta">
-            <span class="tour-pill">
-              {{ label() }} · {{ tour.stepIndex() + 1 }}/{{ tour.total() }}
-            </span>
-            <span class="tour-demo">{{ mobile() ? "Móvil" : "Escritorio" }} · ? Guía</span>
+          <div class="tour-progress" aria-hidden="true">
+            <div class="tour-progress-fill" [style.width.%]="progressPct()"></div>
           </div>
-          <h2 class="tour-title">{{ step.title }}</h2>
-          <p class="tour-body">{{ step.body }}</p>
-          <div class="tour-do">
-            <p class="tour-do-label">Qué hacer</p>
-            <p class="tour-do-text">{{ step.action }}</p>
-          </div>
-          @if (!hole()) {
-            <p class="tour-miss">
-              El control no está a la vista. Desplazá o tocá Siguiente.
-            </p>
-          }
-          <div class="tour-dots" role="tablist" aria-label="Pasos de la guía">
-            @for (s of tour.steps(); track s.target; let i = $index) {
-              <button
-                type="button"
-                class="tour-dot"
-                role="tab"
-                [class.on]="i === tour.stepIndex()"
-                [attr.aria-selected]="i === tour.stepIndex()"
-                [attr.aria-label]="'Ir al paso ' + (i + 1) + ': ' + s.title"
-                (click)="goTo(i)"
-              ></button>
+          <div class="tour-card-body">
+            <div class="tour-meta">
+              <span class="tour-pill">{{ label() }}</span>
+            </div>
+            <h2 class="tour-title">{{ step.title }}</h2>
+            <p class="tour-body">{{ step.body }}</p>
+            @if (!hole()) {
+              <p class="tour-miss">
+                El control no está a la vista. Deslice o presione Siguiente.
+              </p>
             }
-          </div>
-          <div class="tour-actions">
-            <button type="button" class="tour-ghost" (click)="tour.stop()">Saltar</button>
-            <div class="tour-nav">
-              <button
-                type="button"
-                class="tour-btn"
-                [disabled]="tour.stepIndex() === 0"
-                (click)="tour.prev()"
-              >
-                Atrás
-              </button>
-              <button type="button" class="tour-btn tour-accent" (click)="tour.next()">
-                {{ tour.stepIndex() >= tour.total() - 1 ? "Listo" : "Siguiente" }}
-              </button>
+            <div class="tour-actions">
+              <button type="button" class="tour-ghost" (click)="tour.stop()">Cerrar guía</button>
+              <div class="tour-nav">
+                <button
+                  type="button"
+                  class="tour-btn"
+                  [disabled]="tour.stepIndex() === 0"
+                  (click)="tour.prev()"
+                >
+                  Atrás
+                </button>
+                <button type="button" class="tour-btn tour-accent" (click)="tour.next()">
+                  {{ tour.stepIndex() >= tour.total() - 1 ? "Listo" : "Siguiente" }}
+                </button>
+              </div>
             </div>
           </div>
         </div>
-
-        @if (moreBelow()) {
-          <button
-            type="button"
-            class="tour-scroll-hint"
-            [style.bottom.px]="scrollHintBottom()"
-            (click)="scrollMore()"
-            (wheel)="onOverlayWheel($event)"
-          >
-            <span class="tour-scroll-label">{{ moreBelowLabel() }}</span>
-            <span class="tour-scroll-arrow" aria-hidden="true">↓</span>
-          </button>
-        }
       </div>
     }
   `,
@@ -123,7 +95,6 @@ export class GuidedTourHostComponent implements OnDestroy {
   protected readonly tour = inject(GuidedTourService);
 
   readonly hole = signal<HoleRect | null>(null);
-  readonly moreBelow = signal(false);
   readonly mobile = signal(false);
   readonly card = signal<CardPos>({ top: 16, left: 16, width: 320 });
 
@@ -143,7 +114,6 @@ export class GuidedTourHostComponent implements OnDestroy {
     effect(() => {
       if (!this.tour.active() || !this.tour.step()) {
         this.hole.set(null);
-        this.moreBelow.set(false);
         this.lastTarget = null;
         this.unbindScrollParent();
         this.unbindTargetObserver();
@@ -205,21 +175,12 @@ export class GuidedTourHostComponent implements OnDestroy {
     return this.tour.viewLabel();
   }
 
-  protected moreBelowLabel(): string {
-    const target = this.tour.step()?.target;
-    if (this.tour.viewId() === "ficha" && (target === "form" || target === "cta")) {
-      return "El registro continúa abajo";
+  protected progressPct(): number {
+    const total = this.tour.total();
+    if (!total) {
+      return 0;
     }
-    return "Hay más contenido abajo";
-  }
-
-  protected scrollHintBottom(): number {
-    // Encima de la tarjeta dockeada.
-    return this.mobile() ? 12 + Math.min(280, window.innerHeight * 0.42) : 16;
-  }
-
-  protected goTo(index: number): void {
-    this.tour.goToStep(index);
+    return Math.min(100, Math.round(((this.tour.stepIndex() + 1) / total) * 100));
   }
 
   protected onOverlayWheel(event: WheelEvent): void {
@@ -231,17 +192,6 @@ export class GuidedTourHostComponent implements OnDestroy {
     scroller.scrollTop += event.deltaY;
     scroller.scrollLeft += event.deltaX;
     this.scheduleMeasure();
-  }
-
-  protected scrollMore(): void {
-    const scroller = this.scrollParent();
-    if (!scroller) {
-      return;
-    }
-    scroller.scrollBy({
-      top: Math.min(240, scroller.clientHeight * 0.4),
-      behavior: "smooth",
-    });
   }
 
   private readMobile(): boolean {
@@ -266,7 +216,6 @@ export class GuidedTourHostComponent implements OnDestroy {
     const el = this.targetEl(step.target);
     if (!el || !this.isPresent(el)) {
       this.hole.set(null);
-      this.moreBelow.set(false);
       this.placeCardFallback();
       return;
     }
@@ -302,13 +251,11 @@ export class GuidedTourHostComponent implements OnDestroy {
     const step = this.tour.step();
     if (!step) {
       this.hole.set(null);
-      this.moreBelow.set(false);
       return;
     }
     const el = this.targetEl(step.target);
     if (!el || !this.isPresent(el)) {
       this.hole.set(null);
-      this.moreBelow.set(false);
       this.placeCardFallback();
       return;
     }
@@ -330,20 +277,12 @@ export class GuidedTourHostComponent implements OnDestroy {
 
     if (width < 4 || height < 4) {
       this.hole.set(null);
-      this.moreBelow.set(true);
       this.placeCardFallback();
       return;
     }
 
     // NO movemos el hueco para “hacerle lugar” a la tarjeta: eso desalinea el spotlight.
     this.hole.set({ top, left, width, height });
-
-    const scroller = this.scrollParent();
-    const pageCanScroll = scroller
-      ? scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 12
-      : false;
-    const continuesBelow = r.bottom > vp.top + vp.height - 8;
-    this.moreBelow.set(continuesBelow || (pageCanScroll && (step.target === "form" || tallEnough(r))));
 
     this.placeCardAround({ top, left, width, height }, vp);
   }
@@ -357,6 +296,18 @@ export class GuidedTourHostComponent implements OnDestroy {
     const estH = isMobile ? Math.min(280, vp.height * 0.42) : 260;
 
     if (isMobile) {
+      const dockZoneTop = vp.top + vp.height - estH - 12;
+      const holeBottom = hole.top + hole.height;
+      const overlapsBottom = holeBottom > dockZoneTop && hole.top > vp.top + vp.height * 0.35;
+      if (overlapsBottom) {
+        // El control está abajo (p. ej. botón final): fijamos la tarjeta arriba.
+        this.card.set({
+          top: vp.top + 8,
+          left: vp.left + (vp.width - cardW) / 2,
+          width: cardW,
+        });
+        return;
+      }
       // Dock inferior a ancho casi completo; el spotlight queda arriba intacto.
       this.card.set({
         top: 0,
@@ -428,7 +379,10 @@ export class GuidedTourHostComponent implements OnDestroy {
   }
 
   private targetEl(target: string): HTMLElement | null {
-    return document.querySelector(`[data-tour="${target}"]`) as HTMLElement | null;
+    const matches = Array.from(
+      document.querySelectorAll(`[data-tour="${target}"]`),
+    ) as HTMLElement[];
+    return matches.find((el) => this.isPresent(el)) ?? matches[0] ?? null;
   }
 
   private isPresent(el: HTMLElement): boolean {
@@ -520,8 +474,4 @@ export class GuidedTourHostComponent implements OnDestroy {
   private onScrollParent = (): void => {
     this.scheduleMeasure();
   };
-}
-
-function tallEnough(r: DOMRect): boolean {
-  return r.height > window.innerHeight * 0.7;
 }
